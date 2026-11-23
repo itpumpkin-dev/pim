@@ -18,6 +18,16 @@
     width: 100%;
 }
 
+/* Sortable column header (see `FioriResponsiveColumn.sort`) */
+.sortable {
+    cursor: pointer;
+    user-select: none;
+}
+
+.sortable:hover {
+    background: var(--sapList_Hover_Background);
+}
+
 .clickable {
     cursor: pointer;
 }

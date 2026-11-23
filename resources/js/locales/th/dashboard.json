@@ -50,5 +50,6 @@
     "activityCount": "เหตุการณ์",
     "categoryPieChartTitle": "สินค้าตามหมวดหมู่",
     "noChartData": "ยังไม่มีข้อมูลเพียงพอ",
-    "viewAll": "ดูทั้งหมด"
+    "viewAll": "ดูทั้งหมด",
+    "vs7DaysAgo": "เทียบกับ 7 วันก่อน"
 }

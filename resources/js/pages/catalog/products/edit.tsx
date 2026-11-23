@@ -2418,7 +2418,9 @@ export default function ProductEdit({
                                                                 // บันทึกจะไม่สร้างแถว copy ถ้าผู้ใช้ไม่ได้แก้ช่องนี้
                                                                 const val =
                                                                     data.values[attr.id]?.[groupKey]?.[channelKey]?.[localeKey] ??
-                                                                    (baseLocaleKey ? data.values[attr.id]?.[groupKey]?.[channelKey]?.[baseLocaleKey] : undefined) ??
+                                                                    (baseLocaleKey
+                                                                        ? data.values[attr.id]?.[groupKey]?.[channelKey]?.[baseLocaleKey]
+                                                                        : undefined) ??
                                                                     data.values[attr.id]?.[groupKey]?.[channelKey]?.['default'] ??
                                                                     '';
                                                                 const activeLocaleCode = locales.find((l) => l.id === activeLocaleId)?.code || 'en';
@@ -2944,8 +2946,19 @@ export default function ProductEdit({
                                                                     })}
                                                                 </List>
                                                                 {filteringShops && (
-                                                                    <div style={{ padding: '0.5rem 1rem', display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                                                                        <Label wrappingType="Normal" style={{ color: 'var(--sapContent_LabelColor)' }}>
+                                                                    <div
+                                                                        style={{
+                                                                            padding: '0.5rem 1rem',
+                                                                            display: 'flex',
+                                                                            gap: '0.5rem',
+                                                                            alignItems: 'center',
+                                                                            flexWrap: 'wrap',
+                                                                        }}
+                                                                    >
+                                                                        <Label
+                                                                            wrappingType="Normal"
+                                                                            style={{ color: 'var(--sapContent_LabelColor)' }}
+                                                                        >
                                                                             {showingAllShops
                                                                                 ? `แสดงทุกร้าน (${totalShopCount})`
                                                                                 : `แสดงเฉพาะร้านที่จับคู่สินค้าแล้ว (${relevantShops.length} จาก ${totalShopCount} ร้าน)`}
@@ -2960,7 +2973,9 @@ export default function ProductEdit({
                                                                                 })
                                                                             }
                                                                         >
-                                                                            {showingAllShops ? 'ซ่อนร้านที่ยังไม่จับคู่' : `แสดงร้านอื่นอีก ${hiddenShopCount} ร้าน`}
+                                                                            {showingAllShops
+                                                                                ? 'ซ่อนร้านที่ยังไม่จับคู่'
+                                                                                : `แสดงร้านอื่นอีก ${hiddenShopCount} ร้าน`}
                                                                         </Link>
                                                                     </div>
                                                                 )}
@@ -3375,9 +3390,14 @@ function GalleryThumb({ item, disabled, onRemove }: { item: string | File; disab
                 <div className={styles.thumbPlaceholder} style={{ width: 200, height: 200 }} />
             )}
             {!disabled && (
-                <button type="button" onClick={onRemove} aria-label="Remove image" className={styles.thumbRemove}>
-                    <Icon name="decline" style={{ width: 10, height: 10 }} />
-                </button>
+                <Button
+                    className={styles.thumbRemove}
+                    design="Transparent"
+                    icon="decline"
+                    tooltip="Remove image"
+                    accessibleName="Remove image"
+                    onClick={onRemove}
+                />
             )}
         </div>
     );
@@ -3409,9 +3429,14 @@ function VideoThumb({ item, disabled, onRemove }: { item: string | File; disable
                 <div className={styles.thumbPlaceholder} style={{ width: 160, height: 100 }} />
             )}
             {!disabled && (
-                <button type="button" onClick={onRemove} aria-label="Remove video" className={styles.thumbRemove}>
-                    <Icon name="decline" style={{ width: 10, height: 10 }} />
-                </button>
+                <Button
+                    className={styles.thumbRemove}
+                    design="Transparent"
+                    icon="decline"
+                    tooltip="Remove video"
+                    accessibleName="Remove video"
+                    onClick={onRemove}
+                />
             )}
         </div>
     );
@@ -4144,9 +4169,14 @@ const RenderAttributeInput = memo(function RenderAttributeInput({
                                 style={{ width: 200, height: 200, objectFit: 'cover' }}
                             />
                             {!isReadOnly && (
-                                <button type="button" onClick={() => onChange('')} aria-label="remove file" className={styles.thumbRemove}>
-                                    <Icon name="decline" style={{ width: 10, height: 10 }} />
-                                </button>
+                                <Button
+                                    className={styles.thumbRemove}
+                                    design="Transparent"
+                                    icon="decline"
+                                    tooltip="Remove file"
+                                    accessibleName="Remove file"
+                                    onClick={() => onChange('')}
+                                />
                             )}
                         </div>
                     )}

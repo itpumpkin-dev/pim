@@ -50,5 +50,6 @@
     "activityCount": "Eventos",
     "categoryPieChartTitle": "Productos por Categoría",
     "noChartData": "Aún no hay suficientes datos.",
-    "viewAll": "Ver Todo"
+    "viewAll": "Ver Todo",
+    "vs7DaysAgo": "vs. hace 7 días"
 }

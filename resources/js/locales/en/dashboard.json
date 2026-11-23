@@ -50,5 +50,6 @@
     "activityCount": "Events",
     "categoryPieChartTitle": "Products by Category",
     "noChartData": "Not enough data yet.",
-    "viewAll": "View All"
+    "viewAll": "View All",
+    "vs7DaysAgo": "vs 7 days ago"
 }

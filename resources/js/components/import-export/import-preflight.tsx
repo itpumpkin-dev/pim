@@ -1,7 +1,7 @@
 import '@ui5/webcomponents-icons/dist/message-warning.js';
 import '@ui5/webcomponents-icons/dist/status-negative.js';
 import '@ui5/webcomponents-icons/dist/status-positive.js';
-import { BusyIndicator, Icon, Text, Title } from '@ui5/webcomponents-react';
+import { BusyIndicator, Icon, Table, TableCell, TableHeaderCell, TableHeaderRow, TableRow, Text, Title } from '@ui5/webcomponents-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as XLSX from 'xlsx';
@@ -215,50 +215,37 @@ export default function ImportPreflight({ file, fileFormat, fieldSeparator, sche
                         ))}
                     </div>
 
-                    <div style={{ overflowX: 'auto', border, borderRadius: 'var(--sapElement_BorderCornerRadius)' }}>
-                        <table
-                            style={{
-                                borderCollapse: 'collapse',
-                                width: '100%',
-                                fontSize: '0.8125rem',
-                                fontFamily: 'var(--sapFontFamily)',
-                                color: 'var(--sapTextColor)',
-                            }}
-                        >
-                            <thead style={{ background: 'var(--sapList_HeaderBackground)' }}>
-                                <tr>
+                    <div style={{ border, borderRadius: 'var(--sapElement_BorderCornerRadius)', overflow: 'hidden' }}>
+                        <Table
+                            overflowMode="Scroll"
+                            headerRow={
+                                <TableHeaderRow>
                                     {headers.map((header, idx) => (
-                                        <th
+                                        <TableHeaderCell
                                             key={idx}
-                                            style={{
-                                                textAlign: 'left',
-                                                whiteSpace: 'nowrap',
-                                                padding: '0.5rem',
-                                                fontWeight: 600,
-                                                color:
-                                                    headerCodeByIndex[idx] === null && header.trim() !== ''
-                                                        ? 'var(--sapCriticalTextColor, var(--sapCriticalColor))'
-                                                        : 'var(--sapList_HeaderTextColor, var(--sapTextColor))',
-                                                borderBottom: border,
-                                            }}
+                                            minWidth="8rem"
+                                            style={
+                                                headerCodeByIndex[idx] === null && header.trim() !== ''
+                                                    ? { color: 'var(--sapCriticalTextColor, var(--sapCriticalColor))' }
+                                                    : undefined
+                                            }
                                         >
                                             {header || '\u00a0'}
-                                        </th>
+                                        </TableHeaderCell>
                                     ))}
-                                </tr>
-                            </thead>
-                            <tbody style={{ background: 'var(--sapList_Background)' }}>
-                                {dataRows.slice(0, PREVIEW_ROW_LIMIT).map((row, rIdx) => (
-                                    <tr key={rIdx}>
-                                        {headers.map((_, cIdx) => (
-                                            <td key={cIdx} style={{ whiteSpace: 'nowrap', padding: '0.5rem', borderBottom: border }}>
-                                                {row[cIdx] ?? ''}
-                                            </td>
-                                        ))}
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </TableHeaderRow>
+                            }
+                        >
+                            {dataRows.slice(0, PREVIEW_ROW_LIMIT).map((row, rIdx) => (
+                                <TableRow key={rIdx} rowKey={String(rIdx)}>
+                                    {headers.map((_, cIdx) => (
+                                        <TableCell key={cIdx}>
+                                            <Text maxLines={1}>{String(row[cIdx] ?? '')}</Text>
+                                        </TableCell>
+                                    ))}
+                                </TableRow>
+                            ))}
+                        </Table>
                     </div>
                     <Text style={{ ...secondary, fontSize: 'var(--sapFontSmallSize)' }}>
                         {t('previewRowsNote', { count: Math.min(dataRows.length, PREVIEW_ROW_LIMIT) })}

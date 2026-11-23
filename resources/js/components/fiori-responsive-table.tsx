@@ -53,7 +53,21 @@ export interface FioriResponsiveColumn<Row> {
     hideInPopin?: boolean;
     /** Label used in the pop-in area. Defaults to `header` when that is a string; otherwise UI5 clones the header cell's DOM. */
     popinText?: string;
+    /**
+     * Makes the column header sortable: UI5's native `sortIndicator` shows the
+     * active direction, and clicking (or Enter/Space on) the header cell calls
+     * `onSort`. Replaces the old hand-made sort-label buttons.
+     */
+    sort?: FioriColumnSort;
 }
+
+export interface FioriColumnSort {
+    active: boolean;
+    direction: 'asc' | 'desc';
+    onSort: () => void;
+}
+
+const sortIndicator = (sort: FioriColumnSort) => (sort.active ? (sort.direction === 'asc' ? 'Ascending' : 'Descending') : 'None');
 
 export interface FioriResponsiveTableProps<Row> {
     columns: FioriResponsiveColumn<Row>[];
@@ -204,6 +218,19 @@ function FioriResponsiveTableInner<Row>({
                                 minWidth={toCssSize(column.minWidth) ?? PRIORITY_MIN_WIDTH[priority]}
                                 popinHidden={column.hideInPopin}
                                 popinText={column.popinText ?? (typeof column.header === 'string' ? column.header : undefined)}
+                                sortIndicator={column.sort ? sortIndicator(column.sort) : undefined}
+                                className={column.sort ? styles.sortable : undefined}
+                                onClick={column.sort?.onSort}
+                                onKeyDown={
+                                    column.sort
+                                        ? (event) => {
+                                              if (event.key === 'Enter' || event.key === ' ') {
+                                                  event.preventDefault();
+                                                  column.sort?.onSort();
+                                              }
+                                          }
+                                        : undefined
+                                }
                             >
                                 {column.header}
                             </TableHeaderCell>

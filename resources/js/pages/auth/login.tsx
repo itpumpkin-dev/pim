@@ -1,19 +1,26 @@
 import AppLogoIcon from '@/components/app-logo-icon';
-import InputError from '@/components/input-error';
 import LocaleDropdown from '@/components/locale-dropdown';
-import TextLink from '@/components/text-link';
 import { APP_VERSION_TEXT } from '@/lib/app-version';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/hide.js';
 import '@ui5/webcomponents-icons/dist/show.js';
-import { Button, CheckBox, FlexBox, Label, Text, Title } from '@ui5/webcomponents-react';
-import { FormEventHandler, useState } from 'react';
+import {
+    type InputDomRef,
+    Button,
+    CheckBox,
+    FlexBox,
+    Icon,
+    Input,
+    Label,
+    MessageStrip,
+    Text,
+    Title,
+    Link as Ui5Link,
+} from '@ui5/webcomponents-react';
+import { FormEventHandler, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import field from './credential-field.module.css';
 import styles from './login.module.css';
-
-const cx = (...names: Array<string | false | undefined>) => names.filter(Boolean).join(' ');
 
 interface LoginForm {
     email: string;
@@ -30,6 +37,12 @@ interface LoginProps {
 export default function Login({ status, canResetPassword }: LoginProps) {
     const { t } = useTranslation('auth');
     const [showPassword, setShowPassword] = useState(false);
+    // React only honours `autoFocus` on native form elements, not on the
+    // ui5-input custom element — focus the email field ourselves on mount.
+    const emailRef = useRef<InputDomRef>(null);
+    useEffect(() => {
+        emailRef.current?.focus();
+    }, []);
     const { data, setData, post, processing, errors, reset } = useForm<LoginForm>({
         email: '',
         password: '',
@@ -72,7 +85,11 @@ export default function Login({ status, canResetPassword }: LoginProps) {
                                     <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('signInSubtitle')}</Text>
                                 </FlexBox>
 
-                                {status && <Text style={{ fontWeight: 500, color: 'var(--sapPositiveTextColor)' }}>{status}</Text>}
+                                {status && (
+                                    <MessageStrip design="Positive" hideCloseButton>
+                                        {status}
+                                    </MessageStrip>
+                                )}
 
                                 <form onSubmit={submit}>
                                     <FlexBox direction="Column" style={{ gap: '1.5rem' }}>
@@ -80,57 +97,60 @@ export default function Login({ status, canResetPassword }: LoginProps) {
                                             <Label for="email" required showColon={false}>
                                                 {t('emailAddress')}
                                             </Label>
-                                            <input
+                                            <Input
                                                 id="email"
                                                 name="email"
-                                                type="email"
+                                                type="Email"
                                                 required
-                                                autoFocus
+                                                ref={emailRef}
                                                 tabIndex={1}
-                                                autoComplete="email"
                                                 value={data.email}
-                                                onChange={(e) => setData('email', e.target.value)}
+                                                onInput={(e) => setData('email', e.target.value)}
                                                 placeholder="email@example.com"
-                                                aria-invalid={Boolean(errors.email)}
-                                                className={cx(field.input, errors.email && field.invalid)}
+                                                valueState={errors.email ? 'Negative' : 'None'}
+                                                valueStateMessage={errors.email ? <div>{errors.email}</div> : undefined}
+                                                style={{ width: '100%' }}
                                             />
-                                            <InputError message={errors.email} />
                                         </FlexBox>
 
                                         <FlexBox direction="Column" style={{ gap: '0.25rem' }}>
                                             <Label for="password" required showColon={false}>
                                                 {t('password')}
                                             </Label>
-                                            <div className={field.withAction}>
-                                                <input
-                                                    id="password"
-                                                    name="password"
-                                                    type={showPassword ? 'text' : 'password'}
-                                                    required
-                                                    tabIndex={2}
-                                                    autoComplete="current-password"
-                                                    value={data.password}
-                                                    onChange={(e) => setData('password', e.target.value)}
-                                                    placeholder="Password"
-                                                    aria-invalid={Boolean(errors.password)}
-                                                    className={cx(field.input, errors.password && field.invalid)}
-                                                />
-                                                <Button
-                                                    className={field.action}
-                                                    design="Transparent"
-                                                    icon={showPassword ? 'hide' : 'show'}
-                                                    tooltip={togglePasswordLabel}
-                                                    accessibleName={togglePasswordLabel}
-                                                    tabIndex={-1}
-                                                    onClick={() => setShowPassword((prev) => !prev)}
-                                                />
-                                            </div>
-                                            <InputError message={errors.password} />
+                                            <Input
+                                                id="password"
+                                                name="password"
+                                                type={showPassword ? 'Text' : 'Password'}
+                                                required
+                                                tabIndex={2}
+                                                value={data.password}
+                                                onInput={(e) => setData('password', e.target.value)}
+                                                placeholder="Password"
+                                                valueState={errors.password ? 'Negative' : 'None'}
+                                                valueStateMessage={errors.password ? <div>{errors.password}</div> : undefined}
+                                                style={{ width: '100%' }}
+                                                icon={
+                                                    <Icon
+                                                        name={showPassword ? 'hide' : 'show'}
+                                                        mode="Interactive"
+                                                        showTooltip
+                                                        accessibleName={togglePasswordLabel}
+                                                        onClick={() => setShowPassword((prev) => !prev)}
+                                                    />
+                                                }
+                                            />
                                             {canResetPassword && (
                                                 <div style={{ textAlign: 'right', marginTop: '0.5rem' }}>
-                                                    <TextLink href={route('password.request')} tabIndex={5} style={{ fontSize: '0.875rem' }}>
+                                                    <Ui5Link
+                                                        href={route('password.request')}
+                                                        tabIndex={5}
+                                                        onClick={(e) => {
+                                                            e.preventDefault();
+                                                            router.visit(route('password.request'));
+                                                        }}
+                                                    >
                                                         {t('forgotPassword')}
-                                                    </TextLink>
+                                                    </Ui5Link>
                                                 </div>
                                             )}
                                         </FlexBox>

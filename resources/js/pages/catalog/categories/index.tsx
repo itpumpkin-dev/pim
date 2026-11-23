@@ -19,7 +19,7 @@ import '@ui5/webcomponents-icons/dist/sort-descending.js';
 import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
 import { Button, Icon, Input, Link, Option, Select, Text, Title } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './category-pages.module.css';
@@ -56,35 +56,6 @@ interface Props {
 }
 
 const PER_PAGE_OPTIONS = [10, 15, 25, 50];
-
-/** Clickable column header that toggles sorting on `field` (replaces MUI TableSortLabel). */
-function SortHeader({
-    field,
-    sortField,
-    sortDir,
-    onSort,
-    children,
-}: {
-    field: string;
-    sortField: string;
-    sortDir: 'asc' | 'desc';
-    onSort: (field: string) => void;
-    children: ReactNode;
-}) {
-    const active = sortField === field;
-
-    return (
-        <button
-            type="button"
-            className={styles.sortHeader}
-            aria-sort={active ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
-            onClick={() => onSort(field)}
-        >
-            {children}
-            {active && <Icon name={sortDir === 'asc' ? 'sort-ascending' : 'sort-descending'} className={styles.sortIcon} />}
-        </button>
-    );
-}
 
 export default function CategoryIndex({ categories, parentCategory, filters, filterColumns }: Props) {
     const { t } = useTranslation('catalog');
@@ -173,11 +144,10 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
         );
     };
 
-    const sortHeader = (field: string, label: string) => (
-        <SortHeader field={field} sortField={sortField} sortDir={sortDir} onSort={handleSort}>
-            {label}
-        </SortHeader>
-    );
+    const sortHeader = (field: string, label: string) => ({
+        header: label,
+        sort: { active: sortField === field, direction: sortDir, onSort: () => handleSort(field) },
+    });
 
     // ลำดับความสำคัญคอลัมน์ตอนย่อจอ (SAP Fiori responsive table): ชื่อหมวดหมู่
     // เป็นตัวบ่งบอกแถวและปุ่ม action ต้องโชว์ตลอดแม้จอมือถือ; ลิงก์จำนวนสินค้ากับ
@@ -195,14 +165,14 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
         },
         {
             key: 'name',
-            header: sortHeader('name', t('name')),
+            ...sortHeader('name', t('name')),
             popinText: t('name'),
             priority: 'always',
             render: (row) => <span className={styles.strong}>{row.name}</span>,
         },
         {
             key: 'code',
-            header: sortHeader('code', t('code')),
+            ...sortHeader('code', t('code')),
             popinText: t('code'),
             priority: 'medium',
             render: (row) => <span className={styles.muted}>{row.code || '-'}</span>,
@@ -237,21 +207,21 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
         },
         {
             key: 'description',
-            header: sortHeader('description', t('description')),
+            ...sortHeader('description', t('description')),
             popinText: t('description'),
             priority: 'medium',
             render: (row) => <span className={styles.ellipsis}>{row.description || '-'}</span>,
         },
         {
             key: 'slug',
-            header: sortHeader('slug', t('slug')),
+            ...sortHeader('slug', t('slug')),
             popinText: t('slug'),
             priority: 'low',
             render: (row) => <span className={styles.muted}>{row.slug || '-'}</span>,
         },
         {
             key: 'products_count',
-            header: sortHeader('products_count', t('productsCount')),
+            ...sortHeader('products_count', t('productsCount')),
             popinText: t('productsCount'),
             priority: 'high',
             align: 'right',

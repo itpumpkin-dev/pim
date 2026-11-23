@@ -27,7 +27,6 @@ import styles from './master-crud.module.css';
  *  - <MasterListPage>     page shell for an index: title + intro + "Add" button
  *  - <MasterListToolbar>  results count (left) + search field / extra filters (right)
  *  - <MasterPagination>   first / prev / current / next / last page buttons
- *  - <SortableHeader>     clickable column header with the current sort direction
  *  - <RowActions>         the right-aligned edit / delete icon buttons in a row
  *  - <CountTag>           interactive count tag (e.g. "products using this")
  *  - <MasterFormPage>     page shell for create / edit: title, Back + Save, error summary
@@ -154,29 +153,6 @@ export function MasterPagination({ currentPage, lastPage, label, onPageChange, c
                 <Button design="Transparent" icon="sys-last-page" accessibleName="»" disabled={atEnd} onClick={() => onPageChange(lastPage)} />
             </div>
         </div>
-    );
-}
-
-interface SortableHeaderProps {
-    label: string;
-    active: boolean;
-    direction: 'asc' | 'desc';
-    onSort: () => void;
-}
-
-/** Replaces MUI `TableSortLabel`: a header-styled button with the active sort direction icon. */
-export function SortableHeader({ label, active, direction, onSort }: SortableHeaderProps) {
-    const dir = active ? direction : 'asc';
-    return (
-        <button
-            type="button"
-            className={styles.sortHeader}
-            onClick={onSort}
-            aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
-        >
-            <span>{label}</span>
-            <Icon name={dir === 'asc' ? 'sort-ascending' : 'sort-descending'} className={cx(styles.sortIcon, active && styles.sortIconActive)} />
-        </button>
     );
 }
 

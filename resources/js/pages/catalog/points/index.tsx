@@ -4,7 +4,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, SortableHeader, StrongText } from '../master-crud';
+import { MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, StrongText } from '../master-crud';
 
 import { FioriMessageBox } from '@/components/fiori-message-box';
 import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
@@ -80,21 +80,22 @@ export default function PointIndex({ points, filters }: Props) {
         router.get('/catalog/points', { search, sort: field, dir: nextDir }, { preserveState: true });
     };
 
-    const sortHeader = (field: string, label: string) => (
-        <SortableHeader label={label} active={sortField === field} direction={sortDir} onSort={() => handleSort(field)} />
-    );
+    const sortHeader = (field: string, label: string) => ({
+        header: label,
+        sort: { active: sortField === field, direction: sortDir, onSort: () => handleSort(field) },
+    });
 
     const columns: FioriResponsiveColumn<PointItem>[] = [
         {
             key: 'point_type',
-            header: sortHeader('point_type', t('pointType')),
+            ...sortHeader('point_type', t('pointType')),
             popinText: t('pointType'),
             priority: 'always',
             render: (row) => <StrongText>{row.point_type}</StrongText>,
         },
         {
             key: 'point_ratio',
-            header: sortHeader('point_ratio', t('pointRatio')),
+            ...sortHeader('point_ratio', t('pointRatio')),
             popinText: t('pointRatio'),
             priority: 'always',
             align: 'right',
