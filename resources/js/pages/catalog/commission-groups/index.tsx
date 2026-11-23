@@ -9,7 +9,7 @@ import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/f
 import { FioriStatus } from '@/lib/fiori-style';
 import { formatDateRange } from '@/lib/format';
 
-import { MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, SortableHeader, StrongText } from '../master-crud';
+import { MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, StrongText } from '../master-crud';
 
 interface CommissionGroupItem {
     id: number;
@@ -83,28 +83,29 @@ export default function CommissionGroupIndex({ commissionGroups, filters }: Prop
         router.get('/catalog/commission-groups', { search, sort: field, dir: nextDir }, { preserveState: true });
     };
 
-    const sortHeader = (field: string, label: string) => (
-        <SortableHeader label={label} active={sortField === field} direction={sortDir} onSort={() => handleSort(field)} />
-    );
+    const sortHeader = (field: string, label: string) => ({
+        header: label,
+        sort: { active: sortField === field, direction: sortDir, onSort: () => handleSort(field) },
+    });
 
     const columns: FioriResponsiveColumn<CommissionGroupItem>[] = [
         {
             key: 'code',
-            header: sortHeader('code', t('commissionGroupCode')),
+            ...sortHeader('code', t('commissionGroupCode')),
             popinText: t('commissionGroupCode'),
             priority: 'always',
             render: (row) => <StrongText>{row.code}</StrongText>,
         },
         {
             key: 'p_group_name',
-            header: sortHeader('p_group_name', t('commissionGroupName')),
+            ...sortHeader('p_group_name', t('commissionGroupName')),
             popinText: t('commissionGroupName'),
             priority: 'high',
             render: (row) => <SecondaryText value={row.p_group_name} />,
         },
         {
             key: 'divisor_start',
-            header: sortHeader('divisor_start', t('divisorStart')),
+            ...sortHeader('divisor_start', t('divisorStart')),
             popinText: t('divisorStart'),
             priority: 'high',
             align: 'right',
@@ -112,7 +113,7 @@ export default function CommissionGroupIndex({ commissionGroups, filters }: Prop
         },
         {
             key: 'divisor_secondary',
-            header: sortHeader('divisor_secondary', t('divisorSecondary')),
+            ...sortHeader('divisor_secondary', t('divisorSecondary')),
             popinText: t('divisorSecondary'),
             priority: 'high',
             align: 'right',

@@ -7,16 +7,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import {
-    MasterListPage,
-    MasterListToolbar,
-    MasterPagination,
-    RowActions,
-    SecondaryText,
-    SortableHeader,
-    StrongText,
-    masterStyles,
-} from '../master-crud';
+import { MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, StrongText, masterStyles } from '../master-crud';
 
 interface CurrencyItem {
     id: number;
@@ -84,28 +75,29 @@ export default function CurrencyIndex({ currencies, filters }: Props) {
         router.get('/catalog/currencies', { search, sort: field, dir: nextDir }, { preserveState: true });
     };
 
-    const sortHeader = (field: string, label: string) => (
-        <SortableHeader label={label} active={sortField === field} direction={sortDir} onSort={() => handleSort(field)} />
-    );
+    const sortHeader = (field: string, label: string) => ({
+        header: label,
+        sort: { active: sortField === field, direction: sortDir, onSort: () => handleSort(field) },
+    });
 
     const columns: FioriResponsiveColumn<CurrencyItem>[] = [
         {
             key: 'code',
-            header: sortHeader('code', t('currencyCode')),
+            ...sortHeader('code', t('currencyCode')),
             popinText: t('currencyCode'),
             priority: 'always',
             render: (row) => <StrongText>{row.code}</StrongText>,
         },
         {
             key: 'name',
-            header: sortHeader('name', t('currencyName')),
+            ...sortHeader('name', t('currencyName')),
             popinText: t('currencyName'),
             priority: 'always',
             render: (row) => <SecondaryText value={row.name} />,
         },
         {
             key: 'exchange_rate',
-            header: sortHeader('exchange_rate', t('currencyExchangeRate')),
+            ...sortHeader('exchange_rate', t('currencyExchangeRate')),
             popinText: t('currencyExchangeRate'),
             priority: 'medium',
             align: 'right',

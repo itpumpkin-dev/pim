@@ -49,5 +49,6 @@
     "categoryPieChartTitle": "按类别浏览产品",
     "noChartData": "数据不足。",
     "viewAll": "查看全部",
-    "views": "浏览量"
+    "views": "浏览量",
+    "vs7DaysAgo": "较 7 天前"
 }

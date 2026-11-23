@@ -44,7 +44,6 @@ import {
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { SortableHeader } from '../master-crud';
 import styles from './index.module.css';
 
 interface GridColumn {
@@ -691,13 +690,11 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
             const sortKey = SORTABLE_FIELDS[col.key];
             return {
                 key: col.key,
-                header: col.headerRender ? (
-                    col.headerRender()
-                ) : sortKey ? (
-                    <SortableHeader label={col.label} active={sortField === sortKey} direction={sortDir} onSort={() => handleSort(sortKey)} />
-                ) : (
-                    col.label
-                ),
+                header: col.headerRender ? col.headerRender() : col.label,
+                sort:
+                    !col.headerRender && sortKey
+                        ? { active: sortField === sortKey, direction: sortDir, onSort: () => handleSort(sortKey) }
+                        : undefined,
                 popinText: col.label,
                 priority: productColumnPriority(col.key),
                 minWidth: col.minWidth,

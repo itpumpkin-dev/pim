@@ -3,26 +3,30 @@ import AppLayout from '@/layouts/app-layout';
 import { downloadCsv } from '@/lib/csv';
 import { FioriStatus, type FioriTone } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Head, Link, router, usePage } from '@inertiajs/react';
-import '@ui5/webcomponents-icons/dist/alert.js';
+import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/bell.js';
-import '@ui5/webcomponents-icons/dist/connected.js';
 import '@ui5/webcomponents-icons/dist/download.js';
-import '@ui5/webcomponents-icons/dist/folder-blank.js';
-import '@ui5/webcomponents-icons/dist/form.js';
-import '@ui5/webcomponents-icons/dist/money-bills.js';
 import '@ui5/webcomponents-icons/dist/navigation-right-arrow.js';
-import '@ui5/webcomponents-icons/dist/org-chart.js';
 import '@ui5/webcomponents-icons/dist/overflow.js';
-import '@ui5/webcomponents-icons/dist/product.js';
 import '@ui5/webcomponents-icons/dist/refresh.js';
-import '@ui5/webcomponents-icons/dist/translate.js';
-import '@ui5/webcomponents-icons/dist/tree.js';
-import '@ui5/webcomponents-icons/dist/trend-down.js';
-import '@ui5/webcomponents-icons/dist/trend-up.js';
-import { Button, ButtonBadge, DatePicker, Icon, Label, Menu, MenuItem, Option, Select, Text, Title } from '@ui5/webcomponents-react';
+import {
+    AnalyticalCardHeader,
+    Button,
+    ButtonBadge,
+    Card,
+    CardHeader,
+    DatePicker,
+    Label,
+    Menu,
+    MenuItem,
+    NumericSideIndicator,
+    Option,
+    Select,
+    Text,
+    Title,
+} from '@ui5/webcomponents-react';
 import { ComposedChart, DonutChart } from '@ui5/webcomponents-react-charts';
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './dashboard.module.css';
@@ -102,39 +106,47 @@ interface DashboardProps {
 
 const EMPTY_FILTERS: DashboardFilters = { category_id: null, date_from: null, date_to: null };
 
-const SECTION_TITLE_STYLE = { fontSize: '1.1rem', fontWeight: 600, color: 'var(--sapTextColor)' } as const;
-const CAPTION_STYLE = { color: 'var(--sapContent_LabelColor)', fontSize: 'var(--sapFontSmallSize)' } as const;
-const INFO_ICON_STYLE = { width: 28, height: 28, color: '#fff' } as const;
-
-function TrendBadge({ trend, onColoredBg = false }: { trend?: number | null; onColoredBg?: boolean }) {
-    if (trend === null || trend === undefined) {
-        return null;
-    }
-    const isUp = trend >= 0;
-    const color = onColoredBg ? 'rgba(255,255,255,0.95)' : isUp ? 'var(--sapPositiveColor)' : 'var(--sapNegativeColor)';
-
-    return (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.15rem', marginTop: '0.25rem', color, position: 'relative', zIndex: 5 }}>
-            <Icon name={isUp ? 'trend-up' : 'trend-down'} style={{ width: 14, height: 14, color }} />
-            <span style={{ fontWeight: 700, fontSize: '0.7rem' }}>
-                {isUp ? '+' : ''}
-                {trend}%
-            </span>
-        </div>
-    );
+interface KpiTile {
+    title: string;
+    value: number;
+    trend: number | null;
+    link?: string;
+    caption?: string;
+    state?: 'Neutral' | 'Critical';
+    permission?: string;
 }
 
-function SectionHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
+/**
+ * Fiori analytical (KPI) card: title, big number, trend arrow, and a side
+ * indicator with the % change vs. 7 days ago. Clickable when it has a link.
+ */
+function KpiCard({ tile, trendLabel }: { tile: KpiTile; trendLabel: string }) {
+    const hasTrend = tile.trend !== null && tile.trend !== undefined;
+    const isUp = hasTrend && (tile.trend as number) >= 0;
+
     return (
-        <div className={styles.cardHeader}>
-            <div>
-                <Title level="H5" wrappingType="Normal" style={SECTION_TITLE_STYLE}>
-                    {title}
-                </Title>
-                {subtitle && <div style={CAPTION_STYLE}>{subtitle}</div>}
-            </div>
-            {actions}
-        </div>
+        <Card
+            className={tile.link ? styles.kpiCardLink : undefined}
+            header={
+                <AnalyticalCardHeader
+                    titleText={tile.title}
+                    value={String(tile.value)}
+                    state={tile.state ?? 'Neutral'}
+                    trend={hasTrend ? (isUp ? 'Up' : 'Down') : 'None'}
+                    description={tile.caption}
+                    onClick={tile.link ? () => router.visit(tile.link as string) : undefined}
+                >
+                    {hasTrend && (
+                        <NumericSideIndicator
+                            titleText={trendLabel}
+                            number={`${isUp ? '+' : ''}${tile.trend}`}
+                            unit="%"
+                            state={(isUp ? 'Good' : 'Error') as ComponentProps<typeof NumericSideIndicator>['state']}
+                        />
+                    )}
+                </AnalyticalCardHeader>
+            }
+        />
     );
 }
 
@@ -206,102 +218,63 @@ export default function Dashboard({
         downloadCsv(`recent-activity-${filters.date_from ?? 'all'}_${filters.date_to ?? 'all'}.csv`, headers, rows);
     };
 
-    // KPI tiles — all use the Fiori brand blue as the single accent color;
-    // only the "low stock" tile switches to the warning tone when it's
-    // actually non-zero, since that one is semantically an alert.
-    const smallBoxes = [
-        {
-            title: t('products'),
-            value: totalProduct,
-            trend: totalProductTrend,
-            icon: 'product',
-            link: '/catalog/products',
-            permission: 'products.list_products',
-        },
-        {
-            title: t('categories'),
-            value: totalCategory,
-            trend: totalCategoryTrend,
-            icon: 'tree',
-            link: '/catalog/categories',
-            permission: 'categories.list_categories',
-        },
-        {
-            title: t('attributes'),
-            value: totalAttribute,
-            trend: totalAttributeTrend,
-            icon: 'form',
-            link: '/catalog/attributes',
-            permission: 'attributes.list_attributes',
-        },
-        {
-            title: t('attributeGroups'),
-            value: totalGroup,
-            trend: totalGroupTrend,
-            icon: 'folder-blank',
-            link: '/catalog/attributeGroups',
-            permission: 'attribute_groups.list_attribute_groups',
-        },
-    ].filter((box) => !box.permission || permissions.includes(box.permission));
-
-    const infoBoxes: {
-        title: string;
-        value: number;
-        trend: number | null;
-        icon: string;
-        iconBg: string;
-        link?: string;
-        caption?: string;
-        permission?: string;
-    }[] = [
-        {
-            title: t('families'),
-            value: totalFamilies,
-            trend: totalFamiliesTrend,
-            icon: 'org-chart',
-            iconBg: 'var(--sapBrandColor)',
-            link: '/catalog/attributeFamilies',
-            permission: 'attribute_families.list_attribute_families',
-        },
-        {
-            title: t('locales'),
-            value: totalLocale,
-            trend: totalLocaleTrend,
-            icon: 'translate',
-            iconBg: 'var(--sapBrandColor)',
-            link: '/system/locales',
-            permission: 'locales.list_locales',
-        },
-        {
-            title: t('currencies'),
-            value: totalCurrencies,
-            trend: totalCurrenciesTrend,
-            icon: 'money-bills',
-            iconBg: 'var(--sapNeutralColor)',
-            // No currency management page (or permission) exists yet in this
-            // app, so this card intentionally stays non-clickable (no `link`)
-            // and visible to anyone who can reach the dashboard.
-        },
-        {
-            title: t('channels'),
-            value: totalChannels,
-            trend: totalChannelsTrend,
-            icon: 'connected',
-            iconBg: 'var(--sapBrandColor)',
-            link: '/catalog/channels',
-            permission: 'channels.list_channels',
-        },
-        {
-            title: t('lowStock'),
-            value: lowStockCount,
-            trend: null,
-            icon: 'alert',
-            iconBg: lowStockCount > 0 ? 'var(--sapCriticalColor)' : 'var(--sapNeutralColor)',
-            link: '/catalog/products',
-            caption: t('lowStockCaption'),
-            permission: 'products.list_products',
-        },
-    ].filter((box) => !box.permission || permissions.includes(box.permission));
+    // KPI tiles (Fiori analytical cards). Only "low stock" switches to the
+    // Critical state, and only when it's actually non-zero: it's the one
+    // tile that is semantically an alert.
+    const kpiTiles: KpiTile[] = (
+        [
+            { title: t('products'), value: totalProduct, trend: totalProductTrend, link: '/catalog/products', permission: 'products.list_products' },
+            {
+                title: t('categories'),
+                value: totalCategory,
+                trend: totalCategoryTrend,
+                link: '/catalog/categories',
+                permission: 'categories.list_categories',
+            },
+            {
+                title: t('attributes'),
+                value: totalAttribute,
+                trend: totalAttributeTrend,
+                link: '/catalog/attributes',
+                permission: 'attributes.list_attributes',
+            },
+            {
+                title: t('attributeGroups'),
+                value: totalGroup,
+                trend: totalGroupTrend,
+                link: '/catalog/attributeGroups',
+                permission: 'attribute_groups.list_attribute_groups',
+            },
+            {
+                title: t('families'),
+                value: totalFamilies,
+                trend: totalFamiliesTrend,
+                link: '/catalog/attributeFamilies',
+                permission: 'attribute_families.list_attribute_families',
+            },
+            { title: t('locales'), value: totalLocale, trend: totalLocaleTrend, link: '/system/locales', permission: 'locales.list_locales' },
+            // No currency management page (or permission) exists yet in this app,
+            // so this tile intentionally stays non-clickable (no `link`) and
+            // visible to anyone who can reach the dashboard.
+            { title: t('currencies'), value: totalCurrencies, trend: totalCurrenciesTrend },
+            {
+                title: t('channels'),
+                value: totalChannels,
+                trend: totalChannelsTrend,
+                link: '/catalog/channels',
+                permission: 'channels.list_channels',
+            },
+            {
+                title: t('lowStock'),
+                value: lowStockCount,
+                trend: null,
+                link: '/catalog/products',
+                caption: t('lowStockCaption'),
+                state: lowStockCount > 0 ? 'Critical' : 'Neutral',
+                permission: 'products.list_products',
+            },
+        ] as KpiTile[]
+    ).filter((tile) => !tile.permission || permissions.includes(tile.permission));
 
     // "System Console" widget (Manage Users/Manage Roles launcher) is gated
     // separately from the activity log preview below — they're unrelated
@@ -326,8 +299,8 @@ export default function Dashboard({
                 </div>
 
                 {/* Toolbar: filters, export, notifications */}
-                <div className={styles.card} style={{ marginBottom: '1.5rem', padding: '1rem' }}>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'flex-end' }}>
+                <Card style={{ marginBottom: '1.5rem' }}>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'flex-end', padding: '1rem' }}>
                         {canViewProducts && categoryOptions.length > 0 && (
                             <div style={{ display: 'flex', flexDirection: 'column', minWidth: 200 }}>
                                 <Label for="dashboard-category-filter" showColon={false}>
@@ -401,101 +374,21 @@ export default function Dashboard({
                             />
                         )}
                     </div>
-                </div>
+                </Card>
 
-                {/* Main Content: Row 1 - Small Boxes */}
-                <div className={styles.tileGrid} style={{ marginBottom: '1.5rem' }}>
-                    {smallBoxes.map((box, i) => (
-                        <div key={i} className={`${styles.card} ${styles.smallBox}`}>
-                            <div style={{ padding: '1rem', flex: 1 }}>
-                                <div
-                                    style={{
-                                        fontSize: '2.2rem',
-                                        fontWeight: 700,
-                                        marginBottom: '0.5rem',
-                                        zIndex: 5,
-                                        position: 'relative',
-                                        color: 'var(--sapTextColor)',
-                                        lineHeight: 1.2,
-                                    }}
-                                >
-                                    {box.value}
-                                </div>
-                                <div
-                                    style={{
-                                        fontSize: '0.9rem',
-                                        fontWeight: 700,
-                                        textTransform: 'uppercase',
-                                        letterSpacing: '0.02em',
-                                        color: 'var(--sapContent_LabelColor)',
-                                        zIndex: 5,
-                                        position: 'relative',
-                                    }}
-                                >
-                                    {box.title}
-                                </div>
-                                <TrendBadge trend={box.trend} />
-                                <Icon name={box.icon} className={styles.smallBoxIcon} />
-                            </div>
-                            <Link href={box.link} className={styles.moreInfo}>
-                                {t('moreInfo')} <Icon name="navigation-right-arrow" style={{ width: 16, height: 16, color: 'inherit' }} />
-                            </Link>
-                        </div>
-                    ))}
-                </div>
-
-                {/* Row 2 - Info Boxes */}
+                {/* KPI tiles */}
                 <div className={styles.tileGrid} style={{ marginBottom: '2rem' }}>
-                    {infoBoxes.map((box, i) => {
-                        const content = (
-                            <>
-                                <div
-                                    style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'center',
-                                        width: 70,
-                                        background: box.iconBg,
-                                        flexShrink: 0,
-                                    }}
-                                >
-                                    <Icon name={box.icon} style={INFO_ICON_STYLE} />
-                                </div>
-                                <div style={{ padding: '0.75rem', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                                    <div
-                                        style={{
-                                            color: 'var(--sapContent_LabelColor)',
-                                            textTransform: 'uppercase',
-                                            fontSize: '0.8rem',
-                                            fontWeight: 600,
-                                        }}
-                                    >
-                                        {box.title}
-                                    </div>
-                                    <div style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--sapTextColor)', marginTop: '0.125rem' }}>
-                                        {box.value}
-                                    </div>
-                                    <TrendBadge trend={box.trend} />
-                                    {box.caption && <div style={{ ...CAPTION_STYLE, fontStyle: 'italic', marginTop: '0.125rem' }}>{box.caption}</div>}
-                                </div>
-                            </>
-                        );
-                        return box.link ? (
-                            <Link key={i} href={box.link} className={`${styles.card} ${styles.infoBox} ${styles.infoBoxLink}`}>
-                                {content}
-                            </Link>
-                        ) : (
-                            <div key={i} className={`${styles.card} ${styles.infoBox}`}>
-                                {content}
-                            </div>
-                        );
-                    })}
+                    {kpiTiles.map((tile) => (
+                        <KpiCard key={tile.title} tile={tile} trendLabel={t('vs7DaysAgo')} />
+                    ))}
                 </div>
 
                 {/* Row 2.5 - Top Viewed Products */}
                 {canViewProducts && (
-                    <div className={styles.card} style={{ marginBottom: '1.5rem' }}>
-                        <SectionHeader title={t('topViewedProducts')} subtitle={t('topViewedSubtitle')} />
+                    <Card
+                        style={{ marginBottom: '1.5rem' }}
+                        header={<CardHeader titleText={t('topViewedProducts')} subtitleText={t('topViewedSubtitle')} />}
+                    >
                         <FioriResponsiveTable
                             variant="plain"
                             columns={[
@@ -556,15 +449,14 @@ export default function Dashboard({
                             getRowKey={(product) => product.id}
                             emptyMessage={t('noViewData')}
                         />
-                    </div>
+                    </Card>
                 )}
 
                 {/* Row 2.6 - Charts */}
                 {(canViewActivity || canViewProducts) && (
                     <div className={styles.chartGrid} style={{ marginBottom: '2rem' }}>
                         {canViewActivity && (
-                            <div className={styles.card} style={{ height: '100%' }}>
-                                <SectionHeader title={t('activityTrendChartTitle')} />
+                            <Card style={{ height: '100%' }} header={<CardHeader titleText={t('activityTrendChartTitle')} />}>
                                 <div style={{ padding: '1rem' }}>
                                     <ComposedChart
                                         style={{ height: 260 }}
@@ -582,11 +474,10 @@ export default function Dashboard({
                                         chartConfig={{ margin: { left: 0, right: 20, top: 20, bottom: 0 } }}
                                     />
                                 </div>
-                            </div>
+                            </Card>
                         )}
                         {canViewProducts && (
-                            <div className={styles.card} style={{ height: '100%' }}>
-                                <SectionHeader title={t('categoryPieChartTitle')} />
+                            <Card style={{ height: '100%' }} header={<CardHeader titleText={t('categoryPieChartTitle')} />}>
                                 <div style={{ padding: '1rem' }}>
                                     {categoryPieChart.length > 0 ? (
                                         <DonutChart
@@ -601,47 +492,54 @@ export default function Dashboard({
                                         </div>
                                     )}
                                 </div>
-                            </div>
+                            </Card>
                         )}
                     </div>
                 )}
 
-                {/* Row 3 - AdminLTE Classic Card Widget */}
+                {/* System Console */}
                 {canViewSystemConsole && (
-                    <div className={styles.card}>
-                        <SectionHeader
-                            title={t('systemConsole')}
-                            actions={
-                                <div style={{ display: 'flex', gap: '0.25rem' }}>
-                                    <Button
-                                        design="Transparent"
-                                        icon="refresh"
-                                        tooltip={t('refresh')}
-                                        accessibleName={t('refresh')}
-                                        onClick={handleRefresh}
-                                    />
-                                    <Button
-                                        design="Transparent"
-                                        icon="overflow"
-                                        accessibleName={t('systemConsole')}
-                                        onClick={(event) => setMoreAnchor(event.currentTarget as HTMLElement)}
-                                    />
-                                    <Menu
-                                        opener={moreAnchor}
-                                        open={Boolean(moreAnchor)}
-                                        onClose={() => setMoreAnchor(null)}
-                                        onItemClick={(event) => {
-                                            const href = (event.detail.item as HTMLElement).dataset.href;
-                                            setMoreAnchor(null);
-                                            if (href) router.visit(href);
-                                        }}
-                                    >
-                                        {permissions.includes('users.list_users') && <MenuItem text={t('manageUsers')} data-href="/system/user" />}
-                                        {permissions.includes('roles.list_roles') && <MenuItem text={t('manageRoles')} data-href="/system/roles" />}
-                                    </Menu>
-                                </div>
-                            }
-                        />
+                    <Card
+                        header={
+                            <CardHeader
+                                titleText={t('systemConsole')}
+                                action={
+                                    <div style={{ display: 'flex', gap: '0.25rem' }}>
+                                        <Button
+                                            design="Transparent"
+                                            icon="refresh"
+                                            tooltip={t('refresh')}
+                                            accessibleName={t('refresh')}
+                                            onClick={handleRefresh}
+                                        />
+                                        <Button
+                                            design="Transparent"
+                                            icon="overflow"
+                                            accessibleName={t('systemConsole')}
+                                            onClick={(event) => setMoreAnchor(event.currentTarget as HTMLElement)}
+                                        />
+                                        <Menu
+                                            opener={moreAnchor}
+                                            open={Boolean(moreAnchor)}
+                                            onClose={() => setMoreAnchor(null)}
+                                            onItemClick={(event) => {
+                                                const href = (event.detail.item as HTMLElement).dataset.href;
+                                                setMoreAnchor(null);
+                                                if (href) router.visit(href);
+                                            }}
+                                        >
+                                            {permissions.includes('users.list_users') && (
+                                                <MenuItem text={t('manageUsers')} data-href="/system/user" />
+                                            )}
+                                            {permissions.includes('roles.list_roles') && (
+                                                <MenuItem text={t('manageRoles')} data-href="/system/roles" />
+                                            )}
+                                        </Menu>
+                                    </div>
+                                }
+                            />
+                        }
+                    >
                         <div style={{ padding: '1.5rem' }}>
                             <Text style={{ color: 'var(--sapContent_LabelColor)', marginBottom: '1rem', display: 'block' }}>
                                 {t('welcomeMessage')}
@@ -650,21 +548,29 @@ export default function Dashboard({
                                 {t('manageProducts')}
                             </Button>
                         </div>
-                    </div>
+                    </Card>
                 )}
 
                 {/* Recent Activity */}
                 {canViewActivity && (
-                    <div className={styles.card} style={{ marginTop: '1.5rem' }}>
-                        <SectionHeader
-                            title={t('recentActivity')}
-                            subtitle={t('operations')}
-                            actions={
-                                <Button design="Transparent" endIcon="navigation-right-arrow" onClick={() => router.visit('/system/activity-logs')}>
-                                    {t('viewAll')}
-                                </Button>
-                            }
-                        />
+                    <Card
+                        style={{ marginTop: '1.5rem' }}
+                        header={
+                            <CardHeader
+                                titleText={t('recentActivity')}
+                                subtitleText={t('operations')}
+                                action={
+                                    <Button
+                                        design="Transparent"
+                                        endIcon="navigation-right-arrow"
+                                        onClick={() => router.visit('/system/activity-logs')}
+                                    >
+                                        {t('viewAll')}
+                                    </Button>
+                                }
+                            />
+                        }
+                    >
                         <FioriResponsiveTable
                             variant="plain"
                             columns={[
@@ -713,7 +619,7 @@ export default function Dashboard({
                             getRowKey={(activity) => activity.id}
                             emptyMessage={t('noActivities')}
                         />
-                    </div>
+                    </Card>
                 )}
             </div>
         </AppLayout>

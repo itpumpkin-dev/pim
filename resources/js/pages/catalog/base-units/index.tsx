@@ -8,7 +8,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { CountTag, MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, SortableHeader, StrongText } from '../master-crud';
+import { CountTag, MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, StrongText } from '../master-crud';
 
 interface BaseUnitItem {
     id: number;
@@ -89,35 +89,36 @@ export default function BaseUnitIndex({ baseUnits, attributeId, filters }: Props
         router.visit(url);
     };
 
-    const sortHeader = (field: string, label: string) => (
-        <SortableHeader label={label} active={sortField === field} direction={sortDir} onSort={() => handleSort(field)} />
-    );
+    const sortHeader = (field: string, label: string) => ({
+        header: label,
+        sort: { active: sortField === field, direction: sortDir, onSort: () => handleSort(field) },
+    });
 
     const columns: FioriResponsiveColumn<BaseUnitItem>[] = [
         {
             key: 'name',
-            header: sortHeader('admin_label', t('name')),
+            ...sortHeader('admin_label', t('name')),
             popinText: t('name'),
             priority: 'always',
             render: (row) => <StrongText>{row.admin_label || row.code}</StrongText>,
         },
         {
             key: 'slug',
-            header: sortHeader('slug', t('baseUnitAbbrev')),
+            ...sortHeader('slug', t('baseUnitAbbrev')),
             popinText: t('baseUnitAbbrev'),
             priority: 'high',
             render: (row) => <SecondaryText value={row.slug} />,
         },
         {
             key: 'description',
-            header: sortHeader('description', t('description')),
+            ...sortHeader('description', t('description')),
             popinText: t('description'),
             priority: 'medium',
             render: (row) => <SecondaryText value={row.description} maxWidth={320} />,
         },
         {
             key: 'products_count',
-            header: sortHeader('products_count', t('productsCount')),
+            ...sortHeader('products_count', t('productsCount')),
             popinText: t('productsCount'),
             priority: 'high',
             align: 'right',
@@ -125,7 +126,7 @@ export default function BaseUnitIndex({ baseUnits, attributeId, filters }: Props
         },
         {
             key: 'is_active',
-            header: sortHeader('is_active', t('status')),
+            ...sortHeader('is_active', t('status')),
             popinText: t('status'),
             priority: 'high',
             render: (row) => <FioriStatus label={row.is_active ? t('active') : t('nonActive')} tone={row.is_active ? 'success' : 'neutral'} />,

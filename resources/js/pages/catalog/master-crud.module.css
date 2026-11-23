@@ -113,40 +113,6 @@
     font-size: var(--sapFontSize);
 }
 
-/* Clickable column header — keeps the look of plain header text. */
-.sortHeader {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-}
-
-.sortHeader:hover,
-.sortHeader:focus-visible {
-    color: var(--sapLinkColor);
-}
-
-.sortIcon {
-    width: 0.875rem;
-    height: 0.875rem;
-    color: var(--sapContent_IconColor);
-    opacity: 0;
-}
-
-.sortHeader:hover .sortIcon,
-.sortIconActive {
-    opacity: 1;
-}
-
-.sortIconActive {
-    color: var(--sapContent_IconColor);
-}
-
 .rowActions {
     display: flex;
     justify-content: flex-end;

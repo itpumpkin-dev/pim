@@ -189,25 +189,17 @@
     background: var(--sapNeutralBackgroundColor, var(--sapBackgroundColor));
 }
 
+/* UI5 Button (Transparent, icon "decline") floated over a thumbnail's top-right corner */
 .thumbRemove {
     position: absolute;
-    top: -8px;
-    right: -8px;
-    width: 20px;
-    height: 20px;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+    top: 4px;
+    right: 4px;
+    background: var(--sapButton_Background);
     border-radius: 50%;
-    border: 1px solid var(--sapGroup_ContentBorderColor);
-    background: var(--sapGroup_ContentBackground);
-    color: var(--sapContent_IconColor);
-    cursor: pointer;
+    box-shadow: var(--sapContent_Shadow0);
 }
 
 .thumbRemove:hover {
-    background: var(--sapErrorBackground);
     color: var(--sapNegativeColor);
 }
 

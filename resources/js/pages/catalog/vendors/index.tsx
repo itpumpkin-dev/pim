@@ -8,7 +8,7 @@ import { FioriMessageBox } from '@/components/fiori-message-box';
 import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { FioriStatus } from '@/lib/fiori-style';
 
-import { MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, SortableHeader, StrongText } from '../master-crud';
+import { MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, StrongText } from '../master-crud';
 
 interface VendorItem {
     id: number;
@@ -81,21 +81,22 @@ export default function VendorIndex({ vendors, filters }: Props) {
     const vendorGroupLabel = (group: VendorItem['vendor_group']) =>
         group === 'domestic' ? t('vendorGroupDomestic') : group === 'foreign' ? t('vendorGroupForeign') : null;
 
-    const sortHeader = (field: string, label: string) => (
-        <SortableHeader label={label} active={sortField === field} direction={sortDir} onSort={() => handleSort(field)} />
-    );
+    const sortHeader = (field: string, label: string) => ({
+        header: label,
+        sort: { active: sortField === field, direction: sortDir, onSort: () => handleSort(field) },
+    });
 
     const columns: FioriResponsiveColumn<VendorItem>[] = [
         {
             key: 'code',
-            header: sortHeader('code', t('vendorCode')),
+            ...sortHeader('code', t('vendorCode')),
             popinText: t('vendorCode'),
             priority: 'high',
             render: (row) => <SecondaryText value={row.code} />,
         },
         {
             key: 'name',
-            header: sortHeader('name', t('vendorName')),
+            ...sortHeader('name', t('vendorName')),
             popinText: t('vendorName'),
             priority: 'always',
             render: (row) => (
@@ -111,7 +112,7 @@ export default function VendorIndex({ vendors, filters }: Props) {
         },
         {
             key: 'vendor_group',
-            header: sortHeader('vendor_group', t('vendorGroup')),
+            ...sortHeader('vendor_group', t('vendorGroup')),
             popinText: t('vendorGroup'),
             priority: 'medium',
             render: (row) => {
@@ -133,7 +134,7 @@ export default function VendorIndex({ vendors, filters }: Props) {
         },
         {
             key: 'is_active',
-            header: sortHeader('is_active', t('status')),
+            ...sortHeader('is_active', t('status')),
             popinText: t('status'),
             priority: 'high',
             render: (row) => <FioriStatus label={row.is_active ? t('active') : t('nonActive')} tone={row.is_active ? 'success' : 'neutral'} />,

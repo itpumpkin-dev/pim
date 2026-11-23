@@ -4,16 +4,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import {
-    MasterListPage,
-    MasterListToolbar,
-    MasterPagination,
-    masterStyles,
-    RowActions,
-    SecondaryText,
-    SortableHeader,
-    StrongText,
-} from '../master-crud';
+import { MasterListPage, MasterListToolbar, MasterPagination, masterStyles, RowActions, SecondaryText, StrongText } from '../master-crud';
 
 import { FioriMessageBox } from '@/components/fiori-message-box';
 import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
@@ -95,21 +86,22 @@ export default function ProductGradeIndex({ productGrades, filters }: Props) {
         router.get('/catalog/product-grades', { search, sort: field, dir: nextDir }, { preserveState: true });
     };
 
-    const sortHeader = (field: string, label: string) => (
-        <SortableHeader label={label} active={sortField === field} direction={sortDir} onSort={() => handleSort(field)} />
-    );
+    const sortHeader = (field: string, label: string) => ({
+        header: label,
+        sort: { active: sortField === field, direction: sortDir, onSort: () => handleSort(field) },
+    });
 
     const columns: FioriResponsiveColumn<ProductGradeItem>[] = [
         {
             key: 'code',
-            header: sortHeader('code', t('productGradeCode')),
+            ...sortHeader('code', t('productGradeCode')),
             popinText: t('productGradeCode'),
             priority: 'always',
             render: (row) => <StrongText>{row.code}</StrongText>,
         },
         {
             key: 'name',
-            header: sortHeader('name', t('productGradeName')),
+            ...sortHeader('name', t('productGradeName')),
             popinText: t('productGradeName'),
             priority: 'always',
             render: (row) => <StrongText>{row.name}</StrongText>,
@@ -132,7 +124,7 @@ export default function ProductGradeIndex({ productGrades, filters }: Props) {
         },
         {
             key: 'is_active',
-            header: sortHeader('is_active', t('status')),
+            ...sortHeader('is_active', t('status')),
             popinText: t('status'),
             priority: 'high',
             render: (row) => <FioriStatus label={row.is_active ? t('active') : t('nonActive')} tone={row.is_active ? 'success' : 'neutral'} />,

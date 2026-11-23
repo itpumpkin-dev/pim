@@ -21,6 +21,7 @@ import {
     Form,
     FormItem,
     Label,
+    Link,
     Menu,
     MenuItem,
     MenuItemGroup,
@@ -277,9 +278,9 @@ function RenderAttributeValue({ attr, value }: { attr: AttributeItem; value: str
         }
 
         return (
-            <a href={resolveStorageUrl(value)} target="_blank" rel="noreferrer">
+            <Link href={resolveStorageUrl(value)} target="_blank">
                 {filename}
-            </a>
+            </Link>
         );
     }
 
@@ -288,9 +289,9 @@ function RenderAttributeValue({ attr, value }: { attr: AttributeItem; value: str
     // read view with nothing else useful to do with it.
     if (/^https?:\/\//.test(value)) {
         return (
-            <a href={value} target="_blank" rel="noreferrer">
+            <Link href={value} target="_blank" wrappingType="Normal">
                 {value}
-            </a>
+            </Link>
         );
     }
 

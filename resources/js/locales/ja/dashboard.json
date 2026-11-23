@@ -50,5 +50,6 @@
     "activityCount": "イベント数",
     "categoryPieChartTitle": "カテゴリ別商品数",
     "noChartData": "データがまだ十分ではありません。",
-    "viewAll": "すべて表示"
+    "viewAll": "すべて表示",
+    "vs7DaysAgo": "7日前比"
 }

@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { FioriMessageBox } from '@/components/fiori-message-box';
 import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 
-import { CountTag, MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, SortableHeader, StrongText } from '../master-crud';
+import { CountTag, MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, StrongText } from '../master-crud';
 
 interface BrandItem {
     id: number;
@@ -109,9 +109,10 @@ export default function BrandIndex({ brands, parentOptions, attributeId, filters
     // ตามด้วยแพลตฟอร์มที่ map ไว้กับคำอธิบาย ส่วน slug ที่มีประโยชน์น้อยสุดจะโดนซ่อนก่อน —
     // ส่วน thumbnail ที่เป็นแค่รูปประกอบไม่มีข้อมูลอะไรที่คุ้มจะเอาไปโชว์แบบ label/value เลย
     // ตัดออกจาก pop-in ไปเลย
-    const sortHeader = (field: string, label: string) => (
-        <SortableHeader label={label} active={sortField === field} direction={sortDir} onSort={() => handleSort(field)} />
-    );
+    const sortHeader = (field: string, label: string) => ({
+        header: label,
+        sort: { active: sortField === field, direction: sortDir, onSort: () => handleSort(field) },
+    });
 
     const columns: FioriResponsiveColumn<BrandItem>[] = [
         {
@@ -125,28 +126,28 @@ export default function BrandIndex({ brands, parentOptions, attributeId, filters
         },
         {
             key: 'name',
-            header: sortHeader('admin_label', t('name')),
+            ...sortHeader('admin_label', t('name')),
             popinText: t('name'),
             priority: 'always',
             render: (row) => <StrongText>{row.admin_label || row.code}</StrongText>,
         },
         {
             key: 'description',
-            header: sortHeader('description', t('description')),
+            ...sortHeader('description', t('description')),
             popinText: t('description'),
             priority: 'medium',
             render: (row) => <SecondaryText value={row.description} maxWidth={250} />,
         },
         {
             key: 'slug',
-            header: sortHeader('slug', t('slug')),
+            ...sortHeader('slug', t('slug')),
             popinText: t('slug'),
             priority: 'low',
             render: (row) => <SecondaryText value={row.slug} />,
         },
         {
             key: 'products_count',
-            header: sortHeader('products_count', t('productsCount')),
+            ...sortHeader('products_count', t('productsCount')),
             popinText: t('productsCount'),
             priority: 'high',
             align: 'right',
