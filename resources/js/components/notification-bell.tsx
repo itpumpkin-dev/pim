@@ -2,7 +2,9 @@ import echo from '@/echo';
 import { xsrfToken } from '@/lib/csrf';
 import { type SharedData } from '@/types';
 import { router, usePage } from '@inertiajs/react';
+import { isPhone } from '@ui5/webcomponents-base/dist/Device.js';
 import '@ui5/webcomponents-icons/dist/accept.js';
+import '@ui5/webcomponents-icons/dist/decline.js';
 import {
     Bar,
     Button,
@@ -133,6 +135,12 @@ export function NotificationPopover({ feed, open, opener, onClose }: Notificatio
         }
     };
 
+    // On a phone UI5 renders ResponsivePopover as a full-screen Dialog. Our
+    // custom header replaces UI5's own phone header (which carries the close
+    // button), so add one ourselves, and let the list fill the dialog instead
+    // of the 420px cap used for the desktop popover.
+    const phone = isPhone();
+
     return (
         <ResponsivePopover
             open={open && !!opener}
@@ -141,25 +149,28 @@ export function NotificationPopover({ feed, open, opener, onClose }: Notificatio
             placement="Bottom"
             horizontalAlign="End"
             accessibleName="การแจ้งเตือน"
-            style={{ width: 360, maxWidth: '100vw' }}
+            style={phone ? undefined : { width: 360, maxWidth: '100vw' }}
             header={
                 <Bar
                     startContent={<Title level="H5">การแจ้งเตือน</Title>}
                     endContent={
-                        unreadCount > 0 ? (
-                            <Button
-                                design="Transparent"
-                                icon="accept"
-                                tooltip="อ่านทั้งหมดแล้ว"
-                                accessibleName="อ่านทั้งหมดแล้ว"
-                                onClick={markAllRead}
-                            />
-                        ) : undefined
+                        <>
+                            {unreadCount > 0 && (
+                                <Button
+                                    design="Transparent"
+                                    icon="accept"
+                                    tooltip="อ่านทั้งหมดแล้ว"
+                                    accessibleName="อ่านทั้งหมดแล้ว"
+                                    onClick={markAllRead}
+                                />
+                            )}
+                            {phone && <Button design="Transparent" icon="decline" tooltip="ปิด" accessibleName="ปิด" onClick={onClose} />}
+                        </>
                     }
                 />
             }
         >
-            <div style={{ maxHeight: 420, overflowY: 'auto', margin: '-1rem' }}>
+            <div style={phone ? { margin: '-1rem' } : { maxHeight: 420, overflowY: 'auto', margin: '-1rem' }}>
                 <NotificationList noDataText="ยังไม่มีการแจ้งเตือน" onItemClick={onItemClick}>
                     {notifications.map((n) => (
                         <NotificationListItem
