@@ -55,8 +55,42 @@ class PermissionCatalog
         }
 
         $this->addControllerEnforcedPermissions($modules);
+        $this->applyLabelOverrides($modules);
 
         return $modules;
+    }
+
+    /**
+     * Readable names where the headline of the resource key doesn't say what
+     * the user sees — e.g. marketplace_connections is the "Shopee Access
+     * Token" menu page, so the Roles picker must be findable by that name.
+     */
+    private const LABEL_OVERRIDES = [
+        'marketplace_connections' => [
+            'label' => 'Marketplace Connections (Shopee Access Token)',
+            'actions' => [
+                'list_marketplace_connections' => 'View Shopee Access Token page',
+                'manage_marketplace_connections' => 'Manage app keys & connect / refresh / disconnect shops',
+            ],
+        ],
+    ];
+
+    private function applyLabelOverrides(array &$modules): void
+    {
+        foreach ($modules as &$module) {
+            foreach (self::LABEL_OVERRIDES as $resourceKey => $override) {
+                if (! isset($module['resources'][$resourceKey])) {
+                    continue;
+                }
+                $module['resources'][$resourceKey]['label'] = $override['label'];
+                foreach ($override['actions'] as $actionKey => $label) {
+                    if (isset($module['resources'][$resourceKey]['actions'][$actionKey])) {
+                        $module['resources'][$resourceKey]['actions'][$actionKey]['label'] = $label;
+                    }
+                }
+            }
+        }
+        unset($module);
     }
 
     /**
