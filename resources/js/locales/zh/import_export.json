@@ -1,4 +1,7 @@
 {
+    "masterGroupCategories": "类别",
+    "masterGroupAttributes": "属性",
+    "masterGroupOther": "其他主数据",
     "importsTitle": "导入",
     "createImport": "创建导入",
     "editImport": "编辑导入",

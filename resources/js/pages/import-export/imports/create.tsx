@@ -10,16 +10,35 @@ import AppLayout from '@/layouts/app-layout';
 import { xsrfToken } from '@/lib/csrf';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
+import '@ui5/webcomponents-icons/dist/accept.js';
+import '@ui5/webcomponents-icons/dist/building.js';
+import '@ui5/webcomponents-icons/dist/checklist-item.js';
+import '@ui5/webcomponents-icons/dist/commission-check.js';
+import '@ui5/webcomponents-icons/dist/competitor.js';
+import '@ui5/webcomponents-icons/dist/currency.js';
+import '@ui5/webcomponents-icons/dist/database.js';
 import '@ui5/webcomponents-icons/dist/download.js';
+import '@ui5/webcomponents-icons/dist/favorite.js';
+import '@ui5/webcomponents-icons/dist/folder-blank.js';
+import '@ui5/webcomponents-icons/dist/group-2.js';
+import '@ui5/webcomponents-icons/dist/list.js';
+import '@ui5/webcomponents-icons/dist/measure.js';
 import '@ui5/webcomponents-icons/dist/nav-back.js';
 import '@ui5/webcomponents-icons/dist/navigation-right-arrow.js';
+import '@ui5/webcomponents-icons/dist/org-chart.js';
 import '@ui5/webcomponents-icons/dist/play.js';
+import '@ui5/webcomponents-icons/dist/product.js';
+import '@ui5/webcomponents-icons/dist/quality-issue.js';
 import '@ui5/webcomponents-icons/dist/save.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-down.js';
+import '@ui5/webcomponents-icons/dist/supplier.js';
+import '@ui5/webcomponents-icons/dist/tags.js';
+import '@ui5/webcomponents-icons/dist/tree.js';
 import {
     BusyIndicator,
     Button,
     CheckBox,
+    Icon,
     Input,
     Label,
     Menu,
@@ -92,6 +111,109 @@ function ChoiceCard({
                 <span className={styles.choiceTitle}>{title}</span>
                 {description && <span className={styles.choiceDescription}>{description}</span>}
             </div>
+        </div>
+    );
+}
+
+/** UI5 icon per import type (fallback: database). */
+const TYPE_ICONS: Record<string, string> = {
+    products: 'product',
+    categories: 'tree',
+    main_categories: 'folder-blank',
+    subcategories: 'org-chart',
+    product_groups: 'product',
+    attributes: 'tags',
+    attribute_families: 'group-2',
+    attribute_options: 'list',
+    brands: 'competitor',
+    base_units: 'measure',
+    points: 'favorite',
+    commission_groups: 'commission-check',
+    business_types: 'building',
+    vendors: 'supplier',
+    currencies: 'currency',
+    product_grades: 'quality-issue',
+    product_types: 'checklist-item',
+};
+
+/** Master types grouped into sections on the type step; anything not listed lands in "other". */
+const MASTER_GROUPS: Array<{ key: string; types: string[] }> = [
+    { key: 'Categories', types: ['categories', 'main_categories', 'subcategories', 'product_groups'] },
+    { key: 'Attributes', types: ['attributes', 'attribute_families', 'attribute_options'] },
+];
+
+/**
+ * Fiori-style selectable tile (radio semantics): icon avatar, title,
+ * description and a check badge when selected. Arrow keys move between the
+ * tiles of the same radiogroup.
+ */
+function TypeTile({
+    selected,
+    icon,
+    title,
+    description,
+    onSelect,
+    large,
+}: {
+    selected: boolean;
+    icon: string;
+    title: string;
+    description?: string;
+    onSelect: () => void;
+    large?: boolean;
+}) {
+    const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        if (e.key === ' ' || e.key === 'Enter') {
+            e.preventDefault();
+            onSelect();
+            return;
+        }
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        const group = e.currentTarget.closest('[role="radiogroup"]');
+        const tiles = group ? Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]')) : [];
+        const next = tiles[(tiles.indexOf(e.currentTarget) + step + tiles.length) % tiles.length];
+        next?.focus();
+        next?.click();
+    };
+
+    return (
+        <div
+            role="radio"
+            aria-checked={selected}
+            tabIndex={selected ? 0 : -1}
+            className={cx(styles.typeTile, large && styles.typeTileLarge, selected && styles.typeTileSelected)}
+            onClick={onSelect}
+            onKeyDown={onKeyDown}
+            title={description}
+        >
+            <span className={styles.typeTileIcon}>
+                <Icon name={icon} />
+            </span>
+            <span className={styles.typeTileText}>
+                <span className={styles.typeTileTitle}>{title}</span>
+                {description && <span className={styles.typeTileDescription}>{description}</span>}
+            </span>
+            {selected && (
+                <span className={styles.typeTileCheck} aria-hidden>
+                    <Icon name="accept" />
+                </span>
+            )}
+        </div>
+    );
+}
+
+/** Keeps one tile tabbable when nothing in the group is selected yet. */
+function TileGroup({ label, children, kind }: { label: string; children: ReactNode; kind?: 'kind' }) {
+    const ref = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const tiles = ref.current?.querySelectorAll<HTMLElement>('[role="radio"]');
+        if (tiles && tiles.length && !Array.from(tiles).some((t) => t.tabIndex === 0)) tiles[0].tabIndex = 0;
+    });
+    return (
+        <div ref={ref} role="radiogroup" aria-label={label} className={kind ? styles.kindTileGrid : styles.typeTileGrid}>
+            {children}
         </div>
     );
 }
@@ -170,6 +292,15 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
     // ที่ต้องการอีกที (เดิมโชว์ปนกันเป็นลิสต์เดียวหมด) ไม่ได้เปลี่ยน schema/
     // preview ใดๆ เลย แค่จัดกลุ่ม UI ของขั้นตอน "type" ใหม่เท่านั้น
     const masterTypes = types.filter((type) => type !== 'products');
+    const masterSections = useMemo(() => {
+        const grouped = new Set(MASTER_GROUPS.flatMap((g) => g.types));
+        return [
+            ...MASTER_GROUPS.map((g) => ({ key: g.key, types: g.types.filter((type) => masterTypes.includes(type)) })),
+            { key: 'Other', types: masterTypes.filter((type) => !grouped.has(type)) },
+        ].filter((g) => g.types.length > 0);
+        // masterTypes is derived from the `types` prop
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [types]);
     const hasProductType = types.includes('products');
     const [importKind, setImportKind] = useState<'master' | 'product'>(isProducts ? 'product' : 'master');
     const stepKeys = useMemo(() => (isProducts ? ['type', 'language', 'family', 'review', 'upload'] : ['type', 'review', 'upload']), [isProducts]);
@@ -484,10 +615,11 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
                         <div className={styles.stack} style={{ gap: '1.5rem' }}>
                             <div className={styles.stack}>
                                 <StepHeading title={t('wizardTypeKindHeading')} subtitle={t('wizardTypeKindSubtitle')} />
-                                <div className={styles.stack} style={{ gap: '0.75rem' }} role="radiogroup">
+                                <TileGroup label={t('wizardTypeKindHeading')} kind="kind">
                                     {masterTypes.length > 0 && (
-                                        <ChoiceCard
-                                            name="import-kind"
+                                        <TypeTile
+                                            large
+                                            icon="database"
                                             selected={importKind === 'master'}
                                             title={t('importKindMaster')}
                                             description={t('importKindMasterDescription')}
@@ -495,32 +627,40 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
                                         />
                                     )}
                                     {hasProductType && (
-                                        <ChoiceCard
-                                            name="import-kind"
+                                        <TypeTile
+                                            large
+                                            icon="product"
                                             selected={importKind === 'product'}
                                             title={t('importKindProduct')}
                                             description={t('importKindProductDescription')}
                                             onSelect={() => changeKind('product')}
                                         />
                                     )}
-                                </div>
+                                </TileGroup>
                             </div>
 
                             {importKind === 'master' && masterTypes.length > 0 && (
                                 <div className={styles.stack}>
                                     <StepHeading title={t('wizardMasterTypeHeading')} subtitle={t('wizardMasterTypeSubtitle')} />
-                                    <div className={styles.stack} style={{ gap: '0.75rem' }} role="radiogroup">
-                                        {masterTypes.map((type) => (
-                                            <ChoiceCard
-                                                key={type}
-                                                name="import-master-type"
-                                                selected={data.type === type}
-                                                title={typeLabel(type)}
-                                                description={typeDescription(type)}
-                                                onSelect={() => changeType(type)}
-                                            />
-                                        ))}
-                                    </div>
+                                    {masterSections.map((section) => (
+                                        <section key={section.key} className={styles.tileSection}>
+                                            <Title level="H5" size="H6" wrappingType="Normal" className={styles.tileSectionTitle}>
+                                                {t('masterGroup' + section.key)}
+                                            </Title>
+                                            <TileGroup label={t('masterGroup' + section.key)}>
+                                                {section.types.map((type) => (
+                                                    <TypeTile
+                                                        key={type}
+                                                        icon={TYPE_ICONS[type] ?? 'database'}
+                                                        selected={data.type === type}
+                                                        title={typeLabel(type)}
+                                                        description={typeDescription(type)}
+                                                        onSelect={() => changeType(type)}
+                                                    />
+                                                ))}
+                                            </TileGroup>
+                                        </section>
+                                    ))}
                                 </div>
                             )}
                         </div>

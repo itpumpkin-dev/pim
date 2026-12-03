@@ -113,6 +113,147 @@
     font-size: var(--sapFontSize);
 }
 
+/* Type step: Fiori-style tiles in a responsive grid. */
+.kindTileGrid,
+.typeTileGrid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+}
+
+@media (min-width: 600px) {
+    .kindTileGrid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .typeTileGrid {
+        grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+    }
+}
+
+.tileSection {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.tileSectionTitle {
+    color: var(--sapContent_LabelColor);
+}
+
+.typeTile {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 1rem;
+    border: 1px solid var(--sapTile_BorderColor, var(--sapGroup_ContentBorderColor));
+    border-radius: var(--sapTile_BorderCornerRadius, 0.75rem);
+    background: var(--sapTile_Background, var(--sapGroup_ContentBackground));
+    box-shadow: var(--sapContent_Shadow0);
+    cursor: pointer;
+    transition:
+        box-shadow 0.15s,
+        border-color 0.15s,
+        background-color 0.15s;
+}
+
+.typeTile:hover {
+    background: var(--sapTile_Hover_Background, var(--sapList_Hover_Background));
+    box-shadow: var(--sapContent_Shadow2);
+}
+
+.typeTile:focus-visible {
+    outline: var(--sapContent_FocusWidth) var(--sapContent_FocusStyle) var(--sapContent_FocusColor);
+    outline-offset: 2px;
+}
+
+.typeTileSelected,
+.typeTileSelected:hover {
+    border-color: var(--sapBrandColor);
+    background: var(--sapList_SelectionBackgroundColor);
+    box-shadow: inset 0 0 0 1px var(--sapBrandColor);
+}
+
+.typeTileLarge {
+    padding: 1.25rem;
+    align-items: center;
+}
+
+.typeTileIcon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    background: var(--sapList_SelectionBackgroundColor);
+    color: var(--sapBrandColor);
+}
+
+.typeTileLarge .typeTileIcon {
+    width: 3rem;
+    height: 3rem;
+}
+
+.typeTileIcon ui5-icon {
+    width: 1.25rem;
+    height: 1.25rem;
+    color: inherit;
+}
+
+.typeTileSelected .typeTileIcon {
+    background: var(--sapBrandColor);
+    color: var(--sapContent_ContrastIconColor, #fff);
+}
+
+.typeTileText {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+    padding-right: 1.25rem;
+}
+
+.typeTileTitle {
+    font-family: var(--sapFontBoldFamily, var(--sapFontFamily));
+    font-weight: 600;
+    font-size: var(--sapFontHeader6Size, var(--sapFontSize));
+    color: var(--sapTextColor);
+}
+
+.typeTileDescription {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: var(--sapFontSmallSize);
+    color: var(--sapContent_LabelColor);
+    overflow-wrap: anywhere;
+}
+
+.typeTileCheck {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    border-radius: 50%;
+    background: var(--sapBrandColor);
+}
+
+.typeTileCheck ui5-icon {
+    width: 0.75rem;
+    height: 0.75rem;
+    color: var(--sapContent_ContrastIconColor, #fff);
+}
+
 .stack {
     display: flex;
     flex-direction: column;
