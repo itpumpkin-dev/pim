@@ -1,4 +1,7 @@
 {
+    "masterGroupCategories": "Categorías",
+    "masterGroupAttributes": "Atributos",
+    "masterGroupOther": "Otros maestros",
     "importsTitle": "Importaciones",
     "createImport": "Crear importación",
     "editImport": "Editar importación",

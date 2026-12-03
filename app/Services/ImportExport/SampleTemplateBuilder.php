@@ -92,8 +92,26 @@ class SampleTemplateBuilder
             }
         }
 
+        if ($type !== 'products') {
+            // a few real records as the example (like the categories sample),
+            // so the file shows what this system's data actually looks like
+            $examples = [];
+            foreach (ImportExportRegistry::exporter($type)->rows(new ExportConfig()) as $values) {
+                $examples[] = $toRow($values);
+                if (count($examples) >= self::EXAMPLE_ROWS) {
+                    break;
+                }
+            }
+            if ($examples !== []) {
+                return ['columns' => $headerLabels, 'rows' => $examples];
+            }
+        }
+
         return ['columns' => $headerLabels, 'rows' => [$toRow(self::exampleRow($type))]];
     }
+
+    /** Real records shown in a blank sample / the import wizard's preview. */
+    private const EXAMPLE_ROWS = 3;
 
     private static function exampleRow(string $type): array
     {

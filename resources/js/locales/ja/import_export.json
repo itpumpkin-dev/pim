@@ -1,4 +1,7 @@
 {
+    "masterGroupCategories": "カテゴリ",
+    "masterGroupAttributes": "属性",
+    "masterGroupOther": "その他のマスター",
     "importsTitle": "インポート",
     "createImport": "インポートを作成",
     "editImport": "インポートを編集",

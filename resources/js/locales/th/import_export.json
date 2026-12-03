@@ -1,4 +1,7 @@
 {
+    "masterGroupCategories": "หมวดหมู่สินค้า",
+    "masterGroupAttributes": "แอตทริบิวต์",
+    "masterGroupOther": "มาสเตอร์อื่นๆ",
     "importsTitle": "นำเข้าข้อมูล",
     "createImport": "สร้างการนำเข้า",
     "editImport": "แก้ไขการนำเข้า",
