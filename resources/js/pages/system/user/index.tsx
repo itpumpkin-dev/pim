@@ -3,13 +3,14 @@ import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-
 import CreateUserDialog from '@/components/system/create-user-dialog';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
+import { MasterPagination } from '@/pages/catalog/master-crud';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/copy.js';
 import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/search.js';
-import { Button, FlexBox, Icon, Input, Title } from '@ui5/webcomponents-react';
+import { Button, FlexBox, Icon, Input, Option, Select, Title } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -69,6 +70,7 @@ export default function UserIndex({ gridConfig, gridData, filters, managerOption
     const canDelete = permissions.includes('users.delete_users');
 
     const [search, setSearch] = useState(filters.search || '');
+    const [perPage, setPerPage] = useState<number>(gridData.per_page ?? 10);
     const [createOpen, setCreateOpen] = useState(false);
     const [deleteUserId, setDeleteUserId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
@@ -87,11 +89,28 @@ export default function UserIndex({ gridConfig, gridData, filters, managerOption
         }
 
         const delayDebounceFn = setTimeout(() => {
-            router.get('/system/user', { search }, { preserveState: true, replace: true });
+            router.get('/system/user', query({}), { preserveState: true, replace: true });
         }, 300);
 
         return () => clearTimeout(delayDebounceFn);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search]);
+
+    // keep search / sort / page size across page changes (server paginates via GridManager)
+    const query = (extra: Record<string, unknown>) => ({
+        search,
+        sort: filters.sort,
+        dir: filters.dir,
+        per_page: perPage,
+        ...extra,
+    });
+    const currentPage = gridData.current_page ?? 1;
+    const lastPage = gridData.last_page ?? 1;
+    const goToPage = (page: number) => router.get('/system/user', query({ page }), { preserveState: true, preserveScroll: true });
+    const handlePerPageChange = (value: number) => {
+        setPerPage(value);
+        router.get('/system/user', query({ page: 1, per_page: value }), { preserveState: true });
+    };
 
     // Column pop-in priority (SAP Fiori responsive table): columns come from
     // the server-driven gridConfig, so priority falls out of column order —
@@ -183,6 +202,21 @@ export default function UserIndex({ gridConfig, gridData, filters, managerOption
                 <CreateUserDialog open={createOpen} onClose={() => setCreateOpen(false)} managerOptions={managerOptions} />
 
                 <FioriResponsiveTable columns={columns} rows={gridData.data} getRowKey={(row: UserRow) => row.id} emptyMessage={t('noDataFound')} />
+
+                <MasterPagination currentPage={currentPage} lastPage={lastPage} label={t('pageOf', { lastPage })} onPageChange={goToPage}>
+                    <Select
+                        style={{ width: '5rem' }}
+                        value={String(perPage)}
+                        accessibleName={t('perPage')}
+                        onChange={(e) => handlePerPageChange(Number(e.detail.selectedOption.value))}
+                    >
+                        {[10, 25, 50].map((n) => (
+                            <Option key={n} value={String(n)}>
+                                {n}
+                            </Option>
+                        ))}
+                    </Select>
+                </MasterPagination>
             </div>
             <FioriMessageBox
                 open={deleteUserId !== null}

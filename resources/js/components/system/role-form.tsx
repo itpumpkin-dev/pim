@@ -1,13 +1,29 @@
 import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
 import AppLayout from '@/layouts/app-layout';
 import { codeHintKey, normalizeCodeInput } from '@/lib/code-field';
+import { MasterPagination } from '@/pages/catalog/master-crud';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/information.js';
 import '@ui5/webcomponents-icons/dist/navigation-down-arrow.js';
 import '@ui5/webcomponents-icons/dist/navigation-up-arrow.js';
 import '@ui5/webcomponents-icons/dist/search.js';
-import { Button, CheckBox, FlexBox, Icon, Input, Label, Popover, Switch, Tab, TabContainer, Text, Title } from '@ui5/webcomponents-react';
+import {
+    Button,
+    CheckBox,
+    FlexBox,
+    Icon,
+    Input,
+    Label,
+    Option,
+    Popover,
+    Select,
+    Switch,
+    Tab,
+    TabContainer,
+    Text,
+    Title,
+} from '@ui5/webcomponents-react';
 import { FormEventHandler, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './role-form.module.css';
@@ -131,6 +147,7 @@ export default function RoleFormPage({
 }: RoleFormProps) {
     const { t } = useTranslation('system');
     const { t: tCatalog } = useTranslation('catalog');
+    const { t: tGrid } = useTranslation('grid');
     // Anyone may pick the code on create; renaming it later needs roles.edit_code.
     const codeEditable = !role || canEditCode;
     // Mirrors StoreRoleRequest/UpdateRoleRequest: these two roles must stay active.
@@ -182,6 +199,9 @@ export default function RoleFormPage({
     // multiple resources can now be open at the same time and action keys
     // (e.g. "view") repeat across resources.
     const [permissionSearch, setPermissionSearch] = useState('');
+    const [userSearch, setUserSearch] = useState('');
+    const [userPage, setUserPage] = useState(1);
+    const [userPerPage, setUserPerPage] = useState(10);
     const [expandedResources, setExpandedResources] = useState<Record<string, boolean>>({});
     const [expandedActionsByResource, setExpandedActionsByResource] = useState<Record<string, boolean>>({});
 
@@ -581,6 +601,23 @@ export default function RoleFormPage({
     // checkbox is the control being edited here, so it stays always visible
     // alongside Username (the natural identifier); the rest are descriptive
     // and reflow into the pop-in area first as space runs out.
+    // Users tab: every user is loaded (role assignment needs the full list),
+    // so search + paging happen client-side.
+    const filteredUsers = useMemo(() => {
+        const term = userSearch.trim().toLowerCase();
+        if (!term) return users;
+        return users.filter((user) =>
+            [user.employee_id, user.username, user.email, user.first_name, user.last_name].some((value) =>
+                String(value ?? '')
+                    .toLowerCase()
+                    .includes(term),
+            ),
+        );
+    }, [users, userSearch]);
+    const userLastPage = Math.max(1, Math.ceil(filteredUsers.length / userPerPage));
+    const safeUserPage = Math.min(userPage, userLastPage);
+    const pagedUsers = filteredUsers.slice((safeUserPage - 1) * userPerPage, safeUserPage * userPerPage);
+
     const userColumns: FioriResponsiveColumn<RoleUserOption>[] = [
         {
             key: 'hasRole',
@@ -1281,13 +1318,50 @@ export default function RoleFormPage({
                     )}
 
                     {tab === 2 && (
-                        <FioriResponsiveTable
-                            columns={userColumns}
-                            rows={users}
-                            getRowKey={(user) => user.id}
-                            rowClassName={(user: RoleUserOption) => (data.users.includes(user.id) ? styles.selectedRow : undefined)}
-                            emptyMessage="No users found."
-                        />
+                        <>
+                            <FlexBox alignItems="Center" wrap="Wrap" style={{ gap: '0.75rem', marginBottom: '0.75rem' }}>
+                                <SearchInput
+                                    value={userSearch}
+                                    onChange={(value) => {
+                                        setUserSearch(value);
+                                        setUserPage(1);
+                                    }}
+                                    placeholder={t('searchByUsername')}
+                                />
+                                <Text>
+                                    {data.users.length} / {users.length}
+                                </Text>
+                            </FlexBox>
+                            <FioriResponsiveTable
+                                columns={userColumns}
+                                rows={pagedUsers}
+                                getRowKey={(user) => user.id}
+                                rowClassName={(user: RoleUserOption) => (data.users.includes(user.id) ? styles.selectedRow : undefined)}
+                                emptyMessage="No users found."
+                            />
+                            <MasterPagination
+                                currentPage={safeUserPage}
+                                lastPage={userLastPage}
+                                label={tGrid('pageOf', { lastPage: userLastPage })}
+                                onPageChange={setUserPage}
+                            >
+                                <Select
+                                    style={{ width: '5rem' }}
+                                    value={String(userPerPage)}
+                                    accessibleName={tGrid('perPage')}
+                                    onChange={(e) => {
+                                        setUserPerPage(Number(e.detail.selectedOption.value));
+                                        setUserPage(1);
+                                    }}
+                                >
+                                    {[10, 25, 50].map((n) => (
+                                        <Option key={n} value={String(n)}>
+                                            {n}
+                                        </Option>
+                                    ))}
+                                </Select>
+                            </MasterPagination>
+                        </>
                     )}
 
                     {tab === 3 && (
