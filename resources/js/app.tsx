@@ -39,6 +39,8 @@ function ThemedPage({ children }: { children: ReactNode }) {
     // --fiori-* tokens in app.css are mapped onto the theme's --sap* variables.
     useEffect(() => {
         setUi5Theme(resolved === 'dark' ? 'sap_horizon_dark' : 'sap_horizon');
+        // app chrome colours (--pim-* tokens in app.css) switch on this
+        document.documentElement.dataset.appearance = resolved;
     }, [resolved]);
 
     // UI5's built-in texts (MessageBox buttons, "No data", date pickers) follow
