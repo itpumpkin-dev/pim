@@ -5,6 +5,7 @@
     "products": "Products",
     "categories": "Categories",
     "channels": "Channels",
+    "shopeeAccessToken": "Shopee Access Token",
     "categoryFields": "Category Fields",
     "attributes": "Attributes",
     "attributeGroups": "Attribute Groups",
