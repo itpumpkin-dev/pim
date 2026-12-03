@@ -148,6 +148,7 @@ export default function ProductGradeIndex({ productGrades, filters }: Props) {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tNav('productGrades')} />
             <MasterListPage
+                exportType="product_grades"
                 title={tNav('productGrades')}
                 addLabel={t('createProductGrade')}
                 onAdd={canEdit ? () => router.visit('/catalog/product-grades/create') : undefined}

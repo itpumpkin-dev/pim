@@ -1,3 +1,4 @@
+import { MasterExportButton } from '@/components/catalog/master-export-button';
 import AppLayout from '@/layouts/app-layout';
 import { DEFAULT_MASTER_THUMBNAIL } from '@/lib/default-thumbnail';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -189,13 +190,14 @@ export default function SubcategoryIndex({ subcategories, categories, filters }:
                             </Title>
                             <Text className={styles.subtitle}>{tGrid('results', { count: subcategories.total })}</Text>
                         </div>
-                        {canCreate && (
-                            <div className={styles.actions}>
+                        <div className={styles.actions}>
+                            <MasterExportButton type="subcategories" />
+                            {canCreate && (
                                 <Button design="Emphasized" icon="add" onClick={() => router.visit('/catalog/subcategories/create')}>
                                     {t('createSubcategory')}
                                 </Button>
-                            </div>
-                        )}
+                            )}
+                        </div>
                     </div>
 
                     <div className={styles.toolbar}>

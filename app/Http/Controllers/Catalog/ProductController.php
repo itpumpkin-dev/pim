@@ -14,6 +14,7 @@ use App\Models\AttributeOption;
 use App\Models\AttributeFamily;
 use App\Models\AttributeGroup;
 use App\Models\AuditLog;
+use App\Jobs\BuildImportSampleDataJob;
 use App\Models\Category;
 use App\Models\Channel;
 use App\Models\FamilyAttribute;
@@ -1247,6 +1248,63 @@ class ProductController extends Controller
         return back()
             ->with('success', __('Preparing your export file — you will be notified (bell icon) when it is ready to download.'))
             ->with('flash_link', JobTracker::downloadQueueLink($request->user()));
+    }
+
+    /**
+     * ส่งออกจากหน้าลิสต์สินค้า — ไฟล์เดียวกับ "ไฟล์ตัวอย่างพร้อมข้อมูลกลุ่มนี้" ของหน้านำเข้า
+     * (คอลัมน์เดียวกัน แก้แล้วนำเข้ากลับได้) เลือกได้อย่างเดียวว่ากลุ่มสินค้าไหน หรือทั้งหมด
+     * เข้าคิว BuildImportSampleDataJob (config_code product_export) แล้วแจ้งที่กระดิ่ง
+     */
+    public function exportData(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'format' => ['required', Rule::in(['csv', 'xlsx'])],
+            'scope' => ['required', Rule::in(['all_groups', 'groups'])],
+            'categories' => ['required_if:scope,groups', 'array'],
+            'categories.*' => ['integer'],
+        ]);
+
+        $tracker = JobTracker::create([
+            'job_type' => 'export',
+            'entity_type' => 'products',
+            'config_code' => 'product_export',
+            'status' => 'pending',
+            'user_id' => $request->user()?->id,
+        ]);
+
+        BuildImportSampleDataJob::dispatch($tracker->id, [
+            'format' => $validated['format'],
+            'family' => null,
+            'scope' => $validated['scope'],
+            'categories' => array_map('intval', $validated['categories'] ?? []),
+            'scope_families' => [],
+            'locale' => app()->getLocale(),
+        ]);
+
+        return back()
+            ->with('success', __('Preparing your export file — you will be notified (bell icon) when it is ready to download.'))
+            ->with('flash_link', JobTracker::downloadQueueLink($request->user()));
+    }
+
+    /** ลิงก์ดาวน์โหลดจากการแจ้งเตือนของ exportData() — เฉพาะเจ้าของงาน */
+    public function downloadExportData(Request $request, JobTracker $jobTracker): StreamedResponse
+    {
+        abort_unless(
+            $jobTracker->config_code === 'product_export'
+                && $jobTracker->user_id === $request->user()?->id
+                && $jobTracker->status === 'completed'
+                && $jobTracker->result_file_path
+                && Storage::disk('local')->exists($jobTracker->result_file_path),
+            404
+        );
+
+        return Storage::disk('local')->download($jobTracker->result_file_path, basename($jobTracker->result_file_path));
+    }
+
+    /** ต้นไม้หมวดหมู่สำหรับตัวเลือกกลุ่มสินค้าของ dialog ส่งออก */
+    public function exportCategoryTree(): JsonResponse
+    {
+        return response()->json(Category::treeArray());
     }
 
     /**

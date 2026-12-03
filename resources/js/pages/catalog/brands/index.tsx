@@ -174,6 +174,7 @@ export default function BrandIndex({ brands, parentOptions, attributeId, filters
             <AppLayout breadcrumbs={breadcrumbs}>
                 <Head title={t('brandsTitle')} />
                 <MasterListPage
+                    exportType="brands"
                     title={t('brandsTitle')}
                     intro={t('brandsIntro')}
                     addLabel={t('addNewBrand')}

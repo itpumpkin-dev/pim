@@ -141,6 +141,7 @@ export default function PointIndex({ points, filters }: Props) {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tNav('points')} />
             <MasterListPage
+                exportType="points"
                 title={tNav('points')}
                 addLabel={t('createPoint')}
                 onAdd={canEdit ? () => router.visit('/catalog/points/create') : undefined}

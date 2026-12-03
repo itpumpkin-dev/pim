@@ -217,6 +217,7 @@ export default function ProductGroupIndex({ groups, categories, filters }: Props
             <AppLayout breadcrumbs={breadcrumbs}>
                 <Head title={tNav('productGroups')} />
                 <MasterListPage
+                    exportType="product_groups"
                     title={tNav('productGroups')}
                     addLabel={t('createProductGroup')}
                     onAdd={canCreate ? () => router.visit('/catalog/product-groups/create') : undefined}

@@ -136,6 +136,7 @@ export default function CurrencyIndex({ currencies, filters }: Props) {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tNav('currencies')} />
             <MasterListPage
+                exportType="currencies"
                 title={tNav('currencies')}
                 addLabel={t('createCurrency')}
                 onAdd={canEdit ? () => router.visit('/catalog/currencies/create') : undefined}

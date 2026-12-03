@@ -118,6 +118,7 @@ export default function ProductTypeIndex({ productTypes, filters }: Props) {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tNav('productTypes')} />
             <MasterListPage
+                exportType="product_types"
                 title={tNav('productTypes')}
                 addLabel={t('createProductType')}
                 onAdd={canEdit ? () => router.visit('/catalog/product-types/create') : undefined}
