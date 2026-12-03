@@ -1,13 +1,17 @@
 import { useInitials } from '@/hooks/use-initials';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { useMobileNavigation } from '@/hooks/use-mobile-navigation';
 import { type SharedData, type User } from '@/types';
 import { router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/action-settings.js';
 import '@ui5/webcomponents-icons/dist/log.js';
-import { Avatar, BusyIndicator, UserMenu, UserMenuAccount, UserMenuItem, type UserMenuPropTypes } from '@ui5/webcomponents-react';
-import { useState } from 'react';
+import '@ui5/webcomponents-icons/dist/person-placeholder.js';
+import { Avatar, BusyIndicator, Link, List, ListItemStandard, Popover, type ListPropTypes } from '@ui5/webcomponents-react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+
+import styles from './nav-user.module.css';
 
 /**
  * Profile avatar for the ShellBar `profile` slot. Shows the user's photo
@@ -29,17 +33,34 @@ interface NavUserMenuProps {
     onClose: () => void;
 }
 
+type MenuAction = 'profile' | 'settings' | 'logout';
+
 /**
- * SAP Fiori "User Menu" opened from the ShellBar avatar: account header
- * (name, email, photo), a Settings entry (the user's own edit page) and a
- * Log out footer. Navigation goes through Inertia so it stays client-side.
+ * User menu opened from the ShellBar avatar.
+ *  - Desktop: a dropdown under the avatar: avatar + name + email header,
+ *    "View profile" (link-coloured), Settings, then Log out.
+ *  - Mobile (< 768px): a bottom sheet sliding up from the screen edge with a
+ *    drag handle, centred avatar/name and a "View profile" link.
+ * Built from UI5 parts (Popover, Avatar, List) because UI5's UserMenu can't
+ * do this layout. Navigation goes through Inertia so it stays client-side.
  */
 export function NavUserMenu({ open, opener, onClose }: NavUserMenuProps) {
     const { t } = useTranslation('common');
     const { auth } = usePage<SharedData>().props;
     const cleanup = useMobileNavigation();
     const getInitials = useInitials();
+    const isMobile = useIsMobile();
     const [loggingOut, setLoggingOut] = useState(false);
+
+    const sheetOpen = open && isMobile;
+    useEffect(() => {
+        if (!sheetOpen) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onClose();
+        };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+    }, [sheetOpen, onClose]);
 
     if (!auth.user) return null;
     const user = auth.user;
@@ -49,13 +70,8 @@ export function NavUserMenu({ open, opener, onClose }: NavUserMenuProps) {
         onClose();
     };
 
-    const onItemClick: UserMenuPropTypes['onItemClick'] = (e) => {
-        const href = (e.detail.item as HTMLElement).dataset.href;
-        close();
-        if (href) router.visit(href);
-    };
-
     const logout = () => {
+        if (loggingOut) return;
         setLoggingOut(true);
         router.post(
             route('logout'),
@@ -68,6 +84,40 @@ export function NavUserMenu({ open, opener, onClose }: NavUserMenuProps) {
             },
         );
     };
+
+    const run = (action: MenuAction) => {
+        close();
+        if (action === 'profile') router.visit(route('system.user.edit', user.id));
+        else if (action === 'settings') router.visit(route('profile.edit'));
+        else logout();
+    };
+
+    const onItemClick: ListPropTypes['onItemClick'] = (e) => {
+        const action = (e.detail.item as HTMLElement).dataset.action as MenuAction | undefined;
+        if (action) run(action);
+    };
+
+    const avatar = (size: 'S' | 'L') => (
+        <Avatar size={size} initials={user.avatar_url ? undefined : getInitials(user.name)} colorScheme="Accent6" accessibleName={user.name}>
+            {user.avatar_url ? <img src={user.avatar_url} alt={user.name} /> : null}
+        </Avatar>
+    );
+
+    const settingsAndLogout = (
+        <>
+            <List separators="None" className={styles.list} onItemClick={onItemClick}>
+                <ListItemStandard icon="action-settings" data-action="settings">
+                    {t('settings')}
+                </ListItemStandard>
+            </List>
+            <div className={styles.divider} role="separator" />
+            <List separators="None" className={styles.list} onItemClick={onItemClick}>
+                <ListItemStandard icon="log" data-action="logout">
+                    {t('logout')}
+                </ListItemStandard>
+            </List>
+        </>
+    );
 
     return (
         <>
@@ -96,30 +146,51 @@ export function NavUserMenu({ open, opener, onClose }: NavUserMenuProps) {
                     </div>,
                     document.body,
                 )}
-            <UserMenu
-                open={open && !!opener}
-                opener={opener ?? undefined}
-                onClose={onClose}
-                onItemClick={onItemClick}
-                // UserMenu's built-in Sign Out button (no custom footer). The menu
-                // closes and a full-screen busy overlay covers the app until the
-                // logout request and redirect finish, so the click never looks ignored.
-                onSignOutClick={() => {
-                    close();
-                    if (!loggingOut) logout();
-                }}
-                accounts={
-                    <UserMenuAccount
-                        titleText={user.name}
-                        subtitleText={user.email}
-                        avatarSrc={user.avatar_url || undefined}
-                        avatarInitials={getInitials(user.name)}
-                        selected
-                    />
-                }
-            >
-                <UserMenuItem icon="action-settings" text={t('settings')} data-href={route('system.user.edit', user.id)} />
-            </UserMenu>
+
+            {!isMobile && (
+                <Popover
+                    className={styles.popover}
+                    open={open && !!opener}
+                    opener={opener ?? undefined}
+                    onClose={onClose}
+                    placement="Bottom"
+                    horizontalAlign="End"
+                    hideArrow
+                    accessibleName={user.name}
+                >
+                    <div className={styles.header}>
+                        {avatar('S')}
+                        <div className={styles.headerText}>
+                            <span className={styles.name}>{user.name}</span>
+                            <span className={styles.email}>{user.email}</span>
+                        </div>
+                    </div>
+                    <List separators="None" className={styles.list} onItemClick={onItemClick}>
+                        <ListItemStandard icon="person-placeholder" data-action="profile" className={styles.profileItem}>
+                            {t('viewProfile')}
+                        </ListItemStandard>
+                    </List>
+                    <div className={styles.divider} role="separator" />
+                    {settingsAndLogout}
+                </Popover>
+            )}
+
+            {sheetOpen &&
+                createPortal(
+                    <>
+                        <div className={styles.backdrop} onClick={onClose} />
+                        <div className={styles.sheet} role="dialog" aria-modal="true" aria-label={user.name}>
+                            <div className={styles.handle} />
+                            <div className={styles.sheetHeader}>
+                                {avatar('L')}
+                                <span className={styles.name}>{user.name}</span>
+                                <Link onClick={() => run('profile')}>{t('viewProfile')}</Link>
+                            </div>
+                            {settingsAndLogout}
+                        </div>
+                    </>,
+                    document.body,
+                )}
         </>
     );
 }

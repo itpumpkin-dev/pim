@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\Catalog\AttributeAccessPolicy;
 use App\Services\Catalog\LocaleFallback;
 use App\Services\ImportExport\Importers\ProductRowImporter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 class ProductRowExporter implements RowExporterInterface, HasMediaFiles
@@ -75,11 +76,23 @@ class ProductRowExporter implements RowExporterInterface, HasMediaFiles
 
     public function rows(ExportConfig $config): \Generator
     {
+        yield from $this->rowsFor(Product::query());
+    }
+
+    /**
+     * Same rows as rows(), for just the products in $query — used by the
+     * import wizard's "sample file with this group's data" download.
+     *
+     * @param  Builder<Product>  $query
+     */
+    public function rowsFor(Builder $query): \Generator
+    {
         $attributeCodes = array_slice($this->columns(), count(ProductRowImporter::FIXED_COLUMNS));
         $attributesByCode = Attribute::whereIn('code', $attributeCodes)->get()->keyBy('code');
         $defaultLocaleId = self::defaultLocaleId();
 
-        foreach (Product::with('family')->orderBy('id')->cursor() as $product) {
+        // lazyById (not cursor) so with('family') is actually eager-loaded per chunk
+        foreach ($query->with('family')->lazyById(500) as $product) {
             // ตั้งแต่ 1 attribute อยู่ได้หลาย attribute_group_id พร้อมกัน (ดู
             // migration 2026_09_23_000001_add_attribute_group_id_to_product_values_table)
             // อาจมีมากกว่า 1 แถวต่อ attribute ที่ scope นี้แล้ว — CSV export

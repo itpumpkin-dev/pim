@@ -4,8 +4,10 @@ import { FioriField, FioriFormErrorSummary, FioriMessageStrip, ui5ValueState, va
 import { followLink } from '@/components/import-export/follow-link';
 import ImportPreflight, { type PreflightSchema } from '@/components/import-export/import-preflight';
 import WizardSteps, { type WizardStep } from '@/components/import-export/wizard-steps';
+import { ProductGroupMultiPicker, allLeafIds } from '@/components/product-group-multi-picker';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import AppLayout from '@/layouts/app-layout';
+import { xsrfToken } from '@/lib/csrf';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/download.js';
@@ -13,12 +15,16 @@ import '@ui5/webcomponents-icons/dist/nav-back.js';
 import '@ui5/webcomponents-icons/dist/navigation-right-arrow.js';
 import '@ui5/webcomponents-icons/dist/play.js';
 import '@ui5/webcomponents-icons/dist/save.js';
+import '@ui5/webcomponents-icons/dist/slim-arrow-down.js';
 import {
     BusyIndicator,
     Button,
     CheckBox,
     Input,
     Label,
+    Menu,
+    MenuItem,
+    MenuSeparator,
     MultiComboBox,
     MultiComboBoxItem,
     Option,
@@ -114,6 +120,9 @@ function StepHeading({ title, subtitle }: { title: ReactNode; subtitle: ReactNod
     );
 }
 
+/** Above this many resolved families the import isn't narrowed by family at all (see the families effect). */
+const FAMILY_FILTER_LIMIT = 100;
+
 export default function ImportCreate({ types, requiredColumnsByType, columnLabelsByType }: Props) {
     const { t } = useTranslation('import_export');
     const { t: tCatalog } = useTranslation('catalog');
@@ -145,6 +154,12 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
         const key = 'type' + type.replace(/(^|_)([a-z])/g, (_m, _p, c) => c.toUpperCase());
         const translated = t(key);
         return translated === key ? type : translated;
+    };
+    // optional one-liner under a type's card (e.g. how categories' 3 levels work)
+    const typeDescription = (type: string) => {
+        const key = 'type' + type.replace(/(^|_)([a-z])/g, (_m, _p, c) => c.toUpperCase()) + 'Description';
+        const translated = t(key);
+        return translated === key ? undefined : translated;
     };
 
     const isProducts = data.type === 'products';
@@ -185,9 +200,8 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
     // clearing loading — stuck at loading=true forever. A ref sidesteps that
     // because writing to it doesn't cause a re-render.
     const categoryTreeFetchStarted = useRef(false);
-    const [catId, setCatId] = useState<number | null>(null);
-    const [subcatId, setSubcatId] = useState<number | null>(null);
-    const [groupId, setGroupId] = useState<number | null>(null);
+    // Ticked Product Groups (leaf categories) — one or many.
+    const [groupIds, setGroupIds] = useState<number[]>([]);
     const [resolvedFamilies, setResolvedFamilies] = useState<ResolvedFamily[]>([]);
     const [familiesLoading, setFamiliesLoading] = useState(false);
 
@@ -232,68 +246,77 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
     }, [data.type, data.family_code, isProducts]);
 
     // Fetched once, lazily — only products need the category cascade.
+    // The ref makes it a one-shot fetch, so its result must always land: an
+    // earlier version dropped it (and left loading=true, i.e. a permanently
+    // disabled Category select) when the effect re-ran mid-request — e.g. the
+    // import type flipping, or a dev hot reload. Setting state after unmount is
+    // a no-op in React 18+, so there's nothing to guard against here.
     useEffect(() => {
         if (!isProducts || categoryTreeFetchStarted.current) return;
         categoryTreeFetchStarted.current = true;
-        let active = true;
         setCategoryTreeLoading(true);
         fetch('/import-export/imports/category-tree', { headers: { Accept: 'application/json' } })
             .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`category-tree fetch failed: ${res.status}`))))
             .then((tree: CategoryNode[]) => {
-                if (!active) return;
                 setCategoryTree(tree);
                 setCategoryTreeError(false);
             })
             .catch((err) => {
                 console.error(err);
-                if (active) setCategoryTreeError(true);
+                setCategoryTreeError(true);
+                // let a later visit to this step try again
+                categoryTreeFetchStarted.current = false;
             })
-            .finally(() => {
-                if (active) setCategoryTreeLoading(false);
-            });
-        return () => {
-            active = false;
-        };
+            .finally(() => setCategoryTreeLoading(false));
     }, [isProducts]);
 
     // Fetched once, lazily — only the "by Attribute Family" mode needs it.
+    // Same always-land rule as the category tree above.
     useEffect(() => {
         if (!isProducts || scopeMode !== 'family' || familyOptionsFetchStarted.current) return;
         familyOptionsFetchStarted.current = true;
-        let active = true;
         setFamilyOptionsLoading(true);
         fetch('/import-export/imports/attribute-families', { headers: { Accept: 'application/json' } })
             .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`attribute-families fetch failed: ${res.status}`))))
             .then((list: FamilyOption[]) => {
-                if (!active) return;
                 setFamilyOptions(list);
                 setFamilyOptionsError(false);
             })
             .catch((err) => {
                 console.error(err);
-                if (active) setFamilyOptionsError(true);
+                setFamilyOptionsError(true);
+                familyOptionsFetchStarted.current = false;
             })
-            .finally(() => {
-                if (active) setFamilyOptionsLoading(false);
-            });
-        return () => {
-            active = false;
-        };
+            .finally(() => setFamilyOptionsLoading(false));
     }, [isProducts, scopeMode]);
 
-    // Resolves the Attribute Family/Families bound to the chosen Product
-    // Group (a leaf category) — a Product Group can bind more than one, so
-    // family_code carries the comma-separated union of their codes.
+    // Resolves the Attribute Families bound to the ticked Product Groups
+    // (leaf categories) — each group can bind more than one, so family_code
+    // carries the comma-separated union of all their codes.
+    const groupIdsKey = groupIds.join(',');
     useEffect(() => {
-        if (groupId === null) return;
+        if (groupIds.length === 0) {
+            setResolvedFamilies([]);
+            setData('family_code', '');
+            return;
+        }
         let active = true;
         setFamiliesLoading(true);
-        fetch(`/import-export/imports/category-families/${groupId}`, { headers: { Accept: 'application/json' } })
-            .then((res) => (res.ok ? res.json() : []))
-            .then((list: ResolvedFamily[]) => {
+        // one request for any number of groups (up to all ~900 of them)
+        fetch('/import-export/imports/category-families', {
+            method: 'POST',
+            headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': xsrfToken() },
+            body: JSON.stringify({ ids: groupIds }),
+        })
+            .then((res) => (res.ok ? (res.json() as Promise<ResolvedFamily[]>) : []))
+            .then((union) => {
                 if (!active) return;
-                setResolvedFamilies(list);
-                setData('family_code', list.map((f) => f.code).join(','));
+                setResolvedFamilies(union);
+                // Past ~100 families the union already covers nearly every
+                // attribute, and the comma list (going into the schema/sample
+                // URLs) gets too long for a GET — so leave the columns
+                // un-narrowed, same as the "all attributes" mode.
+                setData('family_code', union.length > FAMILY_FILTER_LIMIT ? '' : union.map((f) => f.code).join(','));
             })
             .finally(() => {
                 if (active) setFamiliesLoading(false);
@@ -302,31 +325,8 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
             active = false;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [groupId]);
+    }, [groupIdsKey]);
 
-    const catNode = useMemo(() => categoryTree.find((n) => n.id === catId), [categoryTree, catId]);
-    const subcatNode = useMemo(() => catNode?.children.find((n) => n.id === subcatId), [catNode, subcatId]);
-
-    const selectCategory = (id: number | null) => {
-        setCatId(id);
-        setSubcatId(null);
-        setGroupId(null);
-        setResolvedFamilies([]);
-        setData('family_code', '');
-    };
-    const selectSubcategory = (id: number | null) => {
-        setSubcatId(id);
-        setGroupId(null);
-        setResolvedFamilies([]);
-        setData('family_code', '');
-    };
-    const selectGroup = (id: number | null) => {
-        setGroupId(id);
-        if (id === null) {
-            setResolvedFamilies([]);
-            setData('family_code', '');
-        }
-    };
     const selectFamilies = (families: FamilyOption[]) => {
         setSelectedFamilies(families);
         setData('family_code', families.map((f) => f.code).join(','));
@@ -334,9 +334,7 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
     // Each mode starts from a clean slate — a Product Group picked under
     // "group" mode must not keep narrowing the columns after switching away.
     const resetScope = () => {
-        setCatId(null);
-        setSubcatId(null);
-        setGroupId(null);
+        setGroupIds([]);
         setResolvedFamilies([]);
         setSelectedFamilies([]);
         setData('family_code', '');
@@ -377,10 +375,49 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
         }
     };
 
-    const sampleHref = (format: 'csv' | 'xlsx') => {
+    // "With this group's data" is offered once the products scope is narrowed
+    // to a Product Group or to chosen Attribute Families — the file then comes
+    // pre-filled with those products' current values (editable, importable back).
+    const allGroupsSelected = useMemo(() => {
+        const all = allLeafIds(categoryTree);
+        return all.length > 0 && groupIds.length === all.length;
+    }, [categoryTree, groupIds]);
+    // master types: every existing record (small tables — direct download);
+    // products: the chosen groups / families (queued, see queueSampleWithData)
+    const canSampleWithData =
+        !isProducts || (scopeMode === 'group' && groupIds.length > 0) || (scopeMode === 'family' && selectedFamilies.length > 0);
+    const sampleWithDataLabel = isProducts ? t('sampleWithGroupData') : t('sampleWithExistingData');
+    const [sampleMenuOpen, setSampleMenuOpen] = useState(false);
+
+    const sampleHref = (format: 'csv' | 'xlsx', withData = false) => {
         const params = new URLSearchParams({ format });
         if (isProducts && data.family_code) params.set('family', data.family_code);
+        if (withData) params.set('with_data', '1');
         return `/import-export/imports/sample/${data.type}?${params.toString()}`;
+    };
+
+    // "With this group's data" is built in the background (a wide scope can
+    // be ~all products) — queue it, the server flashes "you'll be notified"
+    // and the bell gets the download link when the file is ready.
+    const queueSampleWithData = (format: 'csv' | 'xlsx') => {
+        const scope =
+            scopeMode === 'family'
+                ? { scope: 'families', scope_families: selectedFamilies.map((f) => f.code) }
+                : allGroupsSelected
+                  ? { scope: 'all_groups' }
+                  : { scope: 'groups', categories: groupIds };
+        skipNavigationGuardRef.current = true;
+        router.post(
+            '/import-export/imports/sample-data',
+            { format, family: data.family_code, ...scope },
+            {
+                preserveState: true,
+                preserveScroll: true,
+                onFinish: () => {
+                    skipNavigationGuardRef.current = false;
+                },
+            },
+        );
     };
 
     const requiredCodes = schema?.required ?? requiredColumnsByType[data.type] ?? [];
@@ -414,7 +451,7 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
     // the import runs) — and, on the family step, until the chosen mode has
     // what it needs: a Product Group ("group") or at least one Attribute
     // Family ("family"). "all" deliberately narrows nothing, so it never blocks.
-    const scopeIncomplete = (scopeMode === 'group' && groupId === null) || (scopeMode === 'family' && selectedFamilies.length === 0);
+    const scopeIncomplete = (scopeMode === 'group' && groupIds.length === 0) || (scopeMode === 'family' && selectedFamilies.length === 0);
     const nextDisabled = (currentKey === 'review' && schemaLoading) || (currentKey === 'family' && isProducts && scopeIncomplete);
 
     const scopeModes: { value: ScopeMode; title: string; description: string }[] = [
@@ -479,6 +516,7 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
                                                 name="import-master-type"
                                                 selected={data.type === type}
                                                 title={typeLabel(type)}
+                                                description={typeDescription(type)}
                                                 onSelect={() => changeType(type)}
                                             />
                                         ))}
@@ -572,67 +610,22 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
 
                             {scopeMode === 'group' && (
                                 <>
-                                    <div className={cx(styles.responsiveRow, styles.responsiveRowSm)}>
-                                        <StackedField label={t('categoryStepCategoryLabel')} htmlFor="import-category">
-                                            <Select
-                                                id="import-category"
-                                                className={styles.fullWidth}
-                                                disabled={categoryTreeLoading}
-                                                value={catId === null ? '' : String(catId)}
-                                                onChange={(e) => {
-                                                    const v = e.detail.selectedOption.value ?? '';
-                                                    selectCategory(v === '' ? null : Number(v));
-                                                }}
-                                            >
-                                                <Option value="">—</Option>
-                                                {categoryTree.map((n) => (
-                                                    <Option key={n.id} value={String(n.id)}>
-                                                        {n.name}
-                                                    </Option>
-                                                ))}
-                                            </Select>
-                                        </StackedField>
-
-                                        <StackedField label={t('categoryStepSubcategoryLabel')} htmlFor="import-subcategory">
-                                            <Select
-                                                id="import-subcategory"
-                                                className={styles.fullWidth}
-                                                disabled={!catNode}
-                                                value={subcatId === null ? '' : String(subcatId)}
-                                                onChange={(e) => {
-                                                    const v = e.detail.selectedOption.value ?? '';
-                                                    selectSubcategory(v === '' ? null : Number(v));
-                                                }}
-                                            >
-                                                <Option value="">—</Option>
-                                                {(catNode?.children ?? []).map((n) => (
-                                                    <Option key={n.id} value={String(n.id)}>
-                                                        {n.name}
-                                                    </Option>
-                                                ))}
-                                            </Select>
-                                        </StackedField>
-
-                                        <StackedField label={t('categoryStepProductGroupLabel')} htmlFor="import-group">
-                                            <Select
-                                                id="import-group"
-                                                className={styles.fullWidth}
-                                                disabled={!subcatNode}
-                                                value={groupId === null ? '' : String(groupId)}
-                                                onChange={(e) => {
-                                                    const v = e.detail.selectedOption.value ?? '';
-                                                    selectGroup(v === '' ? null : Number(v));
-                                                }}
-                                            >
-                                                <Option value="">—</Option>
-                                                {(subcatNode?.children ?? []).map((n) => (
-                                                    <Option key={n.id} value={String(n.id)}>
-                                                        {n.name}
-                                                    </Option>
-                                                ))}
-                                            </Select>
-                                        </StackedField>
-                                    </div>
+                                    <StackedField label={t('categoryStepProductGroupLabel')} htmlFor="import-group">
+                                        {categoryTreeLoading ? (
+                                            <div className={styles.row} style={{ gap: '0.5rem' }}>
+                                                <BusyIndicator active delay={0} size="S" />
+                                                <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('previewLoading')}</Text>
+                                            </div>
+                                        ) : (
+                                            <ProductGroupMultiPicker
+                                                tree={categoryTree}
+                                                value={groupIds}
+                                                onChange={setGroupIds}
+                                                title={t('selectProductGroupDialogTitle')}
+                                                placeholder={t('selectProductGroupPlaceholder')}
+                                            />
+                                        )}
+                                    </StackedField>
 
                                     <div>
                                         <span className={styles.subHeading} style={{ marginBottom: '0.25rem' }}>
@@ -643,17 +636,20 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
                                                 <BusyIndicator active delay={0} size="S" />
                                                 <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('previewLoading')}</Text>
                                             </div>
-                                        ) : groupId === null ? (
+                                        ) : groupIds.length === 0 ? (
                                             <div className={styles.warningText}>{t('selectProductGroupFirst')}</div>
                                         ) : resolvedFamilies.length === 0 ? (
                                             <div className={styles.mutedItalic}>{t('noFamilyBoundToProductGroup')}</div>
                                         ) : (
                                             <div className={styles.row}>
-                                                {resolvedFamilies.map((f) => (
+                                                {resolvedFamilies.slice(0, 20).map((f) => (
                                                     <Tag key={f.code} design="Information" hideStateIcon>
                                                         {`${f.name} (${f.code})`}
                                                     </Tag>
                                                 ))}
+                                                {resolvedFamilies.length > 20 && (
+                                                    <Text style={{ color: 'var(--sapContent_LabelColor)' }}>+{resolvedFamilies.length - 20}</Text>
+                                                )}
                                             </div>
                                         )}
                                         <span className={styles.hint}>{t('wizardFamilyHelp')}</span>
@@ -719,22 +715,59 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
                                                     </TableHeaderRow>
                                                 }
                                             >
-                                                <TableRow>
-                                                    {schema.sample.columns.map((col) => (
-                                                        <TableCell key={col}>{schema.sample.rows[0]?.[col] ?? ''}</TableCell>
-                                                    ))}
-                                                </TableRow>
+                                                {schema.sample.rows.slice(0, 5).map((row, i) => (
+                                                    <TableRow key={i} rowKey={String(i)}>
+                                                        {schema.sample.columns.map((col) => (
+                                                            <TableCell key={col}>{row[col] ?? ''}</TableCell>
+                                                        ))}
+                                                    </TableRow>
+                                                ))}
                                             </Table>
                                         </div>
                                     )}
 
                                     <div className={styles.actions}>
-                                        <Button icon="download" onClick={() => followLink(sampleHref('csv'))}>
-                                            {t('downloadSample')} · CSV
+                                        <Button
+                                            id="import-create-sample-menu-opener"
+                                            icon="download"
+                                            endIcon="slim-arrow-down"
+                                            onClick={() => setSampleMenuOpen((open) => !open)}
+                                        >
+                                            {t('downloadSample')}
                                         </Button>
-                                        <Button icon="download" onClick={() => followLink(sampleHref('xlsx'))}>
-                                            {t('downloadSample')} · XLSX
-                                        </Button>
+                                        <Menu
+                                            opener="import-create-sample-menu-opener"
+                                            open={sampleMenuOpen}
+                                            onClose={() => setSampleMenuOpen(false)}
+                                            onItemClick={(e) => {
+                                                const item = e.detail.item as HTMLElement;
+                                                const format = item.dataset.format === 'xlsx' ? 'xlsx' : 'csv';
+                                                setSampleMenuOpen(false);
+                                                if (item.dataset.withData !== '1') followLink(sampleHref(format));
+                                                else if (isProducts) queueSampleWithData(format);
+                                                else followLink(sampleHref(format, true));
+                                            }}
+                                        >
+                                            {canSampleWithData && (
+                                                <>
+                                                    <MenuItem
+                                                        icon="download"
+                                                        text={`${sampleWithDataLabel} · CSV`}
+                                                        data-format="csv"
+                                                        data-with-data="1"
+                                                    />
+                                                    <MenuItem
+                                                        icon="download"
+                                                        text={`${sampleWithDataLabel} · XLSX`}
+                                                        data-format="xlsx"
+                                                        data-with-data="1"
+                                                    />
+                                                    <MenuSeparator />
+                                                </>
+                                            )}
+                                            <MenuItem text={`${t('sampleBlank')} · CSV`} data-format="csv" />
+                                            <MenuItem text={`${t('sampleBlank')} · XLSX`} data-format="xlsx" />
+                                        </Menu>
                                     </div>
                                 </>
                             )}

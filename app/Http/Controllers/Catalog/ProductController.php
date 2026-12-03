@@ -1244,7 +1244,9 @@ class ProductController extends Controller
         // locale ของหน้าจอผู้ใช้ — worker รันด้วย APP_LOCALE หัวคอลัมน์จะได้เป็นภาษาที่ผู้ใช้เห็น
         QuickExportProductsJob::dispatch($tracker->id, $validated + ['locale' => app()->getLocale()]);
 
-        return back()->with('success', __('Preparing your export file — you will be notified (bell icon) when it is ready to download.'));
+        return back()
+            ->with('success', __('Preparing your export file — you will be notified (bell icon) when it is ready to download.'))
+            ->with('flash_link', JobTracker::downloadQueueLink($request->user()));
     }
 
     /**

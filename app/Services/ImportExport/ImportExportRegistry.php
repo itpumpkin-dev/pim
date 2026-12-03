@@ -17,6 +17,7 @@ use App\Models\ProductGradeTranslation;
 use App\Models\ProductType;
 use App\Models\ProductTypeTranslation;
 use App\Services\ImportExport\Exporters\AttributeFamilyRowExporter;
+use App\Services\ImportExport\Exporters\ErpCategoryLevelExporter;
 use App\Services\ImportExport\Exporters\AttributeOptionRowExporter;
 use App\Services\ImportExport\Exporters\AttributeRowExporter;
 use App\Services\ImportExport\Exporters\CategoryRowExporter;
@@ -25,6 +26,7 @@ use App\Services\ImportExport\Exporters\ProductRowExporter;
 use App\Services\ImportExport\Exporters\RowExporterInterface;
 use App\Services\ImportExport\Exporters\VendorRowExporter;
 use App\Services\ImportExport\Importers\AttributeFamilyRowImporter;
+use App\Services\ImportExport\Importers\ErpCategoryLevelImporter;
 use App\Services\ImportExport\Importers\AttributeOptionRowImporter;
 use App\Services\ImportExport\Importers\AttributeRowImporter;
 use App\Services\ImportExport\Importers\CategoryRowImporter;
@@ -45,7 +47,8 @@ class ImportExportRegistry
      * rather than 9 near-identical hand-written classes.
      */
     public const TYPES = [
-        'products', 'categories', 'attributes', 'attribute_families', 'attribute_options',
+        'products', 'categories', 'main_categories', 'subcategories', 'product_groups',
+        'attributes', 'attribute_families', 'attribute_options',
         'brands', 'base_units', 'points', 'commission_groups', 'business_types',
         'vendors', 'currencies', 'product_grades', 'product_types',
     ];
@@ -148,6 +151,10 @@ class ImportExportRegistry
         return match ($type) {
             'products' => new ProductRowImporter($user, $jobTrackerId, $familyCode),
             'categories' => new CategoryRowImporter(),
+            // the ERP's per-level masters (ProdMainCat / ProdCat / ProdSubCat)
+            'main_categories' => new ErpCategoryLevelImporter(0, $user),
+            'subcategories' => new ErpCategoryLevelImporter(1, $user),
+            'product_groups' => new ErpCategoryLevelImporter(2, $user),
             'attributes' => new AttributeRowImporter(),
             'attribute_families' => new AttributeFamilyRowImporter(),
             'attribute_options' => new AttributeOptionRowImporter(),
@@ -172,6 +179,9 @@ class ImportExportRegistry
         return match ($type) {
             'products' => new ProductRowExporter($user),
             'categories' => new CategoryRowExporter(),
+            'main_categories' => new ErpCategoryLevelExporter(0),
+            'subcategories' => new ErpCategoryLevelExporter(1),
+            'product_groups' => new ErpCategoryLevelExporter(2),
             'attributes' => new AttributeRowExporter(),
             'attribute_families' => new AttributeFamilyRowExporter(),
             'attribute_options' => new AttributeOptionRowExporter(),

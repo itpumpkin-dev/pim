@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\ImportExport;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\BuildImportSampleDataJob;
 use App\Jobs\ProcessImportJob;
 use App\Models\AttributeFamily;
 use App\Models\AuditLog;
@@ -12,6 +13,7 @@ use App\Models\JobTracker;
 use App\Models\Locale;
 use App\Services\CodeGenerator;
 use App\Services\CodeRenameGuard;
+use App\Services\ImportExport\ErpCategoryConverter;
 use App\Services\ImportExport\ImportExportRegistry;
 use App\Services\ImportExport\SampleTemplateBuilder;
 use App\Services\ImportExport\SpreadsheetWriter;
@@ -25,6 +27,7 @@ use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ImportConfigController extends Controller
 {
@@ -89,12 +92,20 @@ class ImportConfigController extends Controller
         $importer = ImportExportRegistry::importer($type, $request->user(), null, $family);
         $sample = SampleTemplateBuilder::build($type, $request->user(), $family);
 
-        return response()->json([
+        $standard = [
             'columns' => $importer->columns(),
             'required' => $importer->requiredColumns(),
             'labels' => $importer->columnLabels(),
-            'sample' => $sample,
-        ]);
+        ];
+
+        if ($type === 'categories') {
+            // ERP layout first (what the sample now is); the one-row-per-node
+            // layout is still accepted — the preflight checks whichever the
+            // uploaded file's header matches
+            return response()->json(self::erpCategorySchema() + ['alternate' => $standard, 'sample' => $sample]);
+        }
+
+        return response()->json($standard + ['sample' => $sample]);
     }
 
     /**
@@ -123,6 +134,26 @@ class ImportConfigController extends Controller
                 ->map(fn (AttributeFamily $family) => ['code' => $family->code, 'name' => $family->name])
                 ->values()
         );
+    }
+
+    /**
+     * Union of the Attribute Families bound to many Product Groups at once —
+     * the wizard's multi-select picker can tick every group (~900), which is
+     * one request here instead of one per group.
+     */
+    public function categoryAttributeFamiliesBulk(Request $request): JsonResponse
+    {
+        $ids = $request->validate([
+            'ids' => ['required', 'array', 'max:5000'],
+            'ids.*' => ['integer'],
+        ])['ids'];
+
+        $families = AttributeFamily::query()
+            ->whereIn('id', DB::table('category_attribute_family')->whereIn('category_id', $ids)->select('family_id'))
+            ->orderBy('name')
+            ->get(['code', 'name']);
+
+        return response()->json($families->map(fn (AttributeFamily $f) => ['code' => $f->code, 'name' => $f->name])->values());
     }
 
     /**
@@ -262,16 +293,78 @@ class ImportConfigController extends Controller
         $validated = $request->validate([
             'format' => ['nullable', Rule::in(['csv', 'xlsx'])],
             'family' => ['nullable', 'string'],
+            // master types only: every existing record instead of the example
+            // row (small tables — synchronous; products go through queueSampleData)
+            'with_data' => ['nullable', 'boolean'],
         ]);
         $format = $validated['format'] ?? 'csv';
         $family = $type === 'products' ? ($validated['family'] ?? null) : null;
+        $withData = $type !== 'products' && $request->boolean('with_data');
 
-        $table = SampleTemplateBuilder::build($type, auth()->user(), $family);
+        $table = SampleTemplateBuilder::build($type, auth()->user(), $family, null, $withData);
 
         $tempPath = sys_get_temp_dir().'/import_sample_'.Str::uuid().'.'.$format;
         SpreadsheetWriter::write($tempPath, $format, $table['columns'], $table['rows']);
 
-        return response()->download($tempPath, "{$type}_sample.{$format}")->deleteFileAfterSend(true);
+        return response()->download($tempPath, ($withData ? "{$type}_data" : "{$type}_sample").".{$format}")->deleteFileAfterSend(true);
+    }
+
+    /**
+     * Products import template pre-filled with the existing products of the
+     * wizard's scope — the ticked Product Groups (or all of them), or the
+     * chosen Attribute Families. Queued (BuildImportSampleDataJob) because a
+     * wide scope runs far past max_execution_time in a request; the user gets
+     * a bell notification with the download link. POST so a long scope (many
+     * group ids / family codes) travels in the body, not the URL.
+     */
+    public function queueSampleData(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'format' => ['required', Rule::in(['csv', 'xlsx'])],
+            // columns narrowing, same as the GET template (null = every attribute)
+            'family' => ['nullable', 'string'],
+            'scope' => ['required', Rule::in(['all_groups', 'groups', 'families'])],
+            'categories' => ['required_if:scope,groups', 'array'],
+            'categories.*' => ['integer'],
+            'scope_families' => ['required_if:scope,families', 'array'],
+            'scope_families.*' => ['string'],
+        ]);
+
+        $tracker = JobTracker::create([
+            'job_type' => 'export',
+            'entity_type' => 'products',
+            'config_code' => 'import_sample_data',
+            'status' => 'pending',
+            'user_id' => $request->user()?->id,
+        ]);
+
+        BuildImportSampleDataJob::dispatch($tracker->id, [
+            'format' => $validated['format'],
+            'family' => ($validated['family'] ?? '') !== '' ? $validated['family'] : null,
+            'scope' => $validated['scope'],
+            'categories' => array_map('intval', $validated['categories'] ?? []),
+            'scope_families' => array_values($validated['scope_families'] ?? []),
+            'locale' => app()->getLocale(),
+        ]);
+
+        return back()
+            ->with('success', __('Preparing your export file — you will be notified (bell icon) when it is ready to download.'))
+            ->with('flash_link', JobTracker::downloadQueueLink($request->user()));
+    }
+
+    /** Download link from BuildImportSampleDataJob's notification — owner only. */
+    public function downloadSampleData(Request $request, JobTracker $jobTracker): StreamedResponse
+    {
+        abort_unless(
+            $jobTracker->config_code === 'import_sample_data'
+                && $jobTracker->user_id === $request->user()?->id
+                && $jobTracker->status === 'completed'
+                && $jobTracker->result_file_path
+                && Storage::disk('local')->exists($jobTracker->result_file_path),
+            404
+        );
+
+        return Storage::disk('local')->download($jobTracker->result_file_path, basename($jobTracker->result_file_path));
     }
 
     /**
@@ -280,8 +373,26 @@ class ImportConfigController extends Controller
     private function requiredColumnsByType(): array
     {
         return collect(ImportExportRegistry::TYPES)
-            ->mapWithKeys(fn (string $type) => [$type => ImportExportRegistry::importer($type)->requiredColumns()])
+            ->mapWithKeys(fn (string $type) => [$type => $type === 'categories'
+                ? self::erpCategorySchema()['required']
+                : ImportExportRegistry::importer($type)->requiredColumns()])
             ->all();
+    }
+
+    /**
+     * Categories import in the ERP layout — codes are the lower-cased ERP
+     * headers, labels the headers themselves (the ERP's own names).
+     *
+     * @return array{columns: list<string>, required: list<string>, labels: array<string, string>}
+     */
+    private static function erpCategorySchema(): array
+    {
+        $labels = [];
+        foreach (ErpCategoryConverter::HEADERS as $header) {
+            $labels[strtolower($header)] = $header;
+        }
+
+        return ['columns' => array_keys($labels), 'required' => ['maincatid', 'maincatname'], 'labels' => $labels];
     }
 
     /**
@@ -293,7 +404,9 @@ class ImportConfigController extends Controller
     private function columnLabelsByType(): array
     {
         return collect(ImportExportRegistry::TYPES)
-            ->mapWithKeys(fn (string $type) => [$type => ImportExportRegistry::importer($type)->columnLabels()])
+            ->mapWithKeys(fn (string $type) => [$type => $type === 'categories'
+                ? self::erpCategorySchema()['labels'] + ImportExportRegistry::importer($type)->columnLabels()
+                : ImportExportRegistry::importer($type)->columnLabels()])
             ->all();
     }
 

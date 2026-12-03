@@ -10,6 +10,7 @@ return [
         'name' => 'ชื่อ',
         'description' => 'รายละเอียด',
         'parent_code' => 'โค้ดรายการหลัก',
+        'level' => 'ระดับ (ระบบกำหนดจากโค้ดรายการหลัก)',
         'slug' => 'Slug',
         'display_type' => 'ประเภทการแสดงผล',
         'thumbnail' => 'รูปภาพหมวดหมู่',
@@ -54,5 +55,11 @@ return [
         'contact_address_4' => 'ที่อยู่ติดต่อ 4',
         'contact_country' => 'ประเทศผู้ติดต่อ',
         'credit_term_days' => 'เครดิตเทอม (วัน)',
+    ],
+
+    'levels' => [
+        'category' => 'หมวดหมู่',
+        'subcategory' => 'หมวดหมู่ย่อย',
+        'product_group' => 'กลุ่มสินค้า',
     ],
 ];

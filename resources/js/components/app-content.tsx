@@ -52,9 +52,17 @@ export function AppContent({ children, breadcrumbs = [], actions }: AppContentPr
                             gap: '0.5rem',
                             minHeight: '2.75rem',
                             padding: '0 1rem',
-                            background: 'var(--sapPageHeader_Background, var(--sapObjectHeader_Background))',
-                            borderBottom: '1px solid var(--sapPageHeader_BorderColor, var(--sapGroup_TitleBorderColor))',
-                            boxShadow: 'var(--sapContent_HeaderShadow)',
+                            // Same navy → blue tone as the ShellBar above (ui5-shellbar in
+                            // app.css), one step lighter so the two bars stay distinct.
+                            // Same in light and dark mode.
+                            background: 'linear-gradient(90deg, #1a3a9e 0%, #4aa3e0 100%)',
+                            color: '#ffffff',
+                            // white breadcrumb text/links on the blue (theme values would be dark)
+                            ['--sapTextColor' as string]: '#ffffff',
+                            ['--sapContent_LabelColor' as string]: 'rgb(255 255 255 / 0.8)',
+                            ['--sapLinkColor' as string]: '#ffffff',
+                            ['--sapLink_Hover_Color' as string]: '#ffffff',
+                            ['--sapLink_Active_Color' as string]: '#ffffff',
                             flexShrink: 0,
                         }}
                     >

@@ -24,6 +24,7 @@ class Category extends Model
         'display_type',
         'thumbnail',
         'is_active',
+        'sort_order',
         'description',
         'additional_data',
         'is_ai_translate',
@@ -149,7 +150,8 @@ class Category extends Model
      */
     public function recursiveChildren(): HasMany
     {
-        return $this->children()->with('recursiveChildren');
+        // ERP SeqNo first (unnumbered after), then code
+        return $this->children()->with('recursiveChildren')->orderByRaw('sort_order is null')->orderBy('sort_order')->orderBy('code');
     }
 
     /**
@@ -231,7 +233,7 @@ class Category extends Model
         $cacheKey = 'category-tree:'.self::treeCacheVersion().':'.app()->getLocale();
 
         return Cache::remember($cacheKey, now()->addHours(6), function () {
-            $roots = self::whereNull('parent_id')->with('recursiveChildren')->orderBy('name')->get();
+            $roots = self::whereNull('parent_id')->with('recursiveChildren')->orderByRaw('sort_order is null')->orderBy('sort_order')->orderBy('code')->get();
 
             $map = function (Category $category) use (&$map) {
                 return [

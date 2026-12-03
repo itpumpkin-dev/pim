@@ -3,17 +3,19 @@
 use App\Http\Controllers\ImportExport\ExportConfigController;
 use App\Http\Controllers\ImportExport\ImportConfigController;
 use App\Http\Controllers\ImportExport\JobTrackerController;
-use App\Http\Controllers\ImportExport\WooCommerceConversionController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth'])->prefix('import-export')->name('importExport.')->group(function () {
     Route::get('imports', [ImportConfigController::class, 'index'])->name('imports.index')->middleware('permission:import_configs,list_import_configs');
     Route::get('imports/create', [ImportConfigController::class, 'create'])->name('imports.create')->middleware('permission:import_configs,create_import_configs');
     Route::post('imports', [ImportConfigController::class, 'store'])->name('imports.store')->middleware('permission:import_configs,create_import_configs');
+    Route::post('imports/sample-data', [ImportConfigController::class, 'queueSampleData'])->name('imports.sampleData')->middleware('permission:import_configs,list_import_configs');
+    Route::get('imports/sample-data/{jobTracker}/download', [ImportConfigController::class, 'downloadSampleData'])->name('imports.sampleData.download')->middleware('permission:import_configs,list_import_configs');
     Route::get('imports/sample/{type}', [ImportConfigController::class, 'sample'])->name('imports.sample')->middleware('permission:import_configs,list_import_configs');
     Route::get('imports/schema/{type}', [ImportConfigController::class, 'schema'])->name('imports.schema')->middleware('permission:import_configs,list_import_configs');
     Route::get('imports/category-tree', [ImportConfigController::class, 'categoryTree'])->name('imports.categoryTree')->middleware('permission:import_configs,list_import_configs');
     Route::get('imports/attribute-families', [ImportConfigController::class, 'attributeFamilies'])->name('imports.attributeFamilies')->middleware('permission:import_configs,list_import_configs');
+    Route::post('imports/category-families', [ImportConfigController::class, 'categoryAttributeFamiliesBulk'])->name('imports.categoryFamiliesBulk')->middleware('permission:import_configs,list_import_configs');
     Route::get('imports/category-families/{category}', [ImportConfigController::class, 'categoryAttributeFamilies'])->name('imports.categoryFamilies')->middleware('permission:import_configs,list_import_configs');
     Route::get('imports/{importConfig}/edit', [ImportConfigController::class, 'edit'])->name('imports.edit')->middleware('permission:import_configs,edit_import_configs');
     Route::put('imports/{importConfig}', [ImportConfigController::class, 'update'])->name('imports.update')->middleware('permission:import_configs,edit_import_configs');
@@ -35,14 +37,4 @@ Route::middleware(['auth'])->prefix('import-export')->name('importExport.')->gro
     Route::get('jobs/{jobTracker}/status', [JobTrackerController::class, 'status'])->name('jobs.status')->middleware('permission:job_trackers,list_job_trackers');
     Route::post('jobs/{jobTracker}/cancel', [JobTrackerController::class, 'cancel'])->name('jobs.cancel')->middleware('permission:job_trackers,list_job_trackers');
     Route::get('jobs/{jobTracker}/download', [JobTrackerController::class, 'download'])->name('jobs.download')->middleware('permission:job_trackers,list_job_trackers');
-
-    Route::get('woo-convert', [WooCommerceConversionController::class, 'index'])->name('wooConvert.index')->middleware('permission:woo_conversions,list_woo_conversions');
-    Route::get('woo-convert/create', [WooCommerceConversionController::class, 'create'])->name('wooConvert.create')->middleware('permission:woo_conversions,create_woo_conversions');
-    Route::get('woo-convert/export', [WooCommerceConversionController::class, 'exportForm'])->name('wooConvert.exportForm')->middleware('permission:woo_conversions,list_woo_conversions');
-    Route::get('woo-convert/export/download', [WooCommerceConversionController::class, 'export'])->name('wooConvert.export')->middleware('permission:woo_conversions,create_woo_conversions');
-    Route::post('woo-convert', [WooCommerceConversionController::class, 'convert'])->name('wooConvert.convert')->middleware('permission:woo_conversions,create_woo_conversions');
-    Route::get('woo-convert/{wooConversion}', [WooCommerceConversionController::class, 'show'])->name('wooConvert.show')->middleware('permission:woo_conversions,list_woo_conversions');
-    Route::get('woo-convert/{wooConversion}/download', [WooCommerceConversionController::class, 'download'])->name('wooConvert.download')->middleware('permission:woo_conversions,list_woo_conversions');
-    Route::get('woo-convert/{wooConversion}/download-xlsx', [WooCommerceConversionController::class, 'downloadXlsx'])->name('wooConvert.downloadXlsx')->middleware('permission:woo_conversions,list_woo_conversions');
-    Route::get('woo-convert/{wooConversion}/download-unmatched', [WooCommerceConversionController::class, 'downloadUnmatched'])->name('wooConvert.downloadUnmatched')->middleware('permission:woo_conversions,list_woo_conversions');
 });

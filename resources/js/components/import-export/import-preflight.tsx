@@ -12,10 +12,15 @@ import * as XLSX from 'xlsx';
 const PREVIEW_ROW_LIMIT = 8;
 const MAX_SCAN_ROWS = 20000;
 
-export interface PreflightSchema {
+interface ColumnSchema {
     columns: string[];
     required: string[];
     labels: Record<string, string>;
+}
+
+export interface PreflightSchema extends ColumnSchema {
+    /** a second accepted file layout (categories: ERP file or one row per category) */
+    alternate?: ColumnSchema;
 }
 
 interface Props {
@@ -33,7 +38,7 @@ interface CheckItem {
 
 const normalize = (value: string) => value.trim().toLowerCase();
 
-export default function ImportPreflight({ file, fileFormat, fieldSeparator, schema }: Props) {
+export default function ImportPreflight({ file, fileFormat, fieldSeparator, schema: givenSchema }: Props) {
     const { t } = useTranslation('import_export');
     const [rows, setRows] = useState<string[][]>([]);
     const [truncated, setTruncated] = useState(false);
@@ -85,8 +90,19 @@ export default function ImportPreflight({ file, fileFormat, fieldSeparator, sche
         };
     }, [file, fileFormat, fieldSeparator, t]);
 
-    const headers = rows[0] ?? [];
+    const headers = useMemo(() => rows[0] ?? [], [rows]);
     const dataRows = useMemo(() => rows.slice(1), [rows]);
+
+    // When two layouts are accepted, check the file against the one its
+    // header row matches best.
+    const schema = useMemo<ColumnSchema | null>(() => {
+        if (!givenSchema?.alternate) return givenSchema;
+        const hits = (s: ColumnSchema) => {
+            const known = new Set(s.columns.flatMap((code) => [normalize(code), normalize(s.labels[code] ?? code)]));
+            return headers.filter((h) => known.has(normalize(h))).length;
+        };
+        return hits(givenSchema.alternate) > hits(givenSchema) ? givenSchema.alternate : givenSchema;
+    }, [givenSchema, headers]);
 
     // Which schema column (by code) each file header maps to — a header
     // matches either the raw code or its localized label, same rule the
