@@ -1,3 +1,4 @@
+import { MasterExportButton } from '@/components/catalog/master-export-button';
 import { FioriMessageBox } from '@/components/fiori-message-box';
 import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
 import { GridFilterDrawer, type FilterValue, type GridColumn } from '@/components/grid-filter-drawer';
@@ -303,14 +304,7 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
                             )}
                         </div>
                         <div className={styles.actions}>
-                            <Button
-                                icon="download"
-                                onClick={() => {
-                                    window.location.href = '/catalog/categories/export';
-                                }}
-                            >
-                                {t('exportCategoriesCsv')}
-                            </Button>
+                            <MasterExportButton type="main_categories" />
                             {canCreate && (
                                 <Button
                                     design="Emphasized"

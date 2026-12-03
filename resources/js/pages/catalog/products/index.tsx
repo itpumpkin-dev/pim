@@ -1,4 +1,5 @@
 import { NewProductSkuField, useSkuAvailability } from '@/components/catalog/new-product-sku-field';
+import { type CategoryNode } from '@/components/category-cascade-select';
 import { FioriField } from '@/components/fiori-form';
 import { FioriMessageBox } from '@/components/fiori-message-box';
 import { FioriResponsiveColumn, FioriResponsiveTable, type FioriColumnPriority } from '@/components/fiori-responsive-table';
@@ -6,6 +7,7 @@ import { FLOATING_STRIP_STYLE } from '@/components/flash-toast';
 import { ClickableThumbnail, ImagePreviewProvider } from '@/components/image-preview';
 import { ManageColumnsDialog, type ManageColumnOption } from '@/components/manage-columns-dialog';
 import { ProductFilterDrawer, type AttributeFilterRow, type ProductFamilyOption, type ProductFilters } from '@/components/product-filter-drawer';
+import { allLeafIds, ProductGroupMultiPicker } from '@/components/product-group-multi-picker';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus, percentToneFiori } from '@/lib/fiori-style';
 import { isProductStatus, PRODUCT_STATUS_LABEL_KEYS, PRODUCT_STATUS_TONES } from '@/lib/product-status';
@@ -26,21 +28,7 @@ import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
 import '@ui5/webcomponents-icons/dist/table-column.js';
 import '@ui5/webcomponents-icons/dist/upload-to-cloud.js';
-import {
-    Bar,
-    Button,
-    ComboBox,
-    ComboBoxItem,
-    Dialog,
-    Icon,
-    Input,
-    MessageStrip,
-    MultiComboBox,
-    MultiComboBoxItem,
-    Option,
-    Select,
-    Title,
-} from '@ui5/webcomponents-react';
+import { Bar, Button, Dialog, Icon, Input, MessageStrip, Option, RadioButton, Select, Title } from '@ui5/webcomponents-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -98,28 +86,11 @@ interface AttributeMeta {
     type: string;
     is_filterable?: boolean;
 }
-interface ExportColumnOption {
-    code: string;
-    label: string;
-}
-interface ExportCategoryOption {
-    id: number;
-    label: string;
-}
-interface CategoryTreeNode {
-    id: number;
-    code: string;
-    name: string;
-    children: CategoryTreeNode[];
-}
 interface SalesChannelGroup {
     platform: string;
     shops: { id: number; name: string }[];
 }
 
-function flattenCategoryTree(nodes: CategoryTreeNode[], depth = 0): ExportCategoryOption[] {
-    return nodes.flatMap((node) => [{ id: node.id, label: `${'— '.repeat(depth)}${node.name}` }, ...flattenCategoryTree(node.children, depth + 1)]);
-}
 interface Props {
     gridConfig: GridConfig;
     gridData: GridData;
@@ -158,8 +129,6 @@ const DEFAULT_COLUMN_SPEC = [
     'updated_at',
     'updated_by',
 ];
-
-const PRODUCT_TYPE_OPTIONS = ['simple', 'configurable'] as const;
 
 function defaultColumnKeys(attributes: { id: number; code: string }[]): string[] {
     const idByCode = new Map(attributes.map((a) => [a.code, a.id]));
@@ -355,10 +324,10 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
     };
     const [columnsDialogOpen, setColumnsDialogOpen] = useState(false);
     const [quickExportOpen, setQuickExportOpen] = useState(false);
-    const [exportColumns, setExportColumns] = useState<ExportColumnOption[]>([]);
-    const [exportTypes, setExportTypes] = useState<('simple' | 'configurable')[]>([]);
-    const [exportCategory, setExportCategory] = useState<ExportCategoryOption | null>(null);
-    const [exportCategoryOptions, setExportCategoryOptions] = useState<ExportCategoryOption[]>([]);
+    // ส่งออก = ไฟล์เดียวกับ "ไฟล์ตัวอย่างพร้อมข้อมูล" ของหน้านำเข้า — เลือกได้แค่กลุ่มสินค้า
+    const [exportScope, setExportScope] = useState<'all_groups' | 'groups'>('all_groups');
+    const [exportGroupIds, setExportGroupIds] = useState<number[]>([]);
+    const [exportTree, setExportTree] = useState<CategoryNode[]>([]);
     const [activeFilters, setActiveFilters] = useState<ProductFilters>(filters.filters ?? {});
     const [activeAttributeFilters, setActiveAttributeFilters] = useState<AttributeFilterRow[]>(filters.attribute_filters ?? []);
     // มาจากการคลิกตัวเลขจำนวนสินค้าในหน้า Categories list (ดู
@@ -380,7 +349,7 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
     const [sortDir, setSortDir] = useState<'asc' | 'desc'>(
         requestedSort ? (filters.dir === 'desc' ? 'desc' : 'asc') : defaultSort?.dir === 'desc' ? 'desc' : 'asc',
     );
-    const [exportFormat, setExportFormat] = useState<'CSV' | 'XLS' | 'XLSX'>('CSV');
+    const [exportFormat, setExportFormat] = useState<'csv' | 'xlsx'>('xlsx');
     const firstRender = useRef(true);
 
     const allColumns: ColumnDef[] = useMemo(() => {
@@ -500,21 +469,6 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
 
     const columnsCatalog: ManageColumnOption[] = useMemo(() => allColumns.map((col) => ({ key: col.key, label: col.label })), [allColumns]);
 
-    // ตรงกับ ProductRowExporter::columns() (sku, type, enabled, status,
-    // แล้วตามด้วยทุก attribute ที่ view ได้) — เป็นชุดคอลัมน์จริงของไฟล์ export CSV
-    // คนละชุดกับ columnsCatalog ที่ใช้แสดงผลใน grid ด้านบน
-    const exportColumnCatalog: ExportColumnOption[] = useMemo(
-        () => [
-            { code: 'sku', label: t('sku') },
-            { code: 'family_code', label: t('attributeFamily') },
-            { code: 'type', label: t('type') },
-            { code: 'enabled', label: t('publishing') },
-            { code: 'status', label: t('productStatus') },
-            ...attributes.map((a) => ({ code: a.code, label: a.label || a.code })),
-        ],
-        [attributes, t],
-    );
-
     const defaultSelectedColumns = useMemo(() => defaultColumnKeys(attributes), [attributes]);
     const [selectedColumnKeys, setSelectedColumnKeys] = useState<string[]>(() => {
         if (typeof window === 'undefined') return defaultSelectedColumns;
@@ -540,12 +494,12 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
     }, [allColumns]);
 
     useEffect(() => {
-        if (!quickExportOpen || exportCategoryOptions.length > 0) {
+        if (!quickExportOpen || exportTree.length > 0) {
             return;
         }
-        fetch('/catalog/categories/tree', { headers: { Accept: 'application/json' } })
+        fetch('/catalog/products/export-category-tree', { headers: { Accept: 'application/json' } })
             .then((res) => (res.ok ? res.json() : []))
-            .then((data: CategoryTreeNode[]) => setExportCategoryOptions(flattenCategoryTree(data)));
+            .then((data: CategoryNode[]) => setExportTree(data));
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [quickExportOpen]);
 
@@ -639,32 +593,25 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
         reloadGrid({ search, sort: sortField, dir: sortDir, filters: activeFilters, attribute_filters: activeAttributeFilters, category_id: '' });
     };
 
-    // สร้างไฟล์ในคิว (QuickExportProductsJob) แล้วแจ้งที่กระดิ่งเมื่อพร้อม — เดิมดาวน์โหลดตรงๆ
-    // (window.location) ไฟล์ทั้งระบบเกินเวลาของ request ตอนนี้ backend redirect กลับมาพร้อม flash
-    // "กำลังเตรียมไฟล์" เลยใช้ router.get ให้อยู่หน้าเดิม ไม่โหลดหน้าใหม่
+    // เข้าคิว (BuildImportSampleDataJob) แล้วแจ้งที่กระดิ่งเมื่อไฟล์พร้อม — backend redirect กลับมา
+    // พร้อม flash "กำลังเตรียมไฟล์" จึงใช้ router.post ให้อยู่หน้าเดิม
     const [queuingExport, setQueuingExport] = useState(false);
+    const allExportGroupsSelected = exportTree.length > 0 && exportGroupIds.length === allLeafIds(exportTree).length;
+    const canExport = exportScope === 'all_groups' || exportGroupIds.length > 0;
     const handleQuickExport = () => {
-        const params: Record<string, string | string[] | number> = {
-            format: exportFormat.toLowerCase(),
-            columns: exportColumns.map((col) => col.code),
-        };
-        if (selectedIds.length > 0) {
-            // ถ้าเลือกแถวไว้ชัดเจนแล้ว หมายความว่าต้องการแค่สินค้าเหล่านี้เท่านั้น —
-            // ตัวเลือก type/category ด้านล่างจะถูก disable ไว้ในสถานะนี้ (ดู prop
-            // `disabled` ของ ComboBox) เลยไม่ต้องส่งไปด้วย
-            params.ids = selectedIds.map(String);
-        } else {
-            if (search) params.search = search;
-            params.types = exportTypes;
-            if (exportCategory) params.category_id = exportCategory.id;
-        }
+        if (!canExport) return;
+        const scope = exportScope === 'groups' && !allExportGroupsSelected ? 'groups' : 'all_groups';
         setQueuingExport(true);
-        router.get('/catalog/products/quick-export', params, {
-            preserveState: true,
-            preserveScroll: true,
-            onSuccess: () => setQuickExportOpen(false),
-            onFinish: () => setQueuingExport(false),
-        });
+        router.post(
+            '/catalog/products/export-data',
+            { format: exportFormat, scope, ...(scope === 'groups' ? { categories: exportGroupIds } : {}) },
+            {
+                preserveState: true,
+                preserveScroll: true,
+                onSuccess: () => setQuickExportOpen(false),
+                onFinish: () => setQueuingExport(false),
+            },
+        );
     };
 
     const currentPage = gridData.current_page ?? 1;
@@ -909,7 +856,7 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
                                     <Button
                                         design="Emphasized"
                                         onClick={handleQuickExport}
-                                        disabled={queuingExport}
+                                        disabled={queuingExport || !canExport}
                                         loading={queuingExport}
                                         loadingDelay={0}
                                     >
@@ -921,98 +868,46 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
                     }
                 >
                     <div className={styles.dialogBody}>
-                        <FioriField label={t('selectOption')} htmlFor="quick-export-format" labelWidth={160} fullWidth>
+                        <span style={{ color: 'var(--sapContent_LabelColor)' }}>{t('exportDataIntro')}</span>
+
+                        <FioriField label={t('exportFileFormat')} htmlFor="quick-export-format" labelWidth={160} fullWidth>
                             <Select
                                 id="quick-export-format"
                                 className={styles.fullWidth}
                                 value={exportFormat}
-                                onChange={(e) => setExportFormat(e.detail.selectedOption.value as 'CSV' | 'XLS' | 'XLSX')}
+                                onChange={(e) => setExportFormat(e.detail.selectedOption.value === 'csv' ? 'csv' : 'xlsx')}
                             >
-                                {(['CSV', 'XLS', 'XLSX'] as const).map((format) => (
-                                    <Option key={format} value={format}>
-                                        {format}
-                                    </Option>
-                                ))}
+                                <Option value="xlsx">XLSX</Option>
+                                <Option value="csv">CSV</Option>
                             </Select>
                         </FioriField>
 
-                        {/* placeholder โชว์เฉพาะตอนช่องว่าง — hint บอกให้เห็นตลอดว่าไม่เลือก = ส่งออกทุกคอลัมน์ */}
-                        <FioriField
-                            label={t('exportColumns')}
-                            htmlFor="quick-export-columns"
-                            labelWidth={160}
-                            fullWidth
-                            hint={exportColumns.length === 0 ? t('exportAllColumnsHint') : undefined}
-                        >
-                            <MultiComboBox
-                                id="quick-export-columns"
-                                className={styles.fullWidth}
-                                placeholder={exportColumns.length === 0 ? t('exportAllColumns') : undefined}
-                                selectedValues={exportColumns.map((col) => col.code)}
-                                onSelectionChange={(e) => {
-                                    const codes = new Set(e.detail.items.map((item) => item.value));
-                                    setExportColumns(exportColumnCatalog.filter((col) => codes.has(col.code)));
-                                }}
-                            >
-                                {exportColumnCatalog.map((col) => (
-                                    <MultiComboBoxItem key={col.code} value={col.code} text={col.label} />
-                                ))}
-                            </MultiComboBox>
+                        <FioriField label={t('exportProductGroups')} labelWidth={160} fullWidth>
+                            <div role="radiogroup" aria-label={t('exportProductGroups')} style={{ display: 'flex', flexWrap: 'wrap', gap: '0 1rem' }}>
+                                <RadioButton
+                                    name="product-export-scope"
+                                    text={t('exportAllProductGroups')}
+                                    checked={exportScope === 'all_groups'}
+                                    onChange={() => setExportScope('all_groups')}
+                                />
+                                <RadioButton
+                                    name="product-export-scope"
+                                    text={t('exportChosenProductGroups')}
+                                    checked={exportScope === 'groups'}
+                                    onChange={() => setExportScope('groups')}
+                                />
+                            </div>
                         </FioriField>
 
-                        <FioriField
-                            label={t('exportProductTypes')}
-                            htmlFor="quick-export-types"
-                            labelWidth={160}
-                            fullWidth
-                            hint={selectedIds.length > 0 ? t('exportFiltersDisabledForSelection') : undefined}
-                        >
-                            <MultiComboBox
-                                id="quick-export-types"
-                                className={styles.fullWidth}
-                                disabled={selectedIds.length > 0}
-                                placeholder={exportTypes.length === 0 ? t('exportAllProductTypes') : undefined}
-                                selectedValues={exportTypes}
-                                onSelectionChange={(e) => {
-                                    const values = new Set(e.detail.items.map((item) => item.value));
-                                    setExportTypes(PRODUCT_TYPE_OPTIONS.filter((type) => values.has(type)));
-                                }}
-                            >
-                                {PRODUCT_TYPE_OPTIONS.map((type) => (
-                                    <MultiComboBoxItem key={type} value={type} text={t(type)} />
-                                ))}
-                            </MultiComboBox>
-                        </FioriField>
-
-                        <FioriField
-                            label={t('exportCategory')}
-                            htmlFor="quick-export-category"
-                            labelWidth={160}
-                            fullWidth
-                            hint={selectedIds.length > 0 ? t('exportFiltersDisabledForSelection') : undefined}
-                        >
-                            <ComboBox
-                                id="quick-export-category"
-                                className={styles.fullWidth}
-                                disabled={selectedIds.length > 0}
-                                showClearIcon
-                                placeholder={!exportCategory ? t('exportAllCategories') : undefined}
-                                selectedValue={exportCategory ? String(exportCategory.id) : undefined}
-                                value={exportCategory ? exportCategory.label : ''}
-                                onInput={(e) => {
-                                    // ช่องถูกล้าง (ปุ่ม clear หรือลบจนว่าง) = ไม่กรองตามหมวดหมู่
-                                    if ((e.target.value ?? '') === '' && exportCategory) setExportCategory(null);
-                                }}
-                                onSelectionChange={(e) => {
-                                    const id = e.detail.item?.value;
-                                    setExportCategory(id ? (exportCategoryOptions.find((opt) => String(opt.id) === id) ?? null) : null);
-                                }}
-                            >
-                                {exportCategoryOptions.map((opt) => (
-                                    <ComboBoxItem key={opt.id} value={String(opt.id)} text={opt.label} />
-                                ))}
-                            </ComboBox>
-                        </FioriField>
+                        {exportScope === 'groups' && (
+                            <ProductGroupMultiPicker
+                                tree={exportTree}
+                                value={exportGroupIds}
+                                onChange={setExportGroupIds}
+                                title={t('exportProductGroups')}
+                                placeholder={t('exportPickProductGroups')}
+                            />
+                        )}
                     </div>
                 </Dialog>
 

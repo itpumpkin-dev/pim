@@ -150,6 +150,7 @@ export default function BaseUnitIndex({ baseUnits, attributeId, filters }: Props
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('baseUnitsTitle')} />
             <MasterListPage
+                exportType="base_units"
                 title={t('baseUnitsTitle')}
                 intro={t('baseUnitsIntro')}
                 addLabel={t('addNewBaseUnit')}

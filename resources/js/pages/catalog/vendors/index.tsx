@@ -158,6 +158,7 @@ export default function VendorIndex({ vendors, filters }: Props) {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tNav('vendors')} />
             <MasterListPage
+                exportType="vendors"
                 title={tNav('vendors')}
                 addLabel={t('createVendor')}
                 onAdd={canEdit ? () => router.visit('/catalog/vendors/create') : undefined}

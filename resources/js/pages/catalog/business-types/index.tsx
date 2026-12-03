@@ -119,6 +119,7 @@ export default function BusinessTypeIndex({ businessTypes, filters }: Props) {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tNav('businessTypes')} />
             <MasterListPage
+                exportType="business_types"
                 title={tNav('businessTypes')}
                 addLabel={t('createBusinessType')}
                 onAdd={canEdit ? () => router.visit('/catalog/business-types/create') : undefined}

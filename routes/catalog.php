@@ -15,6 +15,7 @@ use App\Http\Controllers\Catalog\ChannelController;
 use App\Http\Controllers\Catalog\CommissionGroupController;
 use App\Http\Controllers\Catalog\CurrencyController;
 use App\Http\Controllers\Catalog\PointController;
+use App\Http\Controllers\Catalog\MasterExportController;
 use App\Http\Controllers\Catalog\ProductController;
 use App\Http\Controllers\Catalog\ProductGradeController;
 use App\Http\Controllers\Catalog\ProductGroupController;
@@ -56,6 +57,11 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::get('products/master-category-options', [ProductController::class, 'masterCategoryOptions'])->name('products.masterCategoryOptions')->middleware('permission:products,edit_products');
     Route::get('products/resolve-category-by-code', [ProductController::class, 'resolveCategoryByCode'])->name('products.resolveCategoryByCode')->middleware('permission:products,edit_products');
     Route::get('products/quick-export', [ProductController::class, 'quickExport'])->name('products.quickExport')->middleware('permission:products,list_products');
+    Route::post('products/export-data', [ProductController::class, 'exportData'])->name('products.exportData')->middleware('permission:products,list_products');
+    Route::get('products/export-data/{jobTracker}/download', [ProductController::class, 'downloadExportData'])->name('products.exportData.download')->middleware('permission:products,list_products');
+    Route::get('products/export-category-tree', [ProductController::class, 'exportCategoryTree'])->name('products.exportCategoryTree')->middleware('permission:products,list_products');
+    // master pages' download (per-type permission checked in the controller)
+    Route::get('master-export/{type}', MasterExportController::class)->name('masterExport');
     Route::get('products/quick-export/{jobTracker}/download', [ProductController::class, 'downloadQuickExport'])->name('products.quickExport.download')->middleware('permission:products,list_products');
     Route::post('products/push-bulk', [ProductController::class, 'pushBulk'])->name('products.pushBulk')->middleware('permission:products,edit_products');
     Route::post('products/deactivate-bulk', [ProductController::class, 'deactivateBulk'])->name('products.deactivateBulk')->middleware('permission:products,edit_products');
@@ -385,7 +391,6 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::get('marketplace-categories/{platform}/path', [CategoryController::class, 'marketplaceCategoryPath'])->name('marketplaceCategories.path')->middleware('permission:categories,list_categories');
     Route::get('marketplace-categories/{platform}/search', [CategoryController::class, 'marketplaceCategorySearch'])->name('marketplaceCategories.search')->middleware('permission:categories,list_categories');
     Route::get('categories', [CategoryController::class, 'index'])->name('categories.index')->middleware('permission:categories,list_categories');
-    Route::get('categories/export', [CategoryController::class, 'exportCategories'])->name('categories.export')->middleware('permission:categories,list_categories');
     Route::get('categories/create', [CategoryController::class, 'create'])->name('categories.create')->middleware('permission:categories,create_categories');
     Route::post('categories', [CategoryController::class, 'store'])->name('categories.store')->middleware('permission:categories,create_categories');
     Route::get('categories/{category}/edit', [CategoryController::class, 'edit'])->name('categories.edit')->middleware('permission:categories,edit_categories');

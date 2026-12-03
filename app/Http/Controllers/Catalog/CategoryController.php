@@ -193,42 +193,6 @@ class CategoryController extends Controller
     }
 
     /**
-     * ดาวน์โหลดต้นไม้หมวดหมู่ของแอปนี้เองเป็น CSV — รูปแบบ/จุดประสงค์เดียวกับ
-     * exportWoocommerceCategories() ด้านล่าง แต่ใช้ตาราง `categories` ของเราเอง
-     * แทนที่จะเป็นแคช woocommerce_categories ที่ sync มา จะ export ต้นไม้ทั้งหมด
-     * เสมอ ไม่สนใจสถานะ search/filter/sort ปัจจุบันของหน้าลิสต์ (ใช้ขอบเขต
-     * "export ทุกอย่าง" แบบเดียวกับ exportWoocommerceCategories()) เพราะไฟล์นี้
-     * ตั้งใจให้เป็นไฟล์อ้างอิง/สำรองข้อมูลแบบเต็ม ไม่ใช่ export ตามมุมมองที่กรองไว้
-     */
-    public function exportCategories(): BinaryFileResponse
-    {
-        $categories = Category::with('parent')->withCount(['children', 'products'])->orderBy('name')->get();
-
-        $rows = $categories->map(fn (Category $category) => [
-            'Code' => $category->code,
-            'Name' => $category->name,
-            'Slug' => $category->slug ?? '',
-            'Parent' => $category->parent?->name ?? '',
-            'Description' => $category->description ?? '',
-            // รองรับได้ทั้ง thumbnail ที่อัปโหลดในเครื่อง (เป็น path ใน storage)
-            // และตัวที่นำเข้ามาผ่าน importFromWoocommerce() (เป็น absolute URL
-            // ของ pumpkin.co.th อยู่แล้ว) — ใช้การ resolve แบบเดียวกับ preview
-            // thumbnail ของหน้าลิสต์/edit
-            'Thumbnail' => AttributeValueFormatter::resolveStorageUrl($category->thumbnail) ?? '',
-            'Display Type' => $category->display_type,
-            'Products Count' => $category->products_count,
-            'Is Leaf' => $category->children_count === 0 ? 'Yes' : 'No',
-        ])->all();
-
-        $tempPath = sys_get_temp_dir().'/pim_categories_'.Str::uuid().'.csv';
-        SpreadsheetWriter::write($tempPath, 'csv', ['Code', 'Name', 'Slug', 'Parent', 'Description', 'Thumbnail', 'Display Type', 'Products Count', 'Is Leaf'], $rows, ',');
-
-        $downloadName = 'pim-categories-'.now()->format('Ymd_His').'.csv';
-
-        return response()->download($tempPath, $downloadName)->deleteFileAfterSend(true);
-    }
-
-    /**
      * แสดงฟอร์มสำหรับสร้างหมวดหมู่ใหม่
      */
     public function create(Request $request): Response

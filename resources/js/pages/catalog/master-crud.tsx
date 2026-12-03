@@ -15,6 +15,7 @@ import { Button, Icon, Input, Tag, Title } from '@ui5/webcomponents-react';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { MasterExportButton } from '@/components/catalog/master-export-button';
 import { FioriFormErrorSummary } from '@/components/fiori-form';
 
 import styles from './master-crud.module.css';
@@ -45,13 +46,15 @@ interface MasterListPageProps {
     onAdd?: () => void;
     /** extra header buttons rendered before the Add button */
     actions?: ReactNode;
+    /** import/export type — adds the CSV / XLSX "Download" button (MasterExportButton) */
+    exportType?: string;
     /** rendered above the title (e.g. a section tab strip) */
     before?: ReactNode;
     children: ReactNode;
     style?: CSSProperties;
 }
 
-export function MasterListPage({ title, intro, addLabel, onAdd, actions, before, children, style }: MasterListPageProps) {
+export function MasterListPage({ title, intro, addLabel, onAdd, actions, exportType, before, children, style }: MasterListPageProps) {
     return (
         <div className={styles.page} style={style}>
             {before}
@@ -62,8 +65,9 @@ export function MasterListPage({ title, intro, addLabel, onAdd, actions, before,
                     </Title>
                     {intro && <span className={styles.intro}>{intro}</span>}
                 </div>
-                {(actions || onAdd) && (
+                {(actions || onAdd || exportType) && (
                     <div className={styles.headerActions}>
+                        {exportType && <MasterExportButton type={exportType} />}
                         {actions}
                         {onAdd && (
                             <Button design="Emphasized" icon="add" onClick={onAdd}>

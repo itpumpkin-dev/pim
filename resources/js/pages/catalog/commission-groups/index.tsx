@@ -159,6 +159,7 @@ export default function CommissionGroupIndex({ commissionGroups, filters }: Prop
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tNav('commissionGroups')} />
             <MasterListPage
+                exportType="commission_groups"
                 title={tNav('commissionGroups')}
                 addLabel={t('createCommissionGroup')}
                 onAdd={canEdit ? () => router.visit('/catalog/commission-groups/create') : undefined}
