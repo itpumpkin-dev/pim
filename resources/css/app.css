@@ -57,30 +57,109 @@ body {
 }
 
 /*
- * Top header bar (UI5 ShellBar) — Excel 97 / Windows 98 style title bar:
- * navy → light-blue gradient with white text and icons. Set on the element
- * itself (not :root) so it wins over the UI5 theme's own :root values and
- * stays scoped to the bar. Same in light and dark mode.
+ * App chrome — classic SAP GUI look: header bar (ShellBar), breadcrumb
+ * bar (app-content.tsx) and side navigation share one palette. Light mode is
+ * pale blue-grey with navy text; dark mode the same layout in deep navy.
+ * html[data-appearance] is set from the appearance toggle (app.tsx).
  */
-ui5-shellbar {
-    --sapShellColor: linear-gradient(90deg, #000080 0%, #1084d0 100%);
-    --sapShell_TextColor: #ffffff;
-    --sapShell_InteractiveTextColor: #ffffff;
-    --sapShell_SubBrand_TextColor: #ffffff; /* "PIM Pumpkin" title */
-    /* the bar's built-in 1px bottom line is light in the theme — showed as a
-       white gap above the blue breadcrumb bar */
-    --sapPageHeader_BorderColor: transparent;
-    --sapShell_Hover_Background: rgb(255 255 255 / 0.15);
-    --sapShell_Active_Background: rgb(255 255 255 / 0.25);
-    --sapShell_Active_TextColor: #ffffff;
-    /* search field: translucent white on the navy, white text */
-    --sapShell_InteractiveBackground: rgb(255 255 255 / 0.15);
-    --sapField_PlaceholderTextColor: rgb(255 255 255 / 0.75);
-    --sapField_BorderColor: rgb(255 255 255 / 0.4);
-    --sapField_Hover_BorderColor: rgb(255 255 255 / 0.7);
+:root {
+    --pim-shell-bg: #e6edf6;
+    --pim-shell-text: #1b3a72;
+    --pim-shell-border: #b7c7de;
+    --pim-shell-hover: rgb(27 58 114 / 0.08);
+    --pim-shell-active: rgb(27 58 114 / 0.15);
+    --pim-shell-field-bg: #ffffff;
+    --pim-shell-field-border: #9fb3d1;
+    --pim-shell-field-placeholder: #5d6f8e;
+
+    --pim-crumb-bg: #c8d9f0;
+    --pim-crumb-border: #9db4d8;
+    --pim-crumb-text: #1b3a72;
+    --pim-crumb-label: #3c5684;
+    --pim-crumb-link-hover: #0b2a66;
+
+    --pim-nav-bg: #f2f5fa;
+    --pim-nav-border: #b7c7de;
+    --pim-nav-text: #1b3a72;
+    --pim-nav-label: #5d6f8e;
+    --pim-nav-hover: #e6edf6;
+    --pim-nav-active: #d6e3f4;
+    --pim-nav-selected: #c8d9f0;
+    --pim-nav-selected-hover: #bcd0ec;
+    --pim-nav-highlight: #1b3a72;
 }
 
-/* white tile behind the logo so its dark lettering stays readable on navy */
+html[data-appearance='dark'] {
+    --pim-shell-bg: #0f2347;
+    --pim-shell-text: #e3ebf7;
+    --pim-shell-border: #24467d;
+    --pim-shell-hover: rgb(255 255 255 / 0.08);
+    --pim-shell-active: rgb(255 255 255 / 0.16);
+    --pim-shell-field-bg: rgb(255 255 255 / 0.08);
+    --pim-shell-field-border: #3a5a8f;
+    --pim-shell-field-placeholder: #9fb3d1;
+
+    --pim-crumb-bg: #16305c;
+    --pim-crumb-border: #24467d;
+    --pim-crumb-text: #e3ebf7;
+    --pim-crumb-label: #b7c7de;
+    --pim-crumb-link-hover: #ffffff;
+
+    --pim-nav-bg: #0c1d3b;
+    --pim-nav-border: #1f3a66;
+    --pim-nav-text: #d5e0f0;
+    --pim-nav-label: #9fb3d1;
+    --pim-nav-hover: #16305c;
+    --pim-nav-active: #1c3a6b;
+    --pim-nav-selected: #1f427a;
+    --pim-nav-selected-hover: #26508f;
+    --pim-nav-highlight: #7fb0ff;
+}
+
+/* Set on the elements themselves (not :root) so they win over the UI5
+   theme's own :root values and stay scoped to the chrome. */
+ui5-shellbar {
+    --sapShellColor: var(--pim-shell-bg);
+    --sapShell_TextColor: var(--pim-shell-text);
+    --sapShell_InteractiveTextColor: var(--pim-shell-text);
+    --sapShell_SubBrand_TextColor: var(--pim-shell-text); /* "PIM Pumpkin" title */
+    --sapPageHeader_BorderColor: var(--pim-shell-border);
+    --sapShell_Hover_Background: var(--pim-shell-hover);
+    --sapShell_Active_Background: var(--pim-shell-active);
+    --sapShell_Active_TextColor: var(--pim-shell-text);
+    --sapShell_InteractiveBackground: var(--pim-shell-field-bg);
+    --sapField_TextColor: var(--pim-shell-text);
+    --sapField_PlaceholderTextColor: var(--pim-shell-field-placeholder);
+    --sapField_BorderColor: var(--pim-shell-field-border);
+    --sapField_Hover_BorderColor: var(--pim-shell-text);
+}
+
+/* Side navigation — SAP Easy Access style menu tree: selected item gets the
+   breadcrumb bar's blue plus a 3px navy bar on the left (UI5's own selected
+   style, recoloured). */
+ui5-side-navigation {
+    --sapList_Background: var(--pim-nav-bg);
+    --sapList_TextColor: var(--pim-nav-text);
+    --sapTextColor: var(--pim-nav-text);
+    --sapButton_TextColor: var(--pim-nav-text);
+    --sapContent_LabelColor: var(--pim-nav-label);
+    --sapContent_NonInteractiveIconColor: var(--pim-nav-label);
+    --sapList_Hover_Background: var(--pim-nav-hover);
+    --sapButton_Hover_Background: var(--pim-nav-hover);
+    --sapList_Active_Background: var(--pim-nav-active);
+    --sapButton_Active_Background: var(--pim-nav-active);
+    --sapList_Active_TextColor: var(--pim-nav-text);
+    --sapList_SelectionBackgroundColor: var(--pim-nav-selected);
+    --sapList_Hover_SelectionBackground: var(--pim-nav-selected-hover);
+    --sapList_SelectionBorderColor: var(--pim-nav-border);
+    --sapHighlightColor: var(--pim-nav-highlight);
+    --sapToolbar_SeparatorColor: var(--pim-nav-border);
+    --_ui5_side_navigation_box_shadow: none;
+    border-inline-end: 1px solid var(--pim-nav-border);
+    background: var(--pim-nav-bg);
+}
+
+/* white tile behind the logo (kept from the navy bar — still frames it on the pale one) */
 .shellbar-logo-tile {
     display: inline-flex;
     align-items: center;
