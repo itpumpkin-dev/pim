@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\ImportConfig;
 use App\Models\JobTracker;
 use App\Models\Locale;
+use App\Services\ImportExport\ErpCategoryConverter;
 use App\Services\ImportExport\ImportExportRegistry;
 use App\Services\ImportExport\RowHeaderNormalizer;
 use App\Services\ImportExport\SpreadsheetReader;
@@ -80,16 +81,35 @@ $tracker->update(['status' => 'processing', 'started_at' => now()]);
         // written always finishes first.
         $progressFlushInterval = 25;
 
-        foreach (SpreadsheetReader::read($absolutePath, $config->file_format, $config->field_separator ?: ',') as $row) {
-            $rowNumber++;
+        $separator = $config->field_separator ?: ',';
+        $source = (function () use ($absolutePath, $config, $separator, $columnLabels) {
+            $line = 1;
+            foreach (SpreadsheetReader::read($absolutePath, $config->file_format, $separator) as $row) {
+                // The sample template ships with the localized label as its
+                // header row (see SampleTemplateBuilder) rather than the raw
+                // code — every importRow() implementation still only ever
+                // sees code-keyed rows.
+                yield ++$line => RowHeaderNormalizer::normalize($row, $columnLabels);
+            }
+        })();
+
+        // Categories may come as the ERP's flat file (MainCatId … SubCatName,
+        // one row per Product Group) — convert it to one row per category
+        // first. Contradictions inside the file resolve to the system's
+        // master; codes that can't be resolved are logged as skipped rows.
+        if ($config->type === 'categories' && $this->isErpCategoryFile($absolutePath, $config->file_format, $separator)) {
+            [$source, $erpSkipped] = $this->convertErpCategories($absolutePath, $config, $separator);
+            foreach ($erpSkipped as $skip) {
+                $skipped++;
+                $tracker->appendError($skip['rows'][0] ?? 0, "{$skip['code']}: {$skip['reason']}");
+            }
+        }
+
+        foreach ($source as $rowNumber => $row) {
             $processed++;
 
             try {
-                // The sample template now ships with the localized label as
-                // its header row (see SampleTemplateBuilder) rather than the
-                // raw code — every importRow() implementation still only
-                // ever sees code-keyed rows, exactly as before.
-                $warnings = $importer->importRow(RowHeaderNormalizer::normalize($row, $columnLabels), $config);
+                $warnings = $importer->importRow($row, $config);
                 foreach ($warnings as $warning) {
                     $tracker->appendWarning($rowNumber, $warning);
                 }
@@ -122,6 +142,8 @@ $tracker->update(['status' => 'processing', 'started_at' => now()]);
             }
         }
 
+        $processed += isset($erpSkipped) ? count($erpSkipped) : 0;
+
         $tracker->status = $cancelled ? 'cancelled' : ($aborted ? 'failed' : 'completed');
         $tracker->completed_at = now();
         $tracker->total_records_created = $created;
@@ -135,6 +157,37 @@ $tracker->update(['status' => 'processing', 'started_at' => now()]);
         if ($config->type === 'categories' && $created > 0) {
             Category::bumpTreeCacheVersion();
         }
+    }
+
+    private function isErpCategoryFile(string $path, string $format, string $separator): bool
+    {
+        foreach (SpreadsheetReader::read($path, $format, $separator) as $row) {
+            return ErpCategoryConverter::isErpHeader(array_keys($row));
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array{0: \Generator<int, array<string, string>>, 1: list<array{code: string, reason: string, rows: list<int>}>}
+     */
+    private function convertErpCategories(string $path, ImportConfig $config, string $separator): array
+    {
+        $converter = new ErpCategoryConverter();
+        $analysis = $converter->analyzeRows(SpreadsheetReader::read($path, $config->file_format, $separator), $config->source_locale ?: 'th');
+        // through the import page the file is the instruction: apply every
+        // consistent rename / move
+        $changes = array_column(array_filter($analysis['items'], fn ($i) => $i['old_name'] !== null || $i['old_parent'] !== null), 'code');
+        $sourceRow = array_column($analysis['items'], 'rows', 'code');
+
+        $rows = (function () use ($converter, $analysis, $changes, $config, $sourceRow) {
+            foreach ($converter->importRows($analysis, $changes, $config->source_locale ?: 'th') as $row) {
+                // error log points at the first line of the ERP file the category appears on
+                yield ($sourceRow[$row['code']][0] ?? 0) => $row;
+            }
+        })();
+
+        return [$rows, $analysis['skipped']];
     }
 
     public function failed(\Throwable $exception): void

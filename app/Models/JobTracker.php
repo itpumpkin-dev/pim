@@ -205,4 +205,23 @@ class JobTracker extends Model
 
         return $log;
     }
+
+    /**
+     * "View download queue" link flashed next to the "preparing your export
+     * file" message (FlashToast renders it) — the Job Tracker list filtered to
+     * exports. Null when the user can't open that page.
+     *
+     * @return array{url: string, label: string}|null
+     */
+    public static function downloadQueueLink(?User $user): ?array
+    {
+        if (! $user?->hasPermission('job_trackers', 'list_job_trackers')) {
+            return null;
+        }
+
+        return [
+            'url' => route('importExport.jobs.index', ['job_type' => 'export'], false),
+            'label' => __('View download queue'),
+        ];
+    }
 }

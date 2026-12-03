@@ -240,12 +240,6 @@ export function useMainNavItems(): NavItem[] {
                         permission: 'job_trackers.list_job_trackers',
                         icon: 'task',
                     },
-                    {
-                        title: t('wooConvert'),
-                        url: '/import-export/woo-convert',
-                        permission: 'woo_conversions.list_woo_conversions',
-                        icon: 'switch-classes',
-                    },
                 ],
             },
             {

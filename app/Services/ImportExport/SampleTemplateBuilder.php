@@ -2,7 +2,11 @@
 
 namespace App\Services\ImportExport;
 
+use App\Models\ExportConfig;
+use App\Models\Product;
 use App\Models\User;
+use App\Services\ImportExport\Exporters\ProductRowExporter;
+use Illuminate\Database\Eloquent\Builder;
 
 class SampleTemplateBuilder
 {
@@ -26,37 +30,87 @@ class SampleTemplateBuilder
      * anymore, same as the Create/Edit product pages), so there's no
      * family_code cell to pre-fill in the example row either.
      *
-     * @return array{columns: array<int, string>, rows: array<int, array<string, string>>}
+     * $products (products only), when given, fills the file with those
+     * products' current values (one row each, same columns and value format
+     * as the template, so it can be edited and imported straight back)
+     * instead of the single example row. Falls back to the example row when
+     * the query matches nothing.
+     *
+     * $withExisting (every type but products) fills the file with every
+     * existing record via that type's exporter — its columns are the
+     * importer's own, so the file can be edited and imported straight back.
+     * Falls back to the example row(s) when there's nothing yet.
+     *
+     * @param  Builder<Product>|null  $products
+     * @return array{columns: array<int, string>, rows: iterable<int, array<string, string>>}
      */
-    public static function build(string $type, ?User $user = null, ?string $familyCode = null): array
+    public static function build(string $type, ?User $user = null, ?string $familyCode = null, ?Builder $products = null, bool $withExisting = false): array
     {
         $importer = ImportExportRegistry::importer($type, $user, null, $familyCode);
         $columns = $importer->columns();
         $labels = $importer->columnLabels();
-        $example = self::exampleRow($type);
 
         $headerLabels = array_map(fn ($col) => $labels[$col] ?? $col, $columns);
-        $row = [];
-        foreach ($columns as $i => $col) {
-            $row[$headerLabels[$i]] = $example[$col] ?? '';
+        $toRow = function (array $values) use ($columns, $headerLabels): array {
+            $row = [];
+            foreach ($columns as $i => $col) {
+                $row[$headerLabels[$i]] = (string) ($values[$col] ?? '');
+            }
+
+            return $row;
+        };
+
+        if ($type === 'products' && $products !== null && (clone $products)->exists()) {
+            $exporter = new ProductRowExporter($user);
+            $rows = (function () use ($exporter, $products, $toRow) {
+                foreach ($exporter->rowsFor($products) as $values) {
+                    yield $toRow($values);
+                }
+            })();
+
+            return ['columns' => $headerLabels, 'rows' => $rows];
         }
 
-        return ['columns' => $headerLabels, 'rows' => [$row]];
+        if ($type === 'categories') {
+            // the ERP layout (MainCatId … SubCatName) — the same file the ERP
+            // exports; ProcessImportJob converts it (ErpCategoryConverter).
+            // The one-row-per-node layout below still imports too.
+            return ['columns' => ErpCategoryConverter::HEADERS, 'rows' => ErpCategoryConverter::sampleRows($withExisting)];
+        }
+
+        if ($withExisting && $type !== 'products') {
+            $existing = ImportExportRegistry::exporter($type)->rows(new ExportConfig());
+            $existing->rewind();
+            if ($existing->valid()) {
+                $rows = (function () use ($existing, $toRow) {
+                    for (; $existing->valid(); $existing->next()) {
+                        yield $toRow($existing->current());
+                    }
+                })();
+
+                return ['columns' => $headerLabels, 'rows' => $rows];
+            }
+        }
+
+        return ['columns' => $headerLabels, 'rows' => [$toRow(self::exampleRow($type))]];
     }
 
     private static function exampleRow(string $type): array
     {
         return match ($type) {
             'products' => ['sku' => 'SKU-0001', 'type' => 'simple', 'enabled' => '1', 'status' => 'new'],
-            'categories' => [
-                'code' => 'shoes', 'name' => 'Shoes', 'slug' => 'shoes', 'description' => 'Footwear', 'parent_code' => '',
-                'display_type' => 'default', 'thumbnail' => '', 'is_active' => '1',
-            ],
             'attributes' => [
                 'code' => 'color', 'name' => 'Color', 'type' => 'text', 'is_required' => '0',
                 'is_unique' => '0', 'is_locale_based' => '0', 'is_channel_based' => '0', 'is_filterable' => '1',
             ],
             'attribute_families' => ['code' => 'default', 'name' => 'Default'],
+            // ERP per-level masters (ErpCategoryLevelImporter)
+            'main_categories' => ['maincatid' => 'A', 'maincatname' => 'เครื่องมือช่าง', 'maincatstatus' => 'Active', 'seqno' => '1'],
+            'subcategories' => ['catid' => 'A001', 'catname' => 'สว่าน', 'catstatus' => 'Active', 'seqno' => '1', 'maincatid' => 'A', 'maincatname' => 'เครื่องมือช่าง'],
+            'product_groups' => [
+                'subcatid' => 'A001001', 'subcatname' => 'สว่านไร้สาย', 'subcatstatus' => 'Active', 'seqno' => '1',
+                'catid' => 'A001', 'catname' => 'สว่าน', 'maincatid' => 'A', 'maincatname' => 'เครื่องมือช่าง',
+            ],
             'attribute_options' => [
                 'attribute_code' => 'color', 'code' => 'red', 'admin_label' => 'Red', 'swatch_value' => '#ff0000', 'sort_order' => '0',
             ],

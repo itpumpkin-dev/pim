@@ -1,4 +1,4 @@
-/* Shared page layout for the Import / Export module (exports, imports, jobs, woo-convert). */
+/* Shared page layout for the Import / Export module (exports, imports, jobs). */
 
 .page {
     box-sizing: border-box;
@@ -276,108 +276,11 @@
     }
 }
 
-/* WooCommerce hub direction cards: stacked on phones, side by side from 600px. */
-.directionRow {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    margin-bottom: 2rem;
-}
-
-@media (min-width: 600px) {
-    .directionRow {
-        flex-direction: row;
-    }
-}
-
-.directionCard {
-    composes: cardPadded;
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    cursor: pointer;
-    transition: border-color 0.15s;
-}
-
-.directionCard:hover {
-    border-color: var(--sapBrandColor);
-}
-
-.iconCircle {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    flex-shrink: 0;
-    background: var(--sapList_SelectionBackgroundColor);
-    color: var(--sapBrandColor);
-}
-
-.emptyState {
-    composes: cardPadded;
-    padding: 3rem;
-    text-align: center;
-}
-
-/* WooCommerce convert drop target (label wrapping a hidden file input). */
-.dropzone {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.25rem;
-    padding: 1.5rem;
-    border: 2px dashed var(--sapGroup_ContentBorderColor);
-    border-radius: var(--sapElement_BorderCornerRadius, 0.5rem);
-    background: transparent;
-    cursor: pointer;
-    text-align: center;
-    transition:
-        border-color 0.15s,
-        background-color 0.15s;
-}
-
-.dropzone:hover {
-    border-color: var(--sapBrandColor);
-}
-
-.dropzoneActive {
-    border-color: var(--sapBrandColor);
-    background: var(--sapList_SelectionBackgroundColor);
-}
-
-.selectedFile {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.75rem;
-    border: 1px solid var(--sapPositiveColor);
-    border-radius: var(--sapElement_BorderCornerRadius, 0.5rem);
-    background: var(--sapList_Hover_Background);
-}
-
 .ellipsis {
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-/* Conversion result tiles: 2 per row on phones, 4 from 600px. */
-.statGrid4 {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
-    margin-bottom: 1.5rem;
-}
-
-@media (min-width: 600px) {
-    .statGrid4 {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
 }
 
 .chip {

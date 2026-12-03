@@ -21,9 +21,24 @@ class CategoryRowImporter implements RowImporterInterface
      */
     private const DISPLAY_TYPES = ['default', 'products', 'subcategories', 'both'];
 
+    /**
+     * The tree is exactly หมวดหมู่ (depth 0) > หมวดหมู่ย่อย (1) > กลุ่มสินค้า (2)
+     * — one import type covers all three, the level comes from parent_code.
+     * Anything deeper would be a row no master page (or product picker) shows.
+     */
+    public const MAX_DEPTH = 2;
+
+    /** depth → key under lang/{locale}/import.php 'levels' */
+    public const LEVEL_KEYS = ['category', 'subcategory', 'product_group'];
+
+    /**
+     * `level` is informational only (filled by the exporter / sample so the
+     * file reads as หมวดหมู่ / หมวดหมู่ย่อย / กลุ่มสินค้า) — never read here;
+     * the level always follows from parent_code.
+     */
     public function columns(): array
     {
-        return ['code', 'name', 'slug', 'description', 'parent_code', 'display_type', 'thumbnail', 'is_active'];
+        return ['code', 'name', 'slug', 'description', 'parent_code', 'level', 'display_type', 'thumbnail', 'is_active'];
     }
 
     public function requiredColumns(): array
@@ -56,6 +71,9 @@ class CategoryRowImporter implements RowImporterInterface
             }
         }
 
+        $existing = Category::where('code', $code)->first();
+        $this->assertFitsTree($code, $existing, $parent);
+
         $name = trim((string) ($row['name'] ?? ''));
         if ($name === '') {
             throw new RowImportException('name is required');
@@ -81,7 +99,6 @@ class CategoryRowImporter implements RowImporterInterface
         // use for their own thumbnail upload.
         $thumbnail = trim((string) ($row['thumbnail'] ?? ''));
 
-        $existing = Category::where('code', $code)->first();
         $rawName = $this->resolveRawColumnValue($existing?->getRawOriginal('name'), $name, $config->source_locale);
 
         $category = Category::updateOrCreate(
@@ -107,5 +124,59 @@ class CategoryRowImporter implements RowImporterInterface
         );
 
         return [];
+    }
+
+    /** 0 = หมวดหมู่, 1 = หมวดหมู่ย่อย, 2 = กลุ่มสินค้า. */
+    public static function depthOf(Category $category): int
+    {
+        $depth = 0;
+        $seen = [$category->id => true];
+        $parentId = $category->parent_id;
+        while ($parentId !== null) {
+            if (isset($seen[$parentId]) || $depth > 10) {
+                break; // corrupt cycle — don't loop forever
+            }
+            $seen[$parentId] = true;
+            $depth++;
+            $parentId = Category::whereKey($parentId)->value('parent_id');
+        }
+
+        return $depth;
+    }
+
+    /**
+     * Row would sit at depth(parent) + 1; if it's an existing category being
+     * moved, its own children/grandchildren move with it — the deepest of
+     * them must still be within MAX_DEPTH. Also refuses parenting a category
+     * under itself or one of its own descendants.
+     */
+    private function assertFitsTree(string $code, ?Category $existing, ?Category $parent): void
+    {
+        $depth = $parent ? self::depthOf($parent) + 1 : 0;
+
+        if ($existing && $parent) {
+            $cursor = $parent;
+            for ($i = 0; $cursor && $i <= 10; $i++) {
+                if ($cursor->id === $existing->id) {
+                    throw new RowImportException(__("parent_code ':parent' is ':code' itself or one of its own subcategories / product groups", ['parent' => $parent->code, 'code' => $code]));
+                }
+                $cursor = $cursor->parent_id ? Category::find($cursor->parent_id) : null;
+            }
+        }
+
+        if ($parent && $depth > self::MAX_DEPTH) {
+            throw new RowImportException(__("parent_code ':parent' is a Product Group — a Product Group can't have children (Category > Subcategory > Product Group, 3 levels at most)", ['parent' => $parent->code]));
+        }
+
+        if ($existing) {
+            $height = 0;
+            $ids = [$existing->id];
+            while ($height <= self::MAX_DEPTH && ($ids = Category::whereIn('parent_id', $ids)->pluck('id')->all()) !== []) {
+                $height++;
+            }
+            if ($depth + $height > self::MAX_DEPTH) {
+                throw new RowImportException(__("Moving ':code' under ':parent' would push its subcategories / product groups past 3 levels (Category > Subcategory > Product Group)", ['code' => $code, 'parent' => $parent?->code ?? '-']));
+            }
+        }
     }
 }

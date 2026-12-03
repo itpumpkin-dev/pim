@@ -60,6 +60,7 @@ export interface SharedData {
     success?: string | null;
     error?: string | null;
     warning?: string | null;
+    flash_link?: { url: string; label: string } | null;
     created_option_code?: string | null;
     locale: string;
     locales: Locale[];

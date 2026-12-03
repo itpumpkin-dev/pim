@@ -14,6 +14,7 @@ return [
         'name' => 'Name',
         'description' => 'Description',
         'parent_code' => 'Parent Code',
+        'level' => 'Level (auto from Parent Code)',
         'slug' => 'Slug',
         'display_type' => 'Display Type',
         'thumbnail' => 'Thumbnail',
@@ -58,5 +59,11 @@ return [
         'contact_address_4' => 'Contact Address 4',
         'contact_country' => 'Contact Country',
         'credit_term_days' => 'Credit Term (Days)',
+    ],
+
+    'levels' => [
+        'category' => 'Category',
+        'subcategory' => 'Subcategory',
+        'product_group' => 'Product Group',
     ],
 ];

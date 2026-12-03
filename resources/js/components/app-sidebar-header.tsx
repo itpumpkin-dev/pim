@@ -57,7 +57,11 @@ export function AppSidebarHeader({ slot }: { slot?: string }) {
             <ShellBar
                 slot={slot}
                 primaryTitle="PIM Pumpkin"
-                logo={<AppLogoIcon style={{ height: '2rem', width: 'auto' }} />}
+                logo={
+                    <span className="shellbar-logo-tile">
+                        <AppLogoIcon style={{ height: '1.75rem', width: 'auto' }} />
+                    </span>
+                }
                 onLogoClick={() => router.visit('/dashboard')}
                 startButton={
                     <Button

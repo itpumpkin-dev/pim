@@ -51,6 +51,8 @@ class HandleInertiaRequests extends Middleware
             'success' => $request->session()->get('success'),
             'error' => $request->session()->get('error'),
             'warning' => $request->session()->get('warning'),
+            // optional {url, label} shown as a link inside the flash strip
+            'flash_link' => $request->session()->get('flash_link'),
             'created_option_code' => $request->session()->get('created_option_code'),
             'locale' => app()->getLocale(),
             'locales' => Locale::active(),

@@ -13,6 +13,7 @@ import { route as routeFn } from 'ziggy-js';
 import { PermissionsChangedToast } from './components/permissions-changed-toast';
 import { AppearanceProvider, useResolvedAppearance } from './hooks/use-appearance';
 import { useLocale, useSyncI18nLanguage } from './hooks/use-locale';
+import { initFocusModality } from './lib/focus-modality';
 // import { LocaleProvider } from './hooks/use-locale';
 
 declare global {
@@ -20,6 +21,8 @@ declare global {
 }
 
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+
+initFocusModality();
 
 interface PageLayout {
     layout?: (page: ReactNode) => ReactNode;

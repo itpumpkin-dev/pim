@@ -83,7 +83,6 @@ export const ICON_NAMES = {
     navImport: 'download-from-cloud',
     navExport: 'upload-to-cloud',
     navJobTracker: 'task',
-    navWooConvert: 'switch-classes',
     navChannels: 'chain-link',
     navUsers: 'employee',
     navUserGroups: 'group',

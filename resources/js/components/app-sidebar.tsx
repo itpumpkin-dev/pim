@@ -20,8 +20,8 @@ import '@ui5/webcomponents-icons/dist/globe.js';
 import '@ui5/webcomponents-icons/dist/group.js';
 import '@ui5/webcomponents-icons/dist/hint.js';
 import '@ui5/webcomponents-icons/dist/history.js';
-import '@ui5/webcomponents-icons/dist/process.js';
 import '@ui5/webcomponents-icons/dist/home.js';
+import '@ui5/webcomponents-icons/dist/process.js';
 import '@ui5/webcomponents-icons/dist/product.js';
 import '@ui5/webcomponents-icons/dist/role.js';
 import '@ui5/webcomponents-icons/dist/settings.js';
@@ -29,6 +29,7 @@ import '@ui5/webcomponents-icons/dist/switch-classes.js';
 import '@ui5/webcomponents-icons/dist/tag.js';
 import '@ui5/webcomponents-icons/dist/task.js';
 import '@ui5/webcomponents-icons/dist/translate.js';
+import '@ui5/webcomponents-icons/dist/tree.js';
 import '@ui5/webcomponents-icons/dist/upload-to-cloud.js';
 import {
     SideNavigation,

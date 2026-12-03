@@ -55,3 +55,57 @@ body {
     --fiori-brand-bg: color-mix(in srgb, var(--sapBrandColor, #0070f2) 8%, transparent);
     --fiori-scrim: color-mix(in srgb, var(--sapBackgroundColor, #f5f6f7) 65%, transparent);
 }
+
+/*
+ * Top header bar (UI5 ShellBar) — Excel 97 / Windows 98 style title bar:
+ * navy → light-blue gradient with white text and icons. Set on the element
+ * itself (not :root) so it wins over the UI5 theme's own :root values and
+ * stays scoped to the bar. Same in light and dark mode.
+ */
+ui5-shellbar {
+    --sapShellColor: linear-gradient(90deg, #000080 0%, #1084d0 100%);
+    --sapShell_TextColor: #ffffff;
+    --sapShell_InteractiveTextColor: #ffffff;
+    --sapShell_SubBrand_TextColor: #ffffff; /* "PIM Pumpkin" title */
+    /* the bar's built-in 1px bottom line is light in the theme — showed as a
+       white gap above the blue breadcrumb bar */
+    --sapPageHeader_BorderColor: transparent;
+    --sapShell_Hover_Background: rgb(255 255 255 / 0.15);
+    --sapShell_Active_Background: rgb(255 255 255 / 0.25);
+    --sapShell_Active_TextColor: #ffffff;
+    /* search field: translucent white on the navy, white text */
+    --sapShell_InteractiveBackground: rgb(255 255 255 / 0.15);
+    --sapField_PlaceholderTextColor: rgb(255 255 255 / 0.75);
+    --sapField_BorderColor: rgb(255 255 255 / 0.4);
+    --sapField_Hover_BorderColor: rgb(255 255 255 / 0.7);
+}
+
+/* white tile behind the logo so its dark lettering stays readable on navy */
+.shellbar-logo-tile {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.125rem 0.375rem;
+    background: #ffffff;
+    border-radius: 0.375rem;
+}
+
+/*
+ * No focus ring after a mouse/touch click (UI5 draws one on any focus);
+ * keyboard navigation brings it back — see resources/js/lib/focus-modality.ts.
+ * `html.using-pointer` outranks the theme's own `:root` values.
+ */
+html.using-pointer {
+    --sapContent_FocusColor: transparent;
+    --sapContent_ContrastFocusColor: transparent;
+}
+
+/*
+ * Avatar photos are mostly portraits (HR photos, phone shots) with the face in
+ * the top third. UI5 Avatar crops slotted <img> to the centre, which in a small
+ * circle shows the chest instead of the face — bias the crop upward.
+ * Light-DOM styles outrank the component's ::slotted() rules.
+ */
+ui5-avatar > img {
+    object-fit: cover;
+    object-position: 50% 15%;
+}

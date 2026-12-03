@@ -1,6 +1,6 @@
 import { type SharedData } from '@/types';
-import { usePage } from '@inertiajs/react';
-import { MessageStrip } from '@ui5/webcomponents-react';
+import { router, usePage } from '@inertiajs/react';
+import { Link, MessageStrip } from '@ui5/webcomponents-react';
 import { useEffect, useState, type CSSProperties } from 'react';
 
 type FlashSeverity = 'success' | 'error' | 'warning';
@@ -29,7 +29,7 @@ export const FLOATING_STRIP_STYLE: CSSProperties = {
  * that auto-hides (6s success, 10s otherwise) — same timings as before.
  */
 export function FlashToast() {
-    const { success, error, warning } = usePage<SharedData>().props;
+    const { success, error, warning, flash_link: flashLink } = usePage<SharedData>().props;
     const [open, setOpen] = useState(false);
     const [message, setMessage] = useState('');
     const [severity, setSeverity] = useState<FlashSeverity>('success');
@@ -57,15 +57,31 @@ export function FlashToast() {
 
     useEffect(() => {
         if (!open) return;
-        const timer = setTimeout(() => setOpen(false), severity === 'success' ? 6000 : 10000);
+        // a strip with a link stays longer so there's time to click it
+        const timer = setTimeout(() => setOpen(false), severity === 'success' && !flashLink ? 6000 : 10000);
         return () => clearTimeout(timer);
-    }, [open, severity, message]);
+    }, [open, severity, message, flashLink]);
 
     if (!open) return null;
 
     return (
         <MessageStrip design={DESIGN[severity]} onClose={() => setOpen(false)} style={FLOATING_STRIP_STYLE}>
             {message}
+            {flashLink && (
+                <>
+                    {' '}
+                    <Link
+                        href={flashLink.url}
+                        onClick={(e) => {
+                            e.preventDefault();
+                            setOpen(false);
+                            router.visit(flashLink.url);
+                        }}
+                    >
+                        {flashLink.label}
+                    </Link>
+                </>
+            )}
         </MessageStrip>
     );
 }
