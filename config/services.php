@@ -75,6 +75,11 @@ return [
 
     'shopee' => [
         'base_url' => env('SHOPEE_API_BASE_URL', 'https://partner.shopeemobile.com'),
+        // API hosts per MarketplaceApp environment (Shopee Access Token page)
+        'hosts' => [
+            'live' => env('SHOPEE_LIVE_HOST', 'https://partner.shopeemobile.com'),
+            'test' => env('SHOPEE_TEST_HOST', 'https://partner.test-stg.shopeemobile.com'),
+        ],
     ],
 
     // Unlike lazada/shopee (whose app_key/app_secret live per-seller-account

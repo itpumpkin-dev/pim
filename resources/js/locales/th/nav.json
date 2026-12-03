@@ -6,6 +6,7 @@
     "categories": "หมวดหมู่",
     "brands": "แบรนด์",
     "channels": "ช่องทางขาย",
+    "shopeeAccessToken": "Shopee Access Token",
     "categoryFields": "ฟิลด์หมวดหมู่",
     "management": "จัดการ",
     "attributes": "แอตทริบิวต์",

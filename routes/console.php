@@ -17,3 +17,7 @@ MarketplaceListingSyncSchedule::register(Schedule::getFacadeRoot());
 // Nightly listing DETAIL sync (category / brand / images / attributes), after the listing sync —
 // config('services.marketplace_listing_details'); see MarketplaceListingDetailsSchedule.
 MarketplaceListingDetailsSchedule::register(Schedule::getFacadeRoot());
+
+// This app's own marketplace tokens (Shopee Access Token page) — refresh the
+// ones about to expire; see RefreshMarketplaceTokensCommand.
+Schedule::command('marketplace:refresh-tokens')->everyThirtyMinutes()->withoutOverlapping()->onOneServer();

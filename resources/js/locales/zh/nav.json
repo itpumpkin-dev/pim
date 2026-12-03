@@ -5,6 +5,7 @@
     "products": "产品",
     "categories": "类别",
     "channels": "渠道",
+    "shopeeAccessToken": "Shopee Access Token",
     "categoryFields": "类别字段",
     "attributes": "属性",
     "attributeGroups": "属性组",
