@@ -3,17 +3,16 @@
 namespace App\Http\Controllers\Catalog;
 
 use App\Http\Controllers\Controller;
-use App\Models\Attribute;
-use App\Models\AuditLog;
 use App\Jobs\SyncLazadaBrandsJob;
 use App\Jobs\SyncShopeeBrandsJob;
 use App\Jobs\SyncTikTokBrandsJob;
+use App\Models\Attribute;
+use App\Models\AuditLog;
 use App\Models\Brand;
 use App\Models\BrandTranslation;
 use App\Models\Category;
 use App\Models\JobTracker;
 use App\Models\LazadaBrand;
-use App\Models\LazadaSellerAccount;
 use App\Models\Locale;
 use App\Models\ProductValue;
 use App\Models\ShopeeBrand;
@@ -21,8 +20,9 @@ use App\Models\ShopeeSellerAccount;
 use App\Models\TikTokBrand;
 use App\Models\TikTokSellerAccount;
 use App\Models\WooCommerceBrand;
-use App\Services\CodeGenerator;
 use App\Services\Catalog\AttributeValueFormatter;
+use App\Services\CodeGenerator;
+use App\Services\Lazada\LazadaAccountResolver;
 use App\Services\WooCommerce\WooCommerceClient;
 use App\Support\TranslationTracking;
 use Illuminate\Http\JsonResponse;
@@ -450,7 +450,7 @@ class BrandController extends Controller
      */
     public function syncLazadaBrands(Request $request): JsonResponse
     {
-        $account = LazadaSellerAccount::active()->first();
+        $account = LazadaAccountResolver::any();
         if (! $account) {
             return response()->json(['message' => 'No active Lazada seller account found to authenticate the sync.'], 422);
         }

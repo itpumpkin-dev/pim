@@ -234,7 +234,7 @@ class ProductMatchingController extends Controller
 
         return SalesPlatformShop::with('platform:id,name')
             ->orderBy('name')
-            ->get(['id', 'name', 'sales_platform_id', 'lazada_seller_account_id', 'shopee_seller_account_id', 'tiktok_seller_account_id'])
+            ->get(['id', 'name', 'sales_platform_id', 'lazada_seller_account_id', 'shopee_seller_account_id', 'tiktok_seller_account_id', 'marketplace_token_id'])
             ->filter(fn (SalesPlatformShop $shop) => MarketplaceListingFetcherResolver::platformKey($shop) !== null
                 && $user?->canAccessShop($shop))
             ->values();

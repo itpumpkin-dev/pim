@@ -16,7 +16,7 @@ class LazadaListingFetcher extends AbstractListingFetcher
 {
     public function fetch(SalesPlatformShop $shop): iterable
     {
-        $account = $shop->lazadaAccount();
+        $account = $shop->lazadaCredentials();
         if (! $account) {
             throw new RuntimeException("Shop '{$shop->name}' has no linked Lazada account.");
         }

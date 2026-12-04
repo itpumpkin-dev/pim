@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\MarketplaceApp;
 use App\Models\MarketplaceToken;
+use App\Models\SalesPlatformShop;
+use App\Services\Lazada\LazadaAccountResolver;
 use App\Services\Lazada\LazadaAuthService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,8 +18,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * "Lazada Access Token" page — this app's own Lazada connection (runs
- * alongside n8n's Lazada tokens until LazadaClient is switched over): the
+ * "Lazada Access Token" page — this app's own Lazada connection. A shop
+ * linked to one of these tokens (sales_platform_shops.marketplace_token_id)
+ * calls Lazada with it instead of n8n's lazada_tokens (LazadaAccountResolver): the
  * Seller In-house App's app_key / app_secret (one app, stored as environment
  * "live"), "Connect shop" (Lazada's authorisation page → callback → tokens),
  * manual refresh and disconnect. Automatic refresh:
@@ -39,6 +42,7 @@ class LazadaConnectionController extends Controller
     public function index(Request $request): Response
     {
         $app = MarketplaceApp::where(['platform' => 'lazada', 'environment' => self::ENVIRONMENT])->first();
+        $linkedShops = SalesPlatformShop::whereNotNull('marketplace_token_id')->pluck('name', 'marketplace_token_id');
 
         return Inertia::render('catalog/marketplace-connections/lazada', [
             'app' => $app ? [
@@ -61,6 +65,7 @@ class LazadaConnectionController extends Controller
                     'last_refreshed_at' => $t->last_refreshed_at?->toIso8601String(),
                     'last_error' => $t->last_error,
                     'connected_by' => $t->connectedBy?->name,
+                    'linked_shop' => $linkedShops[$t->id] ?? null,
                 ]),
             'callbackUrl' => route('catalog.marketplaceConnections.lazada.callback'),
             'canManage' => (bool) $request->user()?->hasPermission('marketplace_connections', 'manage_marketplace_connections'),
@@ -164,6 +169,9 @@ class LazadaConnectionController extends Controller
             $names[] = $token->shop_name ?: $seller['seller_id'];
             AuditLog::record('connected', $token, null, ['platform' => 'lazada', 'seller_id' => $seller['seller_id'], 'shop_name' => $token->shop_name, 'country' => $seller['country']]);
         }
+
+        // an existing Lazada shop with the same seller_id starts using the new token right away
+        LazadaAccountResolver::linkShops();
 
         return $index->with('success', __('Connected Lazada shop: :shops', ['shops' => implode(', ', $names)]));
     }

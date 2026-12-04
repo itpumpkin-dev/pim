@@ -18,9 +18,19 @@ class LazadaClient
 {
     private string $baseUrl;
 
-    public function __construct(private readonly LazadaSellerAccount $account)
+    private readonly LazadaCredentials $account;
+
+    /** Own token (LazadaCredentials, see LazadaAccountResolver) or n8n's LazadaSellerAccount. */
+    public function __construct(LazadaCredentials|LazadaSellerAccount $account)
     {
-        $this->baseUrl = config('services.lazada.base_url');
+        $this->account = $account instanceof LazadaSellerAccount ? LazadaCredentials::fromSellerAccount($account) : $account;
+        $this->baseUrl = $this->account->baseUrl;
+    }
+
+    /** 'pim' (own token) or 'n8n'. */
+    public function credentialSource(): string
+    {
+        return $this->account->source;
     }
 
     /**
@@ -624,12 +634,12 @@ class LazadaClient
      */
     private function signedParams(string $apiPath, array $params, bool $requiresAccessToken): array
     {
-        $params['app_key'] = $this->account->app_key;
+        $params['app_key'] = $this->account->appKey;
         $params['timestamp'] = (string) round(microtime(true) * 1000);
         $params['sign_method'] = 'sha256';
 
         if ($requiresAccessToken) {
-            $params['access_token'] = $this->account->access_token;
+            $params['access_token'] = $this->account->accessToken;
         }
 
         $params['sign'] = $this->sign($apiPath, $params);
@@ -686,6 +696,6 @@ class LazadaClient
             $base .= $key.$value;
         }
 
-        return strtoupper(hash_hmac('sha256', $base, $this->account->app_secret));
+        return strtoupper(hash_hmac('sha256', $base, $this->account->appSecret));
     }
 }

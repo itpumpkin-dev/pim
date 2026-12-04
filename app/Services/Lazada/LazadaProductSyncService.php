@@ -30,7 +30,7 @@ class LazadaProductSyncService
 
     public static function forShop(SalesPlatformShop $shop): self
     {
-        $account = $shop->lazadaAccount();
+        $account = $shop->lazadaCredentials();
         if (!$account) {
             throw new RuntimeException("Shop '{$shop->name}' has no linked Lazada account.");
         }

@@ -29,6 +29,8 @@
     "shopeeTokenDisconnectTitle": "Disconnect shop?",
     "shopeeTokenDisconnectMessage": "The saved tokens of {{shop}} will be deleted. To revoke the authorisation on Shopee too, cancel it in Shopee Seller Centre.",
     "shopeeTokenAutoRefreshNote": "Tokens are refreshed automatically every 30 minutes; you are notified (bell) if a refresh fails or the authorisation is about to end.",
+    "lazadaTokenLinkedShop": "Used by shop: {{shop}}",
+    "lazadaTokenNotLinked": "Not used by any shop yet — use Sync → Sync from Lazada on the Sales Platforms page",
     "lazadaTokenIntro": "Connect Lazada shops with this system's own Lazada app (Seller In-house App). Access tokens are refreshed automatically.",
     "lazadaTokenCallbackHint": "Callback URL of this system (enter it as the app's Callback URL in Lazada Open Platform → App Management):",
     "lazadaTokenAppTitle": "Lazada app (Seller In-house App)",

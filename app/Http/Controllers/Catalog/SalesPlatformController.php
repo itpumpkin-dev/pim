@@ -8,6 +8,7 @@ use App\Models\ChannelTranslation;
 use App\Models\Currency;
 use App\Models\LazadaSellerAccount;
 use App\Models\Locale;
+use App\Models\MarketplaceToken;
 use App\Models\SalesPlatform;
 use App\Models\SalesPlatformShop;
 use App\Models\ShopeeSellerAccount;
@@ -15,6 +16,7 @@ use App\Models\TikTokSellerAccount;
 use App\Services\Catalog\MarketplaceApiCatalog;
 use App\Services\CodeGenerator;
 use App\Services\CodeRenameGuard;
+use App\Services\Lazada\LazadaAccountResolver;
 use App\Services\Lazada\LazadaProductSyncService;
 use App\Services\WooCommerce\WooCommerceCredentials;
 use Illuminate\Http\RedirectResponse;
@@ -91,7 +93,7 @@ class SalesPlatformController extends Controller
             ->get([
                 'sales_platform_shops.id', 'sales_platform_shops.code', 'sales_platform_shops.name',
                 'sales_platform_shops.lazada_seller_account_id', 'sales_platform_shops.shopee_seller_account_id',
-                'sales_platform_shops.tiktok_seller_account_id', 'sales_platform_shops.is_active',
+                'sales_platform_shops.tiktok_seller_account_id', 'sales_platform_shops.marketplace_token_id', 'sales_platform_shops.is_active',
                 'sales_platforms.code as platform',
             ]);
 
@@ -115,6 +117,11 @@ class SalesPlatformController extends Controller
 
         foreach (['lazada' => LazadaSellerAccount::class, 'shopee' => ShopeeSellerAccount::class, 'tiktok' => TikTokSellerAccount::class] as $key => $model) {
             $platforms[$key]['configured'] = $this->tokenTableHasRows($model);
+        }
+
+        // own Lazada tokens count too (LazadaAccountResolver uses them first)
+        if (LazadaAccountResolver::usableTokens()->exists()) {
+            $platforms['lazada']['configured'] = true;
         }
 
         $platforms['woocommerce']['configured'] = WooCommerceCredentials::configured();
@@ -267,8 +274,11 @@ class SalesPlatformController extends Controller
 
     /**
      * ตัว bootstrap ที่รันครั้งเดียวหรือรันซ้ำก็ได้: ดึง Lazada shop ที่เชื่อมต่อ
-     * ไว้แล้วใน n8n (lazada_tokens) เข้ามาใส่ใน sales_platform_shops ภายใต้
-     * แพลตฟอร์ม 'lazada' โดย match กันด้วย seller_id ทำให้รันซ้ำแค่อัปเดตชื่อ
+     * ไว้แล้วใน n8n (lazada_tokens) และในหน้า Lazada Access Token ของแอปนี้เอง
+     * (marketplace_tokens) เข้ามาใส่ใน sales_platform_shops ภายใต้แพลตฟอร์ม
+     * 'lazada' โดย match กันด้วย seller_id ทำให้รันซ้ำแค่อัปเดตชื่อ — ร้านที่มี
+     * token ของแอปนี้แล้วจะถูกผูก marketplace_token_id ไว้ (ใช้ก่อน n8n) ถ้าต่อ
+     * ฐานข้อมูล n8n ไม่ได้ก็ยังผูก/สร้างจาก token ของแอปนี้ได้
      */
     public function syncLazadaShops(Request $request): RedirectResponse
     {
@@ -278,7 +288,16 @@ class SalesPlatformController extends Controller
         );
 
         $synced = 0;
-        foreach (LazadaSellerAccount::active()->get() as $account) {
+        $n8nError = null;
+        try {
+            $n8nAccounts = LazadaSellerAccount::active()->get();
+        } catch (\Throwable $e) {
+            Log::warning('Lazada shop sync: n8n unreachable, syncing own tokens only', ['error' => $e->getMessage()]);
+            $n8nAccounts = collect();
+            $n8nError = $e->getMessage();
+        }
+
+        foreach ($n8nAccounts as $account) {
             $shop = SalesPlatformShop::firstOrNew([
                 'sales_platform_id' => $platform->id,
                 'lazada_seller_account_id' => $account->id,
@@ -299,7 +318,38 @@ class SalesPlatformController extends Controller
             $synced++;
         }
 
-        return back()->with('success', "Synced {$synced} Lazada shop(s).");
+        // own tokens: link existing shops by seller_id, create a shop for the rest
+        $linked = count(LazadaAccountResolver::linkShops());
+        $created = 0;
+        $linkedTokenIds = SalesPlatformShop::whereNotNull('marketplace_token_id')->pluck('marketplace_token_id')->flip()->all();
+        foreach (MarketplaceToken::where('platform', 'lazada')->orderBy('id')->get() as $token) {
+            if (isset($linkedTokenIds[$token->id])) {
+                continue;
+            }
+            $code = 'seller_'.$token->shop_id;
+            if (SalesPlatformShop::where('code', $code)->exists()) {
+                // a shop with this code on another platform, or already holding another token — leave it alone
+                continue;
+            }
+            $shop = SalesPlatformShop::create([
+                'sales_platform_id' => $platform->id,
+                'code' => $code,
+                'name' => trim((string) ($token->shop_name ?: $token->shop_id)),
+                'marketplace_token_id' => $token->id,
+                'is_active' => true,
+                'created_by' => $request->user()?->id,
+                'updated_by' => $request->user()?->id,
+            ]);
+            $this->ensureChannelFor($shop, $platform, $request);
+            $created++;
+        }
+
+        $message = "Synced {$synced} Lazada shop(s) from n8n; linked {$linked} and created {$created} from this app's Lazada tokens.";
+        if ($n8nError !== null) {
+            return back()->with('error', $message.' n8n could not be reached: '.$n8nError);
+        }
+
+        return back()->with('success', $message);
     }
 
     /**
@@ -409,7 +459,7 @@ class SalesPlatformController extends Controller
     {
         set_time_limit(300);
 
-        $shops = SalesPlatformShop::whereNotNull('lazada_seller_account_id')->get();
+        $shops = SalesPlatformShop::linkedToLazada()->get();
 
         $totalMatched = 0;
         $failed = 0;
@@ -446,7 +496,7 @@ class SalesPlatformController extends Controller
      */
     public function syncShopLiveStatus(SalesPlatformShop $shop): RedirectResponse
     {
-        if (! $shop->lazada_seller_account_id) {
+        if (! $shop->lazada_seller_account_id && ! $shop->marketplace_token_id) {
             return back()->with('error', "'{$shop->name}' has no linked Lazada account to sync from.");
         }
 

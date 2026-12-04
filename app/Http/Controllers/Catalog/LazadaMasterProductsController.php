@@ -43,7 +43,7 @@ class LazadaMasterProductsController extends Controller
         // user ที่ role ถูกจำกัดไว้แค่บางร้าน (ผ่าน role_sales_platform_restrictions)
         // ยังเห็น/ค้นหาข้อมูลของทุกร้านได้หมด (แม้แต่ระบุ shop_id ของร้านที่ตัวเอง
         // ไม่มีสิทธิ์ตรงๆ ทาง URL ก็ยังได้)
-        $shops = SalesPlatformShop::whereNotNull('lazada_seller_account_id')
+        $shops = SalesPlatformShop::linkedToLazada()
             ->orderBy('name')
             ->get(['id', 'name', 'sales_platform_id'])
             ->filter(fn (SalesPlatformShop $shop) => $request->user()?->canAccessShop($shop))
@@ -106,8 +106,8 @@ class LazadaMasterProductsController extends Controller
     {
         set_time_limit(300);
 
-        $shops = SalesPlatformShop::whereNotNull('lazada_seller_account_id')
-            ->get(['id', 'name', 'lazada_seller_account_id', 'sales_platform_id'])
+        $shops = SalesPlatformShop::linkedToLazada()
+            ->get(['id', 'name', 'lazada_seller_account_id', 'marketplace_token_id', 'sales_platform_id'])
             ->filter(fn (SalesPlatformShop $shop) => $request->user()?->canAccessShop($shop))
             ->values();
 

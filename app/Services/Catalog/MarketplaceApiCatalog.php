@@ -77,7 +77,7 @@ class MarketplaceApiCatalog
                 'label' => 'Lazada',
                 'baseUrl' => 'api.lazada.co.th/rest',
                 'auth' => 'HMAC-SHA256 request signing (app_key/[access_token]/sign)',
-                'tokenSource' => "Read-only from n8n's lazada_tokens table — n8n owns the OAuth flow and token refresh",
+                'tokenSource' => "This app's own tokens (Lazada Access Token page, refreshed by marketplace:refresh-tokens) for shops linked to one; n8n's lazada_tokens table as the fallback",
                 'groups' => [
                     [
                         'label' => 'Category & attribute schema',
