@@ -6,7 +6,7 @@ import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/filter.js';
-import { Button } from '@ui5/webcomponents-react';
+import { Button, Label, Text } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -88,13 +88,13 @@ export default function ChannelIndex({ channels, filters, filterColumns }: Props
             key: 'id',
             header: 'ID',
             priority: 'low',
-            render: (row) => row.id,
+            render: (row) => <Text>{row.id}</Text>,
         },
         {
             key: 'code',
             header: t('code'),
             priority: 'high',
-            render: (row) => row.code,
+            render: (row) => <Text>{row.code}</Text>,
         },
         {
             key: 'name',
@@ -108,9 +108,11 @@ export default function ChannelIndex({ channels, filters, filterColumns }: Props
             priority: 'medium',
             render: (row) =>
                 row.rootCategory ? (
-                    <span style={{ color: 'var(--sapLinkColor)', fontWeight: 500 }}>{row.rootCategory.name}</span>
+                    <Text>{row.rootCategory.name}</Text>
                 ) : (
-                    <span style={{ color: 'var(--sapContent_LabelColor)', fontStyle: 'italic' }}>{t('noRootCategory')}</span>
+                    <Label showColon={false} style={{ fontStyle: 'italic' }}>
+                        {t('noRootCategory')}
+                    </Label>
                 ),
         },
         ...(canEdit || canDelete
