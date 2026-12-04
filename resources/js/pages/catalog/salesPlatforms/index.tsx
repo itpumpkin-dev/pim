@@ -8,6 +8,7 @@ import { codeHintKey, normalizeCodeInput } from '@/lib/code-field';
 import { FioriStatus } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
+import '@ui5/webcomponents-fiori/dist/illustrations/NoData.js';
 import '@ui5/webcomponents-icons/dist/add.js';
 import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
@@ -17,7 +18,10 @@ import '@ui5/webcomponents-icons/dist/synchronize.js';
 import {
     Bar,
     Button,
+    Card,
     Dialog,
+    FlexBox,
+    IllustratedMessage,
     Input,
     Label,
     Menu,
@@ -28,15 +32,19 @@ import {
     Switch,
     Tab,
     TabContainer,
+    Text,
+    Toolbar,
+    ToolbarButton,
+    ToolbarSpacer,
 } from '@ui5/webcomponents-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { MasterListPage, masterStyles } from '../master-crud';
+import { MasterListPage } from '../master-crud';
 
-// จำนวนร้านค้าที่โชว์ก่อนจะสลับเป็นปุ่ม "ดูทั้งหมด" — ตั้งไว้พอให้เห็นภาพรวมของลิสต์
+// ร้านค้าต่อหน้าก่อนปุ่ม "More" ของ UI5 Table (growing) — พอให้เห็นภาพรวม
 // โดยไม่ทำให้ตารางยาวเกินจอสำหรับ platform ที่มีร้านค้าเยอะๆ
-const SHOPS_PREVIEW_COUNT = 3;
+const SHOPS_PAGE_SIZE = 10;
 
 interface ShopItem {
     id: number;
@@ -93,7 +101,6 @@ export default function SalesPlatformIndex({ platforms, tokenOptions = {} }: Pro
 
     const [activePlatformId, setActivePlatformId] = useState<number | null>(platforms[0]?.id ?? null);
     const activePlatform = platforms.find((p) => p.id === activePlatformId) ?? platforms[0] ?? null;
-    const [showAllShops, setShowAllShops] = useState(false);
 
     const [platformDialogOpen, setPlatformDialogOpen] = useState(false);
     const [editingPlatform, setEditingPlatform] = useState<PlatformItem | null>(null);
@@ -265,8 +272,6 @@ export default function SalesPlatformIndex({ platforms, tokenOptions = {} }: Pro
     };
 
     const menuShop = activePlatform?.shops.find((s) => s.id === shopMenuAnchor?.shopId) ?? null;
-    const visibleShops = activePlatform ? (showAllShops ? activePlatform.shops : activePlatform.shops.slice(0, SHOPS_PREVIEW_COUNT)) : [];
-
     // ลำดับการซ่อน/แสดงคอลัมน์เมื่อจอเล็กลง (ตามสไตล์ SAP Fiori responsive table):
     // ชื่อ/code ของร้านกับปุ่มเมนู action จะยังโชว์อยู่แม้จอมือถือแคบๆ
     // ส่วนคอลัมน์บัญชีที่ลิงก์กับสถานะ active เป็นข้อมูลรองเลยถูกซ่อนก่อน
@@ -276,12 +281,10 @@ export default function SalesPlatformIndex({ platforms, tokenOptions = {} }: Pro
             header: t('shopsLabel'),
             priority: 'always',
             render: (shop) => (
-                <div>
-                    <div className={masterStyles.strong}>{shop.name}</div>
-                    <div className={masterStyles.secondary} style={{ fontSize: 'var(--sapFontSmallSize)' }}>
-                        {shop.code}
-                    </div>
-                </div>
+                <FlexBox direction="Column">
+                    <Text style={{ fontWeight: 'bold' }}>{shop.name}</Text>
+                    <Label showColon={false}>{shop.code}</Label>
+                </FlexBox>
             ),
         },
         {
@@ -340,26 +343,16 @@ export default function SalesPlatformIndex({ platforms, tokenOptions = {} }: Pro
                 }
             >
                 {platforms.length === 0 ? (
-                    <div className={masterStyles.emptyPanel} style={{ maxWidth: 'none' }}>
-                        <span className={masterStyles.muted}>{t('noPlatformsFound')}</span>
-                    </div>
+                    <Card>
+                        <IllustratedMessage name="NoData" design="Spot" titleText={t('noPlatformsFound')} />
+                    </Card>
                 ) : (
-                    <div
-                        style={{
-                            background: 'var(--sapGroup_ContentBackground)',
-                            border: '1px solid var(--sapGroup_ContentBorderColor)',
-                            borderRadius: 'var(--sapElement_BorderCornerRadius)',
-                            overflow: 'hidden',
-                        }}
-                    >
+                    <Card>
                         <TabContainer
                             collapsed
                             onTabSelect={(e) => {
                                 const id = Number(e.detail.tab.dataset.platformId);
-                                if (!Number.isNaN(id)) {
-                                    setActivePlatformId(id);
-                                    setShowAllShops(false);
-                                }
+                                if (!Number.isNaN(id)) setActivePlatformId(id);
                             }}
                         >
                             {platforms.map((platform) => (
@@ -375,50 +368,47 @@ export default function SalesPlatformIndex({ platforms, tokenOptions = {} }: Pro
 
                         {activePlatform && (
                             <>
-                                <div
-                                    style={{
-                                        display: 'flex',
-                                        justifyContent: 'flex-end',
-                                        alignItems: 'center',
-                                        gap: '0.25rem',
-                                        padding: '0.5rem 1rem',
-                                        borderBottom: '1px solid var(--sapGroup_ContentBorderColor)',
-                                    }}
-                                >
-                                    {canEdit && (
-                                        <Button design="Transparent" icon="add" onClick={() => openCreateShop(activePlatform.id)}>
-                                            {t('addShop')}
-                                        </Button>
-                                    )}
-                                    {(canEdit || canDelete) && (
-                                        <Button
+                                {(canEdit || canDelete) && (
+                                    <Toolbar design="Transparent">
+                                        <ToolbarSpacer />
+                                        {canEdit && (
+                                            <ToolbarButton
+                                                design="Transparent"
+                                                icon="add"
+                                                text={t('addShop')}
+                                                onClick={() => openCreateShop(activePlatform.id)}
+                                            />
+                                        )}
+                                        <ToolbarButton
                                             design="Transparent"
                                             icon="overflow"
                                             tooltip={t('editPlatform')}
                                             accessibleName={t('editPlatform')}
-                                            onClick={(e) => setPlatformMenuAnchor(e.currentTarget)}
+                                            // when the toolbar overflows the button lives in its popover — anchor to what was clicked
+                                            onClick={(e) =>
+                                                setPlatformMenuAnchor(
+                                                    (e.detail as { targetRef?: HTMLElement } | null)?.targetRef ?? (e.currentTarget as HTMLElement),
+                                                )
+                                            }
                                         />
-                                    )}
-                                </div>
+                                    </Toolbar>
+                                )}
 
-                                <FioriResponsiveTable
-                                    variant="plain"
-                                    columns={shopColumns}
-                                    rows={visibleShops}
-                                    getRowKey={(shop) => shop.id}
-                                    emptyMessage={t('noShopsYet')}
-                                />
-
-                                {activePlatform.shops.length > SHOPS_PREVIEW_COUNT && (
-                                    <div style={{ padding: '0.75rem 1.25rem' }}>
-                                        <Button design="Transparent" onClick={() => setShowAllShops((v) => !v)}>
-                                            {showAllShops ? t('showFewerShops') : t('viewAllShops', { count: activePlatform.shops.length })}
-                                        </Button>
-                                    </div>
+                                {activePlatform.shops.length === 0 ? (
+                                    <IllustratedMessage name="NoData" design="Spot" titleText={t('noShopsYet')} />
+                                ) : (
+                                    <FioriResponsiveTable
+                                        variant="plain"
+                                        columns={shopColumns}
+                                        rows={activePlatform.shops}
+                                        getRowKey={(shop) => shop.id}
+                                        // UI5 TableGrowing: "More [shown / total]" instead of a hand-made show all / fewer link
+                                        growingPageSize={SHOPS_PAGE_SIZE}
+                                    />
                                 )}
                             </>
                         )}
-                    </div>
+                    </Card>
                 )}
             </MasterListPage>
 
