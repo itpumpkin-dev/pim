@@ -18,12 +18,14 @@ use App\Services\CodeGenerator;
 use App\Services\CodeRenameGuard;
 use App\Services\Lazada\LazadaAccountResolver;
 use App\Services\Lazada\LazadaProductSyncService;
+use App\Services\Marketplace\ShopTokenSource;
 use App\Services\Shopee\ShopeeAccountResolver;
 use App\Services\TikTok\TikTokAccountResolver;
 use App\Services\TikTok\TikTokCredentials;
 use App\Services\WooCommerce\WooCommerceCredentials;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -66,7 +68,7 @@ class SalesPlatformController extends Controller
         // computed here, never by calling the n8n database
         $tokens = MarketplaceToken::with('app')->get()->keyBy('id');
         $platforms->each(fn (SalesPlatform $platform) => $platform->shops->each(
-            fn (SalesPlatformShop $shop) => $shop->setAttribute('token_source', $this->tokenSource($shop, $tokens)),
+            fn (SalesPlatformShop $shop) => $shop->setAttribute('token_source', ShopTokenSource::resolve($shop, $tokens)),
         ));
 
         return Inertia::render('catalog/salesPlatforms/index', [
@@ -83,7 +85,7 @@ class SalesPlatformController extends Controller
      * Shop dialog choices: Lazada / Shopee "{tokenId}" (one token = one
      * shop), TikTok "{tokenId}:{tiktokShopId}" (one seller token, several shops).
      *
-     * @param  \Illuminate\Support\Collection<int, MarketplaceToken>  $tokens
+     * @param  Collection<int, MarketplaceToken>  $tokens
      * @return array<string, list<array{value: string, label: string, linked_shop_id: ?int}>>
      */
     private function tokenOptions($tokens): array
@@ -131,51 +133,6 @@ class SalesPlatformController extends Controller
     private function tokenChoiceValue(int|string $tokenId, ?string $shopId): string
     {
         return $shopId !== null && $shopId !== '' ? $tokenId.':'.$shopId : (string) $tokenId;
-    }
-
-    /**
-     * What a shop calls its marketplace with: 'pim' (own token, usable),
-     * 'n8n' (n8n seller account — also when the own token can't be used,
-     * see LazadaAccountResolver / TikTokAccountResolver) or null. `problem`
-     * says why a linked own token isn't used.
-     *
-     * @param  \Illuminate\Support\Collection<int, MarketplaceToken>  $tokens
-     * @return array{source: ?string, n8n_id: int|string|null, token: ?array, problem: ?string}
-     */
-    private function tokenSource(SalesPlatformShop $shop, $tokens): array
-    {
-        $n8nId = $shop->lazada_seller_account_id ?: ($shop->shopee_seller_account_id ?: $shop->tiktok_seller_account_id);
-        $token = $shop->marketplace_token_id ? $tokens->get($shop->marketplace_token_id) : null;
-
-        $usable = false;
-        $problem = null;
-        $label = null;
-        if ($token?->platform === 'tiktok') {
-            $tiktokShop = TikTokCredentials::shopOf($token, $shop->marketplace_shop_id);
-            $usable = TikTokAccountResolver::usable($token) && ! empty($tiktokShop['cipher']);
-            $problem = $usable ? null : TikTokAccountResolver::problem($token, $shop->marketplace_shop_id);
-            $label = $tiktokShop ? ($tiktokShop['name'] ?? null).($tiktokShop['code'] ?? null ? ' ('.$tiktokShop['code'].')' : '') : null;
-        } elseif ($token) {
-            $usable = $token->platform === 'shopee' ? ShopeeAccountResolver::usable($token) : LazadaAccountResolver::usable($token);
-            if (! $usable) {
-                $problem = $token->status !== MarketplaceToken::STATUS_ACTIVE
-                    ? $token->status
-                    : ($token->access_token_expires_at?->isPast() ? MarketplaceToken::STATUS_EXPIRED : 'unusable');
-            }
-        }
-
-        return [
-            'source' => $usable ? 'pim' : ($n8nId ? 'n8n' : null),
-            'n8n_id' => $n8nId ?: null,
-            'token' => $token ? [
-                'id' => $token->id,
-                'shop_name' => $label ?: $token->shop_name,
-                // TikTok's seller open_id is long and meaningless to people
-                'shop_id' => $token->platform === 'tiktok' ? null : $token->shop_id,
-                'region' => $token->region,
-            ] : null,
-            'problem' => $problem,
-        ];
     }
 
     /**
@@ -259,7 +216,7 @@ class SalesPlatformController extends Controller
             ]);
 
         $tokens = MarketplaceToken::with('app')->get()->keyBy('id');
-        $shops->each(fn (SalesPlatformShop $shop) => $shop->setAttribute('token_source', $this->tokenSource($shop, $tokens)));
+        $shops->each(fn (SalesPlatformShop $shop) => $shop->setAttribute('token_source', ShopTokenSource::resolve($shop, $tokens)));
 
         return Inertia::render('catalog/marketplace/connection-settings', [
             'platforms' => array_map(fn (string $p) => ['value' => $p, 'label' => self::MARKETPLACE_PLATFORMS[$p]], $allowed),

@@ -3,6 +3,7 @@ import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/chain-link.js';
 import '@ui5/webcomponents-icons/dist/key.js';
+import '@ui5/webcomponents-icons/dist/stethoscope.js';
 import '@ui5/webcomponents-icons/dist/workflow-tasks.js';
 import { Avatar, Card, CardHeader, ObjectStatus, Text, Title } from '@ui5/webcomponents-react';
 import { type ReactNode } from 'react';
@@ -109,6 +110,28 @@ export default function MarketplaceSettings({ channels, tokens, woocommerce }: P
                                 </SettingsCard>
                             );
                         })}
+
+                    {tokens && (
+                        <SettingsCard
+                            url="/catalog/marketplace-settings/token-health"
+                            title="สุขภาพ Token"
+                            subtitle="Shopee · Lazada · TikTok"
+                            icon="stethoscope"
+                        >
+                            <Text className={styles.muted}>
+                                token ไหนมีปัญหา/ใกล้หมดอายุ และร้านไหนยังเรียก API ผ่าน n8n — ใช้เช็คก่อนเลิกใช้ n8n
+                            </Text>
+                            {TOKEN_PLATFORMS.some((p) => tokens[p.key].problems > 0) ? (
+                                <ObjectStatus state="Negative" showDefaultIcon>
+                                    มี token ที่ใช้งานไม่ได้
+                                </ObjectStatus>
+                            ) : (
+                                <ObjectStatus state="Positive" showDefaultIcon>
+                                    ไม่มี token ที่ใช้งานไม่ได้
+                                </ObjectStatus>
+                            )}
+                        </SettingsCard>
+                    )}
 
                     {woocommerce && (
                         <SettingsCard
