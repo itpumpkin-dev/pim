@@ -16,12 +16,12 @@ use App\Models\LazadaBrand;
 use App\Models\Locale;
 use App\Models\ProductValue;
 use App\Models\ShopeeBrand;
-use App\Models\ShopeeSellerAccount;
 use App\Models\TikTokBrand;
 use App\Models\WooCommerceBrand;
 use App\Services\Catalog\AttributeValueFormatter;
 use App\Services\CodeGenerator;
 use App\Services\Lazada\LazadaAccountResolver;
+use App\Services\Shopee\ShopeeAccountResolver;
 use App\Services\TikTok\TikTokAccountResolver;
 use App\Services\WooCommerce\WooCommerceClient;
 use App\Support\TranslationTracking;
@@ -417,7 +417,7 @@ class BrandController extends Controller
      */
     public function syncShopeeBrands(Request $request): JsonResponse
     {
-        $account = ShopeeSellerAccount::first();
+        $account = ShopeeAccountResolver::any();
         if (! $account) {
             return response()->json(['message' => 'No Shopee seller account found to authenticate the sync.'], 422);
         }
@@ -608,7 +608,7 @@ class BrandController extends Controller
      */
     public function syncShopeeBrandsForCategory(Request $request): JsonResponse
     {
-        $account = ShopeeSellerAccount::first();
+        $account = ShopeeAccountResolver::any();
         if (! $account) {
             return response()->json(['message' => 'No Shopee seller account found to authenticate the sync.'], 422);
         }

@@ -30,9 +30,19 @@ class ShopeeClient
 {
     private string $baseUrl;
 
-    public function __construct(private readonly ShopeeSellerAccount $account)
+    private readonly ShopeeCredentials $account;
+
+    /** Own token (ShopeeCredentials, see ShopeeAccountResolver) or n8n's ShopeeSellerAccount. */
+    public function __construct(ShopeeCredentials|ShopeeSellerAccount $account)
     {
-        $this->baseUrl = config('services.shopee.base_url');
+        $this->account = $account instanceof ShopeeSellerAccount ? ShopeeCredentials::fromSellerAccount($account) : $account;
+        $this->baseUrl = $this->account->baseUrl;
+    }
+
+    /** 'pim' (own token) or 'n8n'. */
+    public function credentialSource(): string
+    {
+        return $this->account->source;
     }
 
     /**
@@ -507,10 +517,10 @@ class ShopeeClient
         $timestamp = time();
 
         return [
-            'partner_id' => $this->account->partner_id,
+            'partner_id' => $this->account->partnerId,
             'timestamp' => $timestamp,
-            'access_token' => $this->account->access_token,
-            'shop_id' => $this->account->shop_id,
+            'access_token' => $this->account->accessToken,
+            'shop_id' => $this->account->shopId,
             'sign' => $this->sign($apiPath, $timestamp),
         ];
     }
@@ -551,8 +561,8 @@ class ShopeeClient
      */
     private function sign(string $apiPath, int $timestamp): string
     {
-        $base = $this->account->partner_id.$apiPath.$timestamp.$this->account->access_token.$this->account->shop_id;
+        $base = $this->account->partnerId.$apiPath.$timestamp.$this->account->accessToken.$this->account->shopId;
 
-        return hash_hmac('sha256', $base, $this->account->partner_key);
+        return hash_hmac('sha256', $base, $this->account->partnerKey);
     }
 }

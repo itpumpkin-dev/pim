@@ -5,8 +5,8 @@ namespace App\Jobs;
 use App\Models\Category;
 use App\Models\JobTracker;
 use App\Models\ShopeeBrand;
-use App\Models\ShopeeSellerAccount;
 use App\Services\AppNotifier;
+use App\Services\Shopee\ShopeeAccountResolver;
 use App\Services\Shopee\ShopeeClient;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -50,7 +50,7 @@ class SyncShopeeBrandsJob implements ShouldQueue
             return;
         }
 
-        $account = ShopeeSellerAccount::first();
+        $account = ShopeeAccountResolver::any();
         if (! $account) {
             $this->markFailed($tracker, 'No Shopee seller account found to authenticate the sync.');
 

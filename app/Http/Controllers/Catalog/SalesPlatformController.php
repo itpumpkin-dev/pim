@@ -18,6 +18,7 @@ use App\Services\CodeGenerator;
 use App\Services\CodeRenameGuard;
 use App\Services\Lazada\LazadaAccountResolver;
 use App\Services\Lazada\LazadaProductSyncService;
+use App\Services\Shopee\ShopeeAccountResolver;
 use App\Services\TikTok\TikTokAccountResolver;
 use App\Services\TikTok\TikTokCredentials;
 use App\Services\WooCommerce\WooCommerceCredentials;
@@ -76,11 +77,11 @@ class SalesPlatformController extends Controller
     }
 
     /** platforms whose shops can use an own token so far */
-    private const OWN_TOKEN_PLATFORMS = ['lazada', 'tiktok'];
+    private const OWN_TOKEN_PLATFORMS = ['lazada', 'shopee', 'tiktok'];
 
     /**
-     * Shop dialog choices: Lazada "{tokenId}" (one seller = one shop),
-     * TikTok "{tokenId}:{tiktokShopId}" (one seller token, several shops).
+     * Shop dialog choices: Lazada / Shopee "{tokenId}" (one token = one
+     * shop), TikTok "{tokenId}:{tiktokShopId}" (one seller token, several shops).
      *
      * @param  \Illuminate\Support\Collection<int, MarketplaceToken>  $tokens
      * @return array<string, list<array{value: string, label: string, linked_shop_id: ?int}>>
@@ -92,9 +93,17 @@ class SalesPlatformController extends Controller
             $linkedTo[$this->tokenChoiceValue($s->marketplace_token_id, $s->marketplace_shop_id)] = $s->id;
         }
 
-        $options = ['lazada' => [], 'tiktok' => []];
+        $options = ['lazada' => [], 'shopee' => [], 'tiktok' => []];
         foreach ($tokens->sortBy('shop_name') as $t) {
-            if ($t->platform === 'lazada') {
+            if ($t->platform === 'shopee') {
+                $value = (string) $t->id;
+                $env = $t->app?->environment;
+                $options['shopee'][] = [
+                    'value' => $value,
+                    'label' => ($t->shop_name ?: '—').' · Shop ID '.$t->shop_id.($t->region ? ' · '.$t->region : '').($env && $env !== ShopeeAccountResolver::LIVE ? ' · '.strtoupper($env) : ''),
+                    'linked_shop_id' => $linkedTo[$value] ?? null,
+                ];
+            } elseif ($t->platform === 'lazada') {
                 $value = (string) $t->id;
                 $options['lazada'][] = [
                     'value' => $value,
@@ -147,7 +156,7 @@ class SalesPlatformController extends Controller
             $problem = $usable ? null : TikTokAccountResolver::problem($token, $shop->marketplace_shop_id);
             $label = $tiktokShop ? ($tiktokShop['name'] ?? null).($tiktokShop['code'] ?? null ? ' ('.$tiktokShop['code'].')' : '') : null;
         } elseif ($token) {
-            $usable = LazadaAccountResolver::usable($token);
+            $usable = $token->platform === 'shopee' ? ShopeeAccountResolver::usable($token) : LazadaAccountResolver::usable($token);
             if (! $usable) {
                 $problem = $token->status !== MarketplaceToken::STATUS_ACTIVE
                     ? $token->status
@@ -280,6 +289,9 @@ class SalesPlatformController extends Controller
         }
         if (TikTokAccountResolver::usableTokens()->exists()) {
             $platforms['tiktok']['configured'] = true;
+        }
+        if (ShopeeAccountResolver::usableTokens()->whereHas('app', fn ($q) => $q->where('environment', ShopeeAccountResolver::LIVE))->exists()) {
+            $platforms['shopee']['configured'] = true;
         }
 
         $platforms['woocommerce']['configured'] = WooCommerceCredentials::configured();
@@ -539,7 +551,16 @@ class SalesPlatformController extends Controller
         );
 
         $synced = 0;
-        foreach (ShopeeSellerAccount::all() as $account) {
+        $n8nError = null;
+        try {
+            $n8nAccounts = ShopeeSellerAccount::all();
+        } catch (\Throwable $e) {
+            Log::warning('Shopee shop sync: n8n unreachable, syncing own tokens only', ['error' => $e->getMessage()]);
+            $n8nAccounts = collect();
+            $n8nError = $e->getMessage();
+        }
+
+        foreach ($n8nAccounts as $account) {
             $shop = SalesPlatformShop::firstOrNew([
                 'sales_platform_id' => $platform->id,
                 'shopee_seller_account_id' => $account->shop_id,
@@ -560,7 +581,49 @@ class SalesPlatformController extends Controller
             $synced++;
         }
 
-        return back()->with('success', "Synced {$synced} Shopee shop(s).");
+        // own live tokens: link existing shops (shop_id, then shop name), create a
+        // shop for the rest — only while every Shopee shop already has a token
+        // (see syncLazadaShops() for why)
+        $linked = count(ShopeeAccountResolver::linkShops());
+        $created = 0;
+        $unmatched = 0;
+        $unlinkedShops = ShopeeAccountResolver::shopeeShops()->whereNull('marketplace_token_id')->exists();
+        $linkedTokenIds = SalesPlatformShop::whereNotNull('marketplace_token_id')->pluck('marketplace_token_id')->flip()->all();
+        foreach (ShopeeAccountResolver::liveTokens() as $token) {
+            if (isset($linkedTokenIds[$token->id])) {
+                continue;
+            }
+            $code = 'shop_'.$token->shop_id;
+            if ($unlinkedShops || SalesPlatformShop::where('code', $code)->exists()) {
+                $unmatched++;
+
+                continue;
+            }
+            $shop = SalesPlatformShop::create([
+                'sales_platform_id' => $platform->id,
+                'code' => $code,
+                'name' => trim((string) ($token->shop_name ?: $token->shop_id)),
+                'marketplace_token_id' => $token->id,
+                'is_active' => true,
+                'created_by' => $request->user()?->id,
+                'updated_by' => $request->user()?->id,
+            ]);
+            $this->ensureChannelFor($shop, $platform, $request);
+            $created++;
+        }
+
+        $message = "Synced {$synced} Shopee shop(s) from n8n; linked {$linked} and created {$created} from this app's Shopee tokens.";
+        if ($unmatched > 0) {
+            $message .= " {$unmatched} Shopee token(s) matched no shop — choose the token in the shop's Edit dialog.";
+        }
+        if ($n8nError !== null) {
+            return back()->with('error', $message.' n8n could not be reached: '.$n8nError);
+        }
+        if ($unmatched > 0) {
+            return back()->with('warning', $message);
+        }
+
+        return back()->with('success', $message);
     }
 
     /**

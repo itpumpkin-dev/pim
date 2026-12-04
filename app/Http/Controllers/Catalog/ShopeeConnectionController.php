@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\MarketplaceApp;
 use App\Models\MarketplaceToken;
+use App\Models\SalesPlatformShop;
+use App\Services\Shopee\ShopeeAccountResolver;
 use App\Services\Shopee\ShopeeAuthService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,8 +18,9 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * "Shopee Access Token" page — this app's own Shopee connection (runs
- * alongside n8n's shopee_tokens until ShopeeClient is switched over):
+ * "Shopee Access Token" page — this app's own Shopee connection. A shop
+ * linked to one of these tokens (sales_platform_shops.marketplace_token_id)
+ * calls Shopee with it instead of n8n's shopee_tokens (ShopeeAccountResolver):
  * partner_id / partner_key per environment, "Connect shop" (Shopee's
  * authorisation page → callback → tokens), manual refresh and disconnect.
  * Automatic refresh: `marketplace:refresh-tokens` (every 30 minutes).
@@ -31,6 +34,7 @@ class ShopeeConnectionController extends Controller
     public function index(Request $request): Response
     {
         $apps = MarketplaceApp::where('platform', 'shopee')->get()->keyBy('environment');
+        $linkedShops = SalesPlatformShop::whereNotNull('marketplace_token_id')->pluck('name', 'marketplace_token_id');
 
         return Inertia::render('catalog/marketplace-connections/shopee', [
             'apps' => collect(MarketplaceApp::ENVIRONMENTS)->mapWithKeys(fn (string $env) => [$env => $apps->has($env) ? [
@@ -56,6 +60,7 @@ class ShopeeConnectionController extends Controller
                     'last_refreshed_at' => $t->last_refreshed_at?->toIso8601String(),
                     'last_error' => $t->last_error,
                     'connected_by' => $t->connectedBy?->name,
+                    'linked_shop' => $linkedShops[$t->id] ?? null,
                 ]),
             'callbackUrl' => route('catalog.marketplaceConnections.shopee.callback'),
             'canManage' => (bool) $request->user()?->hasPermission('marketplace_connections', 'manage_marketplace_connections'),
@@ -162,6 +167,9 @@ class ShopeeConnectionController extends Controller
             $names[] = $token->shop_name ?: $shopId;
             AuditLog::record('connected', $token, null, ['shop_id' => $shopId, 'shop_name' => $token->shop_name, 'environment' => $app->environment]);
         }
+
+        // an existing Shopee shop with the same shop_id starts using the new (live) token right away
+        ShopeeAccountResolver::linkShops();
 
         return $index->with('success', __('Connected Shopee shop: :shops', ['shops' => implode(', ', $names)]));
     }

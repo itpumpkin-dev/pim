@@ -11,7 +11,6 @@ use App\Models\Locale;
 use App\Models\Product;
 use App\Models\ProductMarketplaceSyncJob;
 use App\Models\ProductValue;
-use App\Services\Catalog\ProductNameLookup;
 use App\Models\SalesPlatformShop;
 use App\Models\ShopeeAttribute;
 use App\Models\ShopeeAttributeMapping;
@@ -19,12 +18,13 @@ use App\Models\ShopeeAttributeOptionMapping;
 use App\Models\ShopeeBrand;
 use App\Models\ShopeeCategory;
 use App\Models\ShopeeCategoryAttribute;
-use App\Models\ShopeeSellerAccount;
+use App\Services\Catalog\ProductNameLookup;
 use App\Services\Catalog\ShopeeAttributeFamilyGenerator;
 use App\Services\Catalog\ShopeeMappedAttributeCreator;
 use App\Services\Catalog\ShopeeMappingTimelineBuilder;
 use App\Services\Marketplace\Listings\ProductMatchStatus;
 use App\Services\Marketplace\ResolvesProductAttributeValues;
+use App\Services\Shopee\ShopeeAccountResolver;
 use App\Services\Shopee\ShopeeClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -651,7 +651,7 @@ class ShopeeAttributeMappingController extends Controller
      */
     public function categorySuggestions(Product $product): JsonResponse
     {
-        $account = ShopeeSellerAccount::first();
+        $account = ShopeeAccountResolver::any();
         if (! $account) {
             return response()->json(['message' => 'No Shopee seller account found to authenticate the request.'], 422);
         }
@@ -972,7 +972,7 @@ class ShopeeAttributeMappingController extends Controller
      */
     public function syncShopeeAttributes(): RedirectResponse
     {
-        $account = ShopeeSellerAccount::first();
+        $account = ShopeeAccountResolver::any();
         if (!$account) {
             return back()->with('error', 'No Shopee seller account found to authenticate the sync.');
         }
@@ -1076,7 +1076,7 @@ class ShopeeAttributeMappingController extends Controller
      */
     public function syncShopeeAttributesForCategory(Request $request): JsonResponse
     {
-        $account = ShopeeSellerAccount::first();
+        $account = ShopeeAccountResolver::any();
         if (! $account) {
             return response()->json(['message' => 'No Shopee seller account found to authenticate the sync.'], 422);
         }
