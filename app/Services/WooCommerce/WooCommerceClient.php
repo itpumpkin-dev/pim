@@ -11,8 +11,9 @@ use RuntimeException;
 /**
  * Thin wrapper around WooCommerce's REST API v3 (plain HTTPS + JSON, HTTP
  * Basic Auth with a Consumer Key/Secret pair) — no request signing, no OAuth
- * refresh, unlike LazadaClient/ShopeeClient. Reads config('services.woocommerce')
- * directly rather than taking a per-shop account, since this app currently
+ * refresh, unlike LazadaClient/ShopeeClient. Credentials come from
+ * WooCommerceCredentials (WooCommerce Connection page, else .env via
+ * config('services.woocommerce')) rather than a per-shop account, since this app currently
  * only talks to one WooCommerce site (see WooCommerceProductSyncService::forShop()'s
  * docblock for why there's no per-shop credentials model yet).
  *
@@ -36,10 +37,10 @@ class WooCommerceClient
 
     public function __construct()
     {
-        $config = config('services.woocommerce');
+        $config = WooCommerceCredentials::current();
 
         if (empty($config['url']) || empty($config['consumer_key']) || empty($config['consumer_secret'])) {
-            throw new RuntimeException('WooCommerce is not configured — set WOOCOMMERCE_URL/WOOCOMMERCE_CONSUMER_KEY/WOOCOMMERCE_CONSUMER_SECRET.');
+            throw new RuntimeException('WooCommerce is not configured — set the store URL and API key on the WooCommerce Connection page (or WOOCOMMERCE_URL/WOOCOMMERCE_CONSUMER_KEY/WOOCOMMERCE_CONSUMER_SECRET).');
         }
 
         $this->siteUrl = rtrim($config['url'], '/');
@@ -210,7 +211,7 @@ class WooCommerceClient
     public function uploadMedia(string $imageUrl): array
     {
         if (!$this->wpUsername || !$this->wpAppPassword) {
-            throw new RuntimeException('WordPress media upload is not configured — set WOOCOMMERCE_WP_USERNAME/WOOCOMMERCE_WP_APP_PASSWORD (a WordPress Application Password, not the WooCommerce API key).');
+            throw new RuntimeException('WordPress media upload is not configured — set the WordPress username / Application Password on the WooCommerce Connection page (or WOOCOMMERCE_WP_USERNAME/WOOCOMMERCE_WP_APP_PASSWORD) — not the WooCommerce API key.');
         }
 
         $localPath = $this->resolveLocalPublicStoragePath($imageUrl);

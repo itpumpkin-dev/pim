@@ -275,6 +275,12 @@ export function useMainNavItems(): NavItem[] {
                         icon: 'key',
                     },
                     {
+                        title: t('wooCommerceConnection'),
+                        url: '/catalog/marketplace-connections/woocommerce',
+                        permission: 'marketplace_connections.list_marketplace_connections',
+                        icon: 'key',
+                    },
+                    {
                         title: t('users'),
                         url: '/system/user',
                         permission: 'users.list_users',

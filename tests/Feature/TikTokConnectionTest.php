@@ -44,7 +44,7 @@ function tiktokTokenResponse(string $at, string $rt): array
             'access_token_expire_in' => now()->addDays(7)->getTimestamp(),
             'refresh_token' => $rt,
             'refresh_token_expire_in' => now()->addDays(60)->getTimestamp(),
-            'open_id' => 'OPEN-1',
+            'open_id' => str_repeat('o', 54), // real open_ids are 54 chars
             'seller_name' => 'Pumpkin Official',
             'seller_base_region' => 'TH',
         ],
@@ -105,7 +105,7 @@ it('connects a seller: authorise link, state check, token, shop list', function 
 
     $token = MarketplaceToken::firstOrFail();
     expect($token->platform)->toBe('tiktok')
-        ->and($token->shop_id)->toBe('OPEN-1')
+        ->and($token->shop_id)->toBe(str_repeat('o', 54))
         ->and($token->shop_name)->toBe('Pumpkin Official')
         ->and($token->access_token)->toBe('AT1')
         ->and($token->access_token_expires_at->diffInDays(now(), true))->toBeGreaterThan(6.9)

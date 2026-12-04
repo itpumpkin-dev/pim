@@ -10,6 +10,7 @@
     "shopeeAccessToken": "Shopee Access Token",
     "lazadaAccessToken": "Lazada Access Token",
     "tiktokAccessToken": "TikTok Access Token",
+    "wooCommerceConnection": "WooCommerce Connection",
     "categoryFields": "Campos de categoría",
     "management": "Gestión",
     "attributes": "Atributos",

@@ -71,5 +71,13 @@
     "The TikTok authorisation link has expired. Please click Connect shop again.": "ลิงก์อนุญาตของ TikTok หมดอายุแล้ว กรุณากด \"เชื่อมต่อร้าน\" อีกครั้ง",
     "TikTok did not return an authorisation code.": "TikTok ไม่ได้ส่งรหัสอนุญาตกลับมา",
     "TikTok token request failed: :message": "ขอ Token จาก TikTok ไม่สำเร็จ: :message",
-    "Connected TikTok seller: :shops": "เชื่อมต่อร้าน TikTok แล้ว: :shops"
+    "Connected TikTok seller: :shops": "เชื่อมต่อร้าน TikTok แล้ว: :shops",
+    "WooCommerce settings saved.": "บันทึกการตั้งค่า WooCommerce แล้ว",
+    "Save the WooCommerce store URL first.": "กรุณาบันทึก URL ของร้าน WooCommerce ก่อน",
+    "The WooCommerce key was not approved.": "ไม่ได้อนุมัติ Key ของ WooCommerce",
+    "WooCommerce connected — a new API key was saved.": "เชื่อมต่อ WooCommerce แล้ว — บันทึก API Key ใหม่เรียบร้อย",
+    "WooCommerce approved the key, but it did not reach this system. The store must be able to call the callback URL over HTTPS.": "WooCommerce อนุมัติ Key แล้ว แต่ Key ไม่ได้ส่งมาถึงระบบนี้ — เว็บร้านต้องเรียก Callback URL ของระบบนี้ผ่าน HTTPS ได้",
+    "WooCommerce is not configured yet.": "ยังไม่ได้ตั้งค่า WooCommerce",
+    "WooCommerce connection works.": "เชื่อมต่อ WooCommerce ได้ปกติ",
+    "WooCommerce connection test failed: :message": "ทดสอบการเชื่อมต่อ WooCommerce ไม่ผ่าน: :message"
 }
