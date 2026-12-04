@@ -44,6 +44,13 @@ function lazadaPlatform(): SalesPlatform
     return SalesPlatform::firstOrCreate(['code' => 'lazada'], ['name' => 'Lazada']);
 }
 
+/** Point the n8n connection at a database that doesn't exist — the sync must work without n8n. */
+function withoutN8n(): void
+{
+    config(['database.connections.n8n.database' => 'pimpk_no_such_n8n_db']);
+    DB::purge('n8n');
+}
+
 it('gives a linked shop its own token, on the seller country host', function () {
     $token = ownLazadaToken(['region' => 'MY']);
     $shop = SalesPlatformShop::create(['sales_platform_id' => lazadaPlatform()->id, 'code' => 'shop_a', 'name' => 'A', 'marketplace_token_id' => $token->id]);
@@ -130,8 +137,8 @@ it('creates a shop for an own token on Sync from Lazada and shows it on the Acce
     $this->actingAs($user)->withSession(['permissions_version' => $user->permissions_version]);
 
     $token = ownLazadaToken();
+    withoutN8n();
 
-    // n8n may be unreachable in tests — own tokens are synced either way
     $this->post('/catalog/sales-platforms/sync-lazada')->assertRedirect();
 
     $shop = SalesPlatformShop::where('marketplace_token_id', $token->id)->first();
@@ -141,4 +148,84 @@ it('creates a shop for an own token on Sync from Lazada and shows it on the Acce
 
     $this->get('/catalog/marketplace-connections/lazada')->assertOk()
         ->assertInertia(fn ($page) => $page->where('tokens.0.linked_shop', 'Pumpkin Lazada'));
+});
+
+function salesPlatformEditor(): User
+{
+    $user = User::factory()->create();
+    $role = Role::create(['label' => 'Role '.uniqid()]);
+    $user->roles()->attach($role->id);
+    foreach (['list_sales_platforms', 'create_sales_platforms', 'edit_sales_platforms'] as $action) {
+        DB::table('role_permissions')->insert(['role_id' => $role->id, 'resource' => 'sales_platforms', 'action' => $action, 'granted' => true]);
+    }
+    $user->forceFill(['enabled' => true])->save();
+    $user = $user->fresh();
+    test()->actingAs($user)->withSession(['permissions_version' => $user->permissions_version]);
+
+    return $user;
+}
+
+it('shows on the Sales Platforms page whether each shop uses the PIM token or n8n, and why', function () {
+    salesPlatformEditor();
+    $platform = lazadaPlatform();
+    $ok = ownLazadaToken();
+    $bad = ownLazadaToken(['shop_id' => '555', 'status' => MarketplaceToken::STATUS_REFRESH_FAILED]);
+    SalesPlatformShop::create(['sales_platform_id' => $platform->id, 'code' => 'a', 'name' => 'A Pim', 'marketplace_token_id' => $ok->id, 'lazada_seller_account_id' => 1]);
+    SalesPlatformShop::create(['sales_platform_id' => $platform->id, 'code' => 'b', 'name' => 'B Fallback', 'marketplace_token_id' => $bad->id, 'lazada_seller_account_id' => 2]);
+    SalesPlatformShop::create(['sales_platform_id' => $platform->id, 'code' => 'c', 'name' => 'C N8n', 'lazada_seller_account_id' => 3]);
+
+    $this->get('/catalog/sales-platforms')->assertOk()->assertInertia(function ($page) use ($platform, $ok) {
+        $shops = collect($page->toArray()['props']['platforms'])->firstWhere('id', $platform->id)['shops'];
+        $byName = collect($shops)->keyBy('name');
+
+        expect($byName['A Pim']['token_source']['source'])->toBe('pim')
+            ->and($byName['A Pim']['token_source']['token']['id'])->toBe($ok->id)
+            ->and($byName['B Fallback']['token_source'])->toMatchArray(['source' => 'n8n', 'n8n_id' => 2, 'problem' => 'refresh_failed'])
+            ->and($byName['C N8n']['token_source'])->toMatchArray(['source' => 'n8n', 'n8n_id' => 3, 'problem' => null])
+            ->and(collect($page->toArray()['props']['lazadaTokens'])->pluck('id')->all())->toContain($ok->id);
+
+        return $page;
+    });
+});
+
+it('lets the shop dialog pick a Lazada token, one shop per token, Lazada shops only', function () {
+    salesPlatformEditor();
+    $platform = lazadaPlatform();
+    $token = ownLazadaToken();
+    $a = SalesPlatformShop::create(['sales_platform_id' => $platform->id, 'code' => 'a', 'name' => 'A']);
+    $b = SalesPlatformShop::create(['sales_platform_id' => $platform->id, 'code' => 'b', 'name' => 'B']);
+
+    $this->put("/catalog/sales-platforms/shops/{$a->id}", ['name' => 'A', 'is_active' => true, 'marketplace_token_id' => $token->id])->assertSessionHasNoErrors();
+    expect($a->fresh()->marketplace_token_id)->toBe($token->id);
+
+    $this->put("/catalog/sales-platforms/shops/{$b->id}", ['name' => 'B', 'is_active' => true, 'marketplace_token_id' => $token->id])
+        ->assertSessionHasErrors('marketplace_token_id');
+
+    $this->put("/catalog/sales-platforms/shops/{$a->id}", ['name' => 'A', 'is_active' => true, 'marketplace_token_id' => null])->assertSessionHasNoErrors();
+    expect($a->fresh()->marketplace_token_id)->toBeNull();
+
+    $shopee = SalesPlatform::firstOrCreate(['code' => 'shopee'], ['name' => 'Shopee']);
+    $s = SalesPlatformShop::create(['sales_platform_id' => $shopee->id, 'code' => 's', 'name' => 'S']);
+    $this->put("/catalog/sales-platforms/shops/{$s->id}", ['name' => 'S', 'is_active' => true, 'marketplace_token_id' => $token->id])
+        ->assertSessionHasErrors('marketplace_token_id');
+});
+
+it('links by shop name when the seller id gives no match', function () {
+    $token = ownLazadaToken(['shop_name' => 'DuraGears']);
+    $shop = SalesPlatformShop::create(['sales_platform_id' => lazadaPlatform()->id, 'code' => 'seller_1', 'name' => 'dura gears']);
+
+    expect(LazadaAccountResolver::linkShops())->toBe([$token->id => $shop->id]);
+});
+
+it('does not create a duplicate shop while a Lazada shop is still without a token', function () {
+    salesPlatformEditor();
+    ownLazadaToken(['shop_name' => 'Brand New Name']);
+    SalesPlatformShop::create(['sales_platform_id' => lazadaPlatform()->id, 'code' => 'seller_1', 'name' => 'duragears']);
+    withoutN8n();
+
+    $this->post('/catalog/sales-platforms/sync-lazada')->assertRedirect()
+        // n8n is down here, so the notice comes as the error flash
+        ->assertSessionHas('error', fn (string $m) => str_contains($m, '1 Lazada token(s) matched no shop'));
+
+    expect(SalesPlatformShop::where('code', 'seller_100200300')->exists())->toBeFalse();
 });

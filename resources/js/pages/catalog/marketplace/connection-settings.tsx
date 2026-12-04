@@ -1,3 +1,4 @@
+import { ShopTokenSourceCell, type ShopTokenSource } from '@/components/catalog/shop-token-source';
 import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
@@ -31,6 +32,7 @@ interface ShopItem {
     lazada_seller_account_id: number | null;
     shopee_seller_account_id: string | null;
     tiktok_seller_account_id: number | null;
+    token_source?: ShopTokenSource;
     is_active: boolean;
     platform: MarketplacePlatform;
 }
@@ -41,16 +43,6 @@ interface Props {
     /** ตัวกรองปัจจุบัน — null = ทุก platform */
     platform: MarketplacePlatform | null;
     shops: ShopItem[];
-}
-
-// เหมือนกับ linkedAccountLabel() ใน salesPlatforms/index.tsx — คนละหน้ากัน
-// (หน้านั้น list ร้านค้าทุกแพลตฟอร์มพร้อมกันแบบแท็บ ส่วนหน้านี้ list เฉพาะ
-// แพลตฟอร์มเดียวจาก URL) เลยไม่ได้ share component เดียวกัน แต่ logic เดียวกัน
-function linkedAccountLabel(shop: ShopItem): string | null {
-    if (shop.lazada_seller_account_id) return `Lazada #${shop.lazada_seller_account_id}`;
-    if (shop.shopee_seller_account_id) return `Shopee #${shop.shopee_seller_account_id}`;
-    if (shop.tiktok_seller_account_id) return `TikTok #${shop.tiktok_seller_account_id}`;
-    return null;
 }
 
 /**
@@ -100,12 +92,7 @@ export default function MarketplaceConnectionSettings({ platforms, platform, sho
             key: 'linkedAccount',
             header: t('linkedPlatformAccount'),
             priority: 'high',
-            render: (shop) =>
-                linkedAccountLabel(shop) ?? (
-                    <span style={{ fontStyle: 'italic', color: 'var(--sapContent_DisabledTextColor, var(--sapContent_LabelColor))' }}>
-                        {t('noLinkedAccount')}
-                    </span>
-                ),
+            render: (shop) => <ShopTokenSourceCell platformLabel={PLATFORM_LABEL[shop.platform] ?? shop.platform} value={shop.token_source} />,
         },
         {
             key: 'active',

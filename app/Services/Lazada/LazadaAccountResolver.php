@@ -100,6 +100,12 @@ class LazadaAccountResolver
             && (string) $token->access_token !== '';
     }
 
+    /** "Dura Gears" / "duragears" → "duragears" */
+    private static function nameKey(?string $name): string
+    {
+        return mb_strtolower((string) preg_replace('/\s+/u', '', (string) $name));
+    }
+
     /** Shops on the Lazada platform (whatever they are linked to). */
     public static function lazadaShops(): Builder
     {
@@ -109,14 +115,15 @@ class LazadaAccountResolver
     /**
      * Links every Lazada shop that has no own token yet to the token with the
      * same seller_id — matched by the shop code "seller_{seller_id}" (what
-     * "Sync shops" gives a shop) or by the seller_id of the shop's n8n
-     * account. Returns token id => shop id for what was linked.
+     * "Sync shops" gives a shop), by the seller_id of the shop's n8n
+     * account, or else by shop name when exactly one token and one shop
+     * share it. Returns token id => shop id for what was linked.
      *
      * @return array<int, int>
      */
     public static function linkShops(): array
     {
-        $tokens = MarketplaceToken::where('platform', 'lazada')->get(['id', 'shop_id'])->keyBy(fn ($t) => (string) $t->shop_id);
+        $tokens = MarketplaceToken::where('platform', 'lazada')->get(['id', 'shop_id', 'shop_name'])->keyBy(fn ($t) => (string) $t->shop_id);
         if ($tokens->isEmpty()) {
             return [];
         }
@@ -136,12 +143,20 @@ class LazadaAccountResolver
             }
         }
 
+        // last resort: the same shop name (case / spaces ignored) on exactly one token and one shop
+        $tokensByName = $tokens->groupBy(fn ($t) => self::nameKey($t->shop_name));
+        $shopsByName = $shops->groupBy(fn ($s) => self::nameKey($s->name));
+
         $taken = SalesPlatformShop::whereNotNull('marketplace_token_id')->pluck('marketplace_token_id')->flip()->all();
         $linked = [];
         foreach ($shops as $shop) {
             $sellerId = str_starts_with((string) $shop->code, 'seller_') ? substr((string) $shop->code, 7) : null;
+            $nameKey = self::nameKey($shop->name);
             $token = ($sellerId !== null ? $tokens->get($sellerId) : null)
-                ?? (isset($n8nSellerIds[$shop->lazada_seller_account_id]) ? $tokens->get((string) $n8nSellerIds[$shop->lazada_seller_account_id]) : null);
+                ?? (isset($n8nSellerIds[$shop->lazada_seller_account_id]) ? $tokens->get((string) $n8nSellerIds[$shop->lazada_seller_account_id]) : null)
+                ?? ($nameKey !== '' && ($tokensByName[$nameKey] ?? collect())->count() === 1 && $shopsByName[$nameKey]->count() === 1
+                    ? $tokensByName[$nameKey]->first()
+                    : null);
 
             if ($token && ! isset($taken[$token->id])) {
                 $shop->marketplace_token_id = $token->id;
