@@ -108,6 +108,10 @@ it('connects a seller: authorise link, state check, code exchange, seller name',
 
     Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), '/auth/token/create')
         && $r['code'] === 'C' && $r['app_key'] === '135790' && $r['sign_method'] === 'sha256' && strlen($r['sign']) === 64);
+
+    // the page loads with a connected shop (connected_by → users.first_name / last_name)
+    $this->get('/catalog/marketplace-connections/lazada')->assertOk()
+        ->assertInertia(fn ($page) => $page->where('tokens.0.shop_name', 'Pumpkin Official')->has('tokens.0.connected_by'));
 });
 
 it('accepts a callback without state from the same session within 10 minutes', function () {
