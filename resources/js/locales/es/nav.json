@@ -9,6 +9,7 @@
     "channels": "Canal",
     "shopeeAccessToken": "Shopee Access Token",
     "lazadaAccessToken": "Lazada Access Token",
+    "tiktokAccessToken": "TikTok Access Token",
     "categoryFields": "Campos de categoría",
     "management": "Gestión",
     "attributes": "Atributos",

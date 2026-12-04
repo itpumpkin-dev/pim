@@ -65,5 +65,11 @@
     "The Lazada authorisation link has expired. Please click Connect shop again.": "ลิงก์อนุญาตของ Lazada หมดอายุแล้ว กรุณากด \"เชื่อมต่อร้าน\" อีกครั้ง",
     "Lazada did not return an authorisation code.": "Lazada ไม่ได้ส่งรหัสอนุญาตกลับมา",
     "Lazada token request failed: :message": "ขอ Token จาก Lazada ไม่สำเร็จ: :message",
-    "Connected Lazada shop: :shops": "เชื่อมต่อร้าน Lazada แล้ว: :shops"
+    "Connected Lazada shop: :shops": "เชื่อมต่อร้าน Lazada แล้ว: :shops",
+    "TikTok app settings saved.": "บันทึกการตั้งค่าแอป TikTok แล้ว",
+    "Save the TikTok App Key, App Secret and Service ID first.": "กรุณาบันทึก App Key, App Secret และ Service ID ของ TikTok ก่อน",
+    "The TikTok authorisation link has expired. Please click Connect shop again.": "ลิงก์อนุญาตของ TikTok หมดอายุแล้ว กรุณากด \"เชื่อมต่อร้าน\" อีกครั้ง",
+    "TikTok did not return an authorisation code.": "TikTok ไม่ได้ส่งรหัสอนุญาตกลับมา",
+    "TikTok token request failed: :message": "ขอ Token จาก TikTok ไม่สำเร็จ: :message",
+    "Connected TikTok seller: :shops": "เชื่อมต่อร้าน TikTok แล้ว: :shops"
 }

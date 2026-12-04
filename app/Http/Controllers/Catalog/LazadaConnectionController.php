@@ -46,7 +46,7 @@ class LazadaConnectionController extends Controller
                 'app_key' => $app->partner_id,
                 'updated_at' => $app->updated_at?->toIso8601String(),
             ] : null,
-            'tokens' => MarketplaceToken::with('connectedBy:id,name')
+            'tokens' => MarketplaceToken::with('connectedBy:id,first_name,last_name')
                 ->where('platform', 'lazada')
                 ->orderBy('shop_name')
                 ->get()

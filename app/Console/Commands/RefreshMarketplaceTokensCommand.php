@@ -6,13 +6,14 @@ use App\Models\MarketplaceToken;
 use App\Services\AppNotifier;
 use App\Services\Lazada\LazadaAuthService;
 use App\Services\Shopee\ShopeeAuthService;
+use App\Services\TikTok\TikTokAuthService;
 use Illuminate\Console\Command;
 
 /**
  * Keeps this app's own marketplace tokens alive (scheduled every 30 min):
  *  - access token about to expire → refresh (Shopee: 4 h life, refreshed
  *    within the last hour, the refresh token rotates and gets a fresh 30
- *    days; Lazada: days-long life, refreshed within the last day)
+ *    days; Lazada / TikTok: days-long life, refreshed within the last day)
  *  - refresh token already past its 30 days → expired, needs re-connecting
  *  - seller authorisation ending within 14 days → one bell reminder
  * Failures mark the row refresh_failed and notify whoever connected it
@@ -25,13 +26,13 @@ class RefreshMarketplaceTokensCommand extends Command
     protected $description = 'Refresh marketplace access tokens that are about to expire';
 
     /** platform → how long before access-token expiry to refresh */
-    private const REFRESH_WINDOW_MINUTES = ['shopee' => 60, 'lazada' => 24 * 60];
+    private const REFRESH_WINDOW_MINUTES = ['shopee' => 60, 'lazada' => 24 * 60, 'tiktok' => 24 * 60];
 
-    private const LABELS = ['shopee' => 'Shopee', 'lazada' => 'Lazada'];
+    private const LABELS = ['shopee' => 'Shopee', 'lazada' => 'Lazada', 'tiktok' => 'TikTok'];
 
-    public function handle(ShopeeAuthService $shopee, LazadaAuthService $lazada): int
+    public function handle(ShopeeAuthService $shopee, LazadaAuthService $lazada, TikTokAuthService $tiktok): int
     {
-        $services = ['shopee' => $shopee, 'lazada' => $lazada];
+        $services = ['shopee' => $shopee, 'lazada' => $lazada, 'tiktok' => $tiktok];
         $tokens = MarketplaceToken::with('app')
             ->whereIn('platform', array_keys($services))
             ->where('status', '!=', MarketplaceToken::STATUS_EXPIRED)

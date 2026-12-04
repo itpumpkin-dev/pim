@@ -269,6 +269,12 @@ export function useMainNavItems(): NavItem[] {
                         icon: 'key',
                     },
                     {
+                        title: t('tiktokAccessToken'),
+                        url: '/catalog/marketplace-connections/tiktok',
+                        permission: 'marketplace_connections.list_marketplace_connections',
+                        icon: 'key',
+                    },
+                    {
                         title: t('users'),
                         url: '/system/user',
                         permission: 'users.list_users',

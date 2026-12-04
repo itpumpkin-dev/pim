@@ -39,7 +39,7 @@ class ShopeeConnectionController extends Controller
                 'has_key' => true,
                 'updated_at' => $apps[$env]->updated_at?->toIso8601String(),
             ] : null])->all(),
-            'tokens' => MarketplaceToken::with('app:id,environment', 'connectedBy:id,name')
+            'tokens' => MarketplaceToken::with('app:id,environment', 'connectedBy:id,first_name,last_name')
                 ->where('platform', 'shopee')
                 ->orderBy('shop_name')
                 ->get()
