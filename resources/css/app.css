@@ -65,7 +65,7 @@ body {
 :root {
     --pim-shell-bg: #e6edf6;
     --pim-shell-text: #1b3a72;
-    --pim-shell-border: #b7c7de;
+    --pim-shell-border: #e6edf6;
     --pim-shell-hover: rgb(27 58 114 / 0.08);
     --pim-shell-active: rgb(27 58 114 / 0.15);
     --pim-shell-field-bg: #ffffff;
@@ -73,14 +73,15 @@ body {
     --pim-shell-field-placeholder: #5d6f8e;
 
     --pim-crumb-bg: #c8d9f0;
-    --pim-crumb-border: #9db4d8;
+    --pim-crumb-border: #c8d9f0;
     --pim-crumb-text: #1b3a72;
     --pim-crumb-label: #3c5684;
     --pim-crumb-link-hover: #0b2a66;
 
-    --pim-nav-bg: #f2f5fa;
-    --pim-nav-border: #b7c7de;
-    --pim-nav-text: #1b3a72;
+    --pim-nav-bg: #ffffff;
+    --pim-nav-border: #e6edf6;
+    /* --pim-nav-text: #1b3a72; */
+    --pim-nav-text: #36454F;
     --pim-nav-label: #5d6f8e;
     --pim-nav-hover: #e6edf6;
     --pim-nav-active: #d6e3f4;
