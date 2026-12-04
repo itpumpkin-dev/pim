@@ -6,6 +6,7 @@
     "categories": "Categories",
     "channels": "Channels",
     "shopeeAccessToken": "Shopee Access Token",
+    "lazadaAccessToken": "Lazada Access Token",
     "categoryFields": "Category Fields",
     "attributes": "Attributes",
     "attributeGroups": "Attribute Groups",

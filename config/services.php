@@ -71,6 +71,17 @@ return [
 
     'lazada' => [
         'base_url' => env('LAZADA_API_BASE_URL', 'https://api.lazada.co.th/rest'),
+        // Lazada Access Token page: OAuth + /auth/token/* live on auth.lazada.com,
+        // seller APIs on the seller's country host
+        'auth_host' => env('LAZADA_AUTH_HOST', 'https://auth.lazada.com'),
+        'api_hosts' => [
+            'th' => 'https://api.lazada.co.th/rest',
+            'my' => 'https://api.lazada.com.my/rest',
+            'sg' => 'https://api.lazada.sg/rest',
+            'ph' => 'https://api.lazada.com.ph/rest',
+            'vn' => 'https://api.lazada.vn/rest',
+            'id' => 'https://api.lazada.co.id/rest',
+        ],
     ],
 
     'shopee' => [

@@ -18,6 +18,7 @@ use App\Http\Controllers\Catalog\PointController;
 use App\Http\Controllers\Catalog\MasterExportController;
 use App\Http\Controllers\Catalog\ProductController;
 use App\Http\Controllers\Catalog\ShopeeConnectionController;
+use App\Http\Controllers\Catalog\LazadaConnectionController;
 use App\Http\Controllers\Catalog\ProductGradeController;
 use App\Http\Controllers\Catalog\ProductGroupController;
 use App\Http\Controllers\Catalog\ProductMatchingActionsController;
@@ -71,6 +72,13 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::get('marketplace-connections/shopee/callback', [ShopeeConnectionController::class, 'callback'])->name('marketplaceConnections.shopee.callback')->middleware('permission:marketplace_connections,manage_marketplace_connections');
     Route::post('marketplace-connections/shopee/tokens/{token}/refresh', [ShopeeConnectionController::class, 'refresh'])->name('marketplaceConnections.shopee.refresh')->middleware('permission:marketplace_connections,manage_marketplace_connections');
     Route::delete('marketplace-connections/shopee/tokens/{token}', [ShopeeConnectionController::class, 'destroy'])->name('marketplaceConnections.shopee.destroy')->middleware('permission:marketplace_connections,manage_marketplace_connections');
+    // Lazada Access Token — same idea, one Seller In-house App (LazadaConnectionController)
+    Route::get('marketplace-connections/lazada', [LazadaConnectionController::class, 'index'])->name('marketplaceConnections.lazada.index')->middleware('permission:marketplace_connections,list_marketplace_connections');
+    Route::put('marketplace-connections/lazada/app', [LazadaConnectionController::class, 'saveApp'])->name('marketplaceConnections.lazada.saveApp')->middleware('permission:marketplace_connections,manage_marketplace_connections');
+    Route::get('marketplace-connections/lazada/connect', [LazadaConnectionController::class, 'connect'])->name('marketplaceConnections.lazada.connect')->middleware('permission:marketplace_connections,manage_marketplace_connections');
+    Route::get('marketplace-connections/lazada/callback', [LazadaConnectionController::class, 'callback'])->name('marketplaceConnections.lazada.callback')->middleware('permission:marketplace_connections,manage_marketplace_connections');
+    Route::post('marketplace-connections/lazada/tokens/{token}/refresh', [LazadaConnectionController::class, 'refresh'])->name('marketplaceConnections.lazada.refresh')->middleware('permission:marketplace_connections,manage_marketplace_connections');
+    Route::delete('marketplace-connections/lazada/tokens/{token}', [LazadaConnectionController::class, 'destroy'])->name('marketplaceConnections.lazada.destroy')->middleware('permission:marketplace_connections,manage_marketplace_connections');
     Route::get('products/quick-export/{jobTracker}/download', [ProductController::class, 'downloadQuickExport'])->name('products.quickExport.download')->middleware('permission:products,list_products');
     Route::post('products/push-bulk', [ProductController::class, 'pushBulk'])->name('products.pushBulk')->middleware('permission:products,edit_products');
     Route::post('products/deactivate-bulk', [ProductController::class, 'deactivateBulk'])->name('products.deactivateBulk')->middleware('permission:products,edit_products');
