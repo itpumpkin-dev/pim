@@ -23,7 +23,7 @@ class ShopeeListingFetcher extends AbstractListingFetcher
 
     public function fetch(SalesPlatformShop $shop): iterable
     {
-        $account = $shop->shopeeAccount();
+        $account = $shop->shopeeCredentials();
         if (! $account) {
             throw new RuntimeException("Shop '{$shop->name}' has no linked Shopee account.");
         }

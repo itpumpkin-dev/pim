@@ -35,7 +35,7 @@ class ShopeeListingDetailFetcher extends AbstractListingDetailFetcher
         if (! ctype_digit($itemId)) {
             throw new InvalidArgumentException("Invalid Shopee item id '{$itemId}'.");
         }
-        $account = $shop->shopeeAccount();
+        $account = $shop->shopeeCredentials();
         if (! $account) {
             throw new RuntimeException("Shop '{$shop->name}' has no linked Shopee account.");
         }

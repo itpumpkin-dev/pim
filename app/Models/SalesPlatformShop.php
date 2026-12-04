@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Models\Concerns\Auditable;
 use App\Services\Lazada\LazadaAccountResolver;
 use App\Services\Lazada\LazadaCredentials;
+use App\Services\Shopee\ShopeeAccountResolver;
+use App\Services\Shopee\ShopeeCredentials;
 use App\Services\TikTok\TikTokAccountResolver;
 use App\Services\TikTok\TikTokCredentials;
 use Illuminate\Database\Eloquent\Model;
@@ -142,6 +144,19 @@ class SalesPlatformShop extends Model
     {
         return $query->where(fn ($q) => $q->whereNotNull('tiktok_seller_account_id')
             ->orWhereHas('marketplaceToken', fn ($t) => $t->where('platform', 'tiktok')));
+    }
+
+    /** Shopee credentials for this shop — own token first, n8n account as the fallback (ShopeeAccountResolver). */
+    public function shopeeCredentials(): ?ShopeeCredentials
+    {
+        return ShopeeAccountResolver::forShop($this);
+    }
+
+    /** Shops that can call Shopee: linked to an own token or an n8n account. */
+    public function scopeLinkedToShopee($query)
+    {
+        return $query->where(fn ($q) => $q->whereNotNull('shopee_seller_account_id')
+            ->orWhereHas('marketplaceToken', fn ($t) => $t->where('platform', 'shopee')));
     }
 
     /** Shops that can call Lazada: linked to an own token or an n8n account. */

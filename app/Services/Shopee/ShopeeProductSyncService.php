@@ -64,7 +64,7 @@ class ShopeeProductSyncService
 
     public static function forShop(SalesPlatformShop $shop): self
     {
-        $account = $shop->shopeeAccount();
+        $account = $shop->shopeeCredentials();
         if (!$account) {
             throw new RuntimeException("Shop '{$shop->name}' has no linked Shopee account.");
         }

@@ -36,7 +36,7 @@ class MarketplaceApiCatalog
                 'label' => 'Shopee',
                 'baseUrl' => 'partner.shopeemobile.com',
                 'auth' => 'HMAC-SHA256 request signing (partner_id/access_token/shop_id/sign)',
-                'tokenSource' => "Read-only from n8n's shopee_tokens table — n8n owns the OAuth flow and token refresh",
+                'tokenSource' => "This app's own tokens (Shopee Access Token page, refreshed by marketplace:refresh-tokens) for shops linked to one; n8n's shopee_tokens table as the fallback",
                 'groups' => [
                     [
                         'label' => 'Category & attribute schema',

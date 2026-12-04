@@ -14,7 +14,6 @@ use App\Models\Locale;
 use App\Models\Product;
 use App\Models\ShopeeBrand;
 use App\Models\ShopeeCategory;
-use App\Models\ShopeeSellerAccount;
 use App\Models\TikTokCategory;
 use App\Models\WooCommerceCategory;
 use App\Rules\UniqueCategoryCode;
@@ -26,6 +25,7 @@ use App\Services\GridManager;
 use App\Services\ImportExport\SpreadsheetWriter;
 use App\Services\Lazada\LazadaAccountResolver;
 use App\Services\Lazada\LazadaClient;
+use App\Services\Shopee\ShopeeAccountResolver;
 use App\Services\Shopee\ShopeeClient;
 use App\Services\TikTok\TikTokAccountResolver;
 use App\Services\TikTok\TikTokClient;
@@ -865,7 +865,7 @@ class CategoryController extends Controller
      */
     public function syncShopeeCategories(Request $request): RedirectResponse|JsonResponse
     {
-        $account = ShopeeSellerAccount::first();
+        $account = ShopeeAccountResolver::any();
         if (! $account) {
             $message = 'No Shopee seller account found to authenticate the sync.';
 
