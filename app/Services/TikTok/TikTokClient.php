@@ -87,19 +87,23 @@ class TikTokClient
 
     private string $appSecret;
 
-    public function __construct(private readonly TikTokSellerAccount $account)
-    {
-        $this->baseUrl = config('services.tiktok.base_url');
+    private readonly TikTokCredentials $account;
 
-        // Fails here with a clear, actionable message instead of further
-        // down as a cryptic "Cannot assign null to property ... of type
-        // string" — these two have no default in config/services.php (no
-        // sane one exists for a secret) and are still unset in .env as of
-        // this writing.
-        $this->appKey = config('services.tiktok.app_key')
-            ?: throw new RuntimeException('TIKTOK_APP_KEY is not set in .env — get it from TikTok Shop Partner Center and add it before syncing TikTok categories/products.');
-        $this->appSecret = config('services.tiktok.app_secret')
-            ?: throw new RuntimeException('TIKTOK_APP_SECRET is not set in .env — get it from TikTok Shop Partner Center and add it before syncing TikTok categories/products.');
+    /** Own token (TikTokCredentials, see TikTokAccountResolver) or n8n's TikTokSellerAccount. */
+    public function __construct(TikTokCredentials|TikTokSellerAccount $account)
+    {
+        // n8n accounts read app_key / app_secret from .env and throw a clear
+        // message when they are missing (TikTokCredentials::fromSellerAccount)
+        $this->account = $account instanceof TikTokSellerAccount ? TikTokCredentials::fromSellerAccount($account) : $account;
+        $this->baseUrl = $this->account->baseUrl;
+        $this->appKey = $this->account->appKey;
+        $this->appSecret = $this->account->appSecret;
+    }
+
+    /** 'pim' (own token) or 'n8n'. */
+    public function credentialSource(): string
+    {
+        return $this->account->source;
     }
 
     /**
@@ -432,7 +436,7 @@ class TikTokClient
         // TikTok already received the bytes shouldn't be blindly resent,
         // same reasoning as ShopeeClient/LazadaClient's own upload paths.
         $response = Http::timeout(30)
-            ->withHeaders(['x-tts-access-token' => $this->account->access_token])
+            ->withHeaders(['x-tts-access-token' => $this->account->accessToken])
             ->attach('data', $imageBytes, $filename)
             ->withQueryParameters($query)
             ->post($this->baseUrl.$apiPath, ['use_case' => $useCase]);
@@ -474,7 +478,7 @@ class TikTokClient
         $query = $this->signedParams($apiPath, [], includeShopCipher: false);
 
         $response = Http::timeout(30)
-            ->withHeaders(['x-tts-access-token' => $this->account->access_token])
+            ->withHeaders(['x-tts-access-token' => $this->account->accessToken])
             ->attach('data', $fileBytes, $filename)
             ->withQueryParameters($query)
             ->post($this->baseUrl.$apiPath, ['name' => $filename]);
@@ -568,7 +572,7 @@ class TikTokClient
         $query = $this->signedParams($apiPath, $params, $includeShopCipher, $rawBody);
 
         $http = Http::timeout(30)->withHeaders([
-            'x-tts-access-token' => $this->account->access_token,
+            'x-tts-access-token' => $this->account->accessToken,
         ]);
 
         // content-type set two different ways below, deliberately not both
@@ -612,7 +616,7 @@ class TikTokClient
         $params['app_key'] = $this->appKey;
         $params['timestamp'] = time();
         if ($includeShopCipher) {
-            $params['shop_cipher'] = $this->account->shops_cipher;
+            $params['shop_cipher'] = $this->account->shopCipher;
         }
         $params['sign'] = $this->sign($apiPath, $params, $rawBody);
 

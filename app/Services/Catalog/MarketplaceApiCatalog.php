@@ -116,7 +116,7 @@ class MarketplaceApiCatalog
                 'label' => 'TikTok Shop',
                 'baseUrl' => 'open-api.tiktokglobalshop.com',
                 'auth' => 'HMAC-SHA256 request signing + x-tts-access-token header',
-                'tokenSource' => "Read-only from n8n's tiktok_tokens table — n8n owns the OAuth flow and token refresh",
+                'tokenSource' => "This app's own tokens (TikTok Access Token page, refreshed by marketplace:refresh-tokens; shop_cipher from the token's shop list) for shops linked to one; n8n's tiktok_tokens table as the fallback",
                 'groups' => [
                     [
                         'label' => 'Category & attribute schema',

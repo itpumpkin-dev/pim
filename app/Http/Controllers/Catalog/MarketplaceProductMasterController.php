@@ -147,7 +147,7 @@ class MarketplaceProductMasterController extends Controller
     {
         return SalesPlatformShop::with('platform:id,code,name')
             ->orderBy('name')
-            ->get(['id', 'name', 'sales_platform_id', 'lazada_seller_account_id', 'shopee_seller_account_id', 'tiktok_seller_account_id', 'marketplace_token_id'])
+            ->get(['id', 'name', 'sales_platform_id', 'lazada_seller_account_id', 'shopee_seller_account_id', 'tiktok_seller_account_id', 'marketplace_token_id', 'marketplace_shop_id'])
             ->filter(fn (SalesPlatformShop $shop) => MarketplaceListingFetcherResolver::platformKey($shop) !== null
                 && $request->user()?->canAccessShop($shop))
             ->values();

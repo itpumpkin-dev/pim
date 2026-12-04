@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\MarketplaceApp;
 use App\Models\MarketplaceToken;
+use App\Models\SalesPlatformShop;
+use App\Services\TikTok\TikTokAccountResolver;
 use App\Services\TikTok\TikTokAuthService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,8 +18,10 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * "TikTok Access Token" page — this app's own TikTok Shop connection (runs
- * alongside n8n's tiktok_tokens until TikTokClient is switched over): the
+ * "TikTok Access Token" page — this app's own TikTok Shop connection. A
+ * shop linked to one of these tokens' shops (sales_platform_shops
+ * .marketplace_token_id + marketplace_shop_id) calls TikTok with it instead
+ * of n8n's tiktok_tokens (TikTokAccountResolver): the
  * Partner Center app's App Key / App Secret / Service ID (one app, stored as
  * environment "live"), "Connect shop" (TikTok's authorise page → callback →
  * tokens + shop list), manual refresh and disconnect. Automatic refresh:
@@ -34,6 +38,11 @@ class TikTokConnectionController extends Controller
 
     public function index(Request $request): Response
     {
+        $linked = [];
+        foreach (SalesPlatformShop::whereNotNull('marketplace_token_id')->whereNotNull('marketplace_shop_id')->get(['name', 'marketplace_token_id', 'marketplace_shop_id']) as $s) {
+            $linked[$s->marketplace_token_id.':'.$s->marketplace_shop_id] = $s->name;
+        }
+
         $app = MarketplaceApp::where(['platform' => 'tiktok', 'environment' => self::ENVIRONMENT])->first();
 
         return Inertia::render('catalog/marketplace-connections/tiktok', [
@@ -57,6 +66,7 @@ class TikTokConnectionController extends Controller
                         'id' => $s['id'] ?? '',
                         'name' => $s['name'] ?? null,
                         'region' => $s['region'] ?? null,
+                        'linked_shop' => $linked[$t->id.':'.($s['id'] ?? '')] ?? null,
                     ])->values(),
                     'status' => $t->status,
                     'access_token_expires_at' => $t->access_token_expires_at?->toIso8601String(),
@@ -165,6 +175,9 @@ class TikTokConnectionController extends Controller
         }
 
         AuditLog::record('connected', $token, null, ['platform' => 'tiktok', 'open_id' => $sellerId, 'seller_name' => $token->shop_name, 'shops' => count($token->meta['shops'] ?? [])]);
+
+        // existing TikTok shops of this seller start using the new token right away
+        TikTokAccountResolver::linkShops();
 
         return $index->with('success', __('Connected TikTok seller: :shops', ['shops' => $token->shop_name ?: $sellerId]));
     }

@@ -25,7 +25,7 @@ class TikTokListingDetailFetcher extends AbstractListingDetailFetcher
         if (! ctype_digit($itemId)) {
             throw new InvalidArgumentException("Invalid TikTok product id '{$itemId}'.");
         }
-        $account = $shop->tiktokAccount();
+        $account = $shop->tiktokCredentials();
         if (! $account) {
             throw new RuntimeException("Shop '{$shop->name}' has no linked TikTok account.");
         }

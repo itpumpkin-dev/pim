@@ -18,12 +18,14 @@ use App\Services\CodeGenerator;
 use App\Services\CodeRenameGuard;
 use App\Services\Lazada\LazadaAccountResolver;
 use App\Services\Lazada\LazadaProductSyncService;
+use App\Services\TikTok\TikTokAccountResolver;
+use App\Services\TikTok\TikTokCredentials;
 use App\Services\WooCommerce\WooCommerceCredentials;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -66,26 +68,67 @@ class SalesPlatformController extends Controller
             fn (SalesPlatformShop $shop) => $shop->setAttribute('token_source', $this->tokenSource($shop, $tokens)),
         ));
 
-        $linkedTo = SalesPlatformShop::whereNotNull('marketplace_token_id')->pluck('id', 'marketplace_token_id');
-
         return Inertia::render('catalog/salesPlatforms/index', [
             'platforms' => $platforms,
-            // own Lazada tokens to pick from in the shop dialog
-            'lazadaTokens' => $tokens->where('platform', 'lazada')->sortBy('shop_name')->values()->map(fn (MarketplaceToken $t) => [
-                'id' => $t->id,
-                'shop_id' => $t->shop_id,
-                'shop_name' => $t->shop_name,
-                'region' => $t->region,
-                'linked_shop_id' => $linkedTo[$t->id] ?? null,
-            ]),
+            // own tokens to pick from in the shop dialog, per platform code
+            'tokenOptions' => $this->tokenOptions($tokens),
         ]);
+    }
+
+    /** platforms whose shops can use an own token so far */
+    private const OWN_TOKEN_PLATFORMS = ['lazada', 'tiktok'];
+
+    /**
+     * Shop dialog choices: Lazada "{tokenId}" (one seller = one shop),
+     * TikTok "{tokenId}:{tiktokShopId}" (one seller token, several shops).
+     *
+     * @param  \Illuminate\Support\Collection<int, MarketplaceToken>  $tokens
+     * @return array<string, list<array{value: string, label: string, linked_shop_id: ?int}>>
+     */
+    private function tokenOptions($tokens): array
+    {
+        $linkedTo = [];
+        foreach (SalesPlatformShop::whereNotNull('marketplace_token_id')->get(['id', 'marketplace_token_id', 'marketplace_shop_id']) as $s) {
+            $linkedTo[$this->tokenChoiceValue($s->marketplace_token_id, $s->marketplace_shop_id)] = $s->id;
+        }
+
+        $options = ['lazada' => [], 'tiktok' => []];
+        foreach ($tokens->sortBy('shop_name') as $t) {
+            if ($t->platform === 'lazada') {
+                $value = (string) $t->id;
+                $options['lazada'][] = [
+                    'value' => $value,
+                    'label' => ($t->shop_name ?: '—').' · Seller ID '.$t->shop_id.($t->region ? ' · '.$t->region : ''),
+                    'linked_shop_id' => $linkedTo[$value] ?? null,
+                ];
+            } elseif ($t->platform === 'tiktok') {
+                foreach ((array) ($t->meta['shops'] ?? []) as $shop) {
+                    if (! is_array($shop) || (string) ($shop['id'] ?? '') === '') {
+                        continue;
+                    }
+                    $value = $this->tokenChoiceValue($t->id, (string) $shop['id']);
+                    $options['tiktok'][] = [
+                        'value' => $value,
+                        'label' => ($shop['name'] ?? '—').($shop['code'] ?? null ? ' ('.$shop['code'].')' : '').' · '.($t->shop_name ?: 'seller').($shop['region'] ?? null ? ' · '.$shop['region'] : ''),
+                        'linked_shop_id' => $linkedTo[$value] ?? null,
+                    ];
+                }
+            }
+        }
+
+        return $options;
+    }
+
+    private function tokenChoiceValue(int|string $tokenId, ?string $shopId): string
+    {
+        return $shopId !== null && $shopId !== '' ? $tokenId.':'.$shopId : (string) $tokenId;
     }
 
     /**
      * What a shop calls its marketplace with: 'pim' (own token, usable),
      * 'n8n' (n8n seller account — also when the own token can't be used,
-     * see LazadaAccountResolver) or null. `problem` says why a linked own
-     * token isn't used. Only Lazada has own tokens wired in so far.
+     * see LazadaAccountResolver / TikTokAccountResolver) or null. `problem`
+     * says why a linked own token isn't used.
      *
      * @param  \Illuminate\Support\Collection<int, MarketplaceToken>  $tokens
      * @return array{source: ?string, n8n_id: int|string|null, token: ?array, problem: ?string}
@@ -94,32 +137,82 @@ class SalesPlatformController extends Controller
     {
         $n8nId = $shop->lazada_seller_account_id ?: ($shop->shopee_seller_account_id ?: $shop->tiktok_seller_account_id);
         $token = $shop->marketplace_token_id ? $tokens->get($shop->marketplace_token_id) : null;
-        $usable = $token && LazadaAccountResolver::usable($token);
 
+        $usable = false;
         $problem = null;
-        if ($token && ! $usable) {
-            $problem = $token->status !== MarketplaceToken::STATUS_ACTIVE
-                ? $token->status
-                : ($token->access_token_expires_at?->isPast() ? MarketplaceToken::STATUS_EXPIRED : 'unusable');
+        $label = null;
+        if ($token?->platform === 'tiktok') {
+            $tiktokShop = TikTokCredentials::shopOf($token, $shop->marketplace_shop_id);
+            $usable = TikTokAccountResolver::usable($token) && ! empty($tiktokShop['cipher']);
+            $problem = $usable ? null : TikTokAccountResolver::problem($token, $shop->marketplace_shop_id);
+            $label = $tiktokShop ? ($tiktokShop['name'] ?? null).($tiktokShop['code'] ?? null ? ' ('.$tiktokShop['code'].')' : '') : null;
+        } elseif ($token) {
+            $usable = LazadaAccountResolver::usable($token);
+            if (! $usable) {
+                $problem = $token->status !== MarketplaceToken::STATUS_ACTIVE
+                    ? $token->status
+                    : ($token->access_token_expires_at?->isPast() ? MarketplaceToken::STATUS_EXPIRED : 'unusable');
+            }
         }
 
         return [
             'source' => $usable ? 'pim' : ($n8nId ? 'n8n' : null),
             'n8n_id' => $n8nId ?: null,
-            'token' => $token ? ['id' => $token->id, 'shop_name' => $token->shop_name, 'shop_id' => $token->shop_id, 'region' => $token->region] : null,
+            'token' => $token ? [
+                'id' => $token->id,
+                'shop_name' => $label ?: $token->shop_name,
+                // TikTok's seller open_id is long and meaningless to people
+                'shop_id' => $token->platform === 'tiktok' ? null : $token->shop_id,
+                'region' => $token->region,
+            ] : null,
             'problem' => $problem,
         ];
     }
 
-    /** marketplace_token_id: an own token of this platform (Lazada only for now), at most one shop per token. */
-    private function tokenRules(SalesPlatform $platform, ?SalesPlatformShop $shop = null): array
+    /**
+     * The shop dialog's "marketplace_token" ("{tokenId}" / "{tokenId}:{shopId}",
+     * '' / null = none) → [marketplace_token_id, marketplace_shop_id]; null when
+     * the field wasn't sent (keep what is stored). One shop per token (shop).
+     *
+     * @return array{marketplace_token_id: ?int, marketplace_shop_id: ?string}|null
+     */
+    private function tokenChoice(Request $request, SalesPlatform $platform, ?SalesPlatformShop $shop = null): ?array
     {
-        return [
-            'nullable', 'integer',
-            Rule::prohibitedIf($platform->code !== 'lazada'),
-            Rule::exists('marketplace_tokens', 'id')->where('platform', 'lazada'),
-            Rule::unique('sales_platform_shops', 'marketplace_token_id')->ignore($shop?->id),
-        ];
+        if (! $request->has('marketplace_token')) {
+            return null;
+        }
+        $value = trim((string) $request->input('marketplace_token', ''));
+        if ($value === '') {
+            return ['marketplace_token_id' => null, 'marketplace_shop_id' => null];
+        }
+
+        $fail = fn (string $message) => throw ValidationException::withMessages(['marketplace_token' => $message]);
+        if (! in_array($platform->code, self::OWN_TOKEN_PLATFORMS, true)) {
+            $fail(__('This platform cannot use a token from this system yet.'));
+        }
+
+        [$tokenId, $shopId] = array_pad(explode(':', $value, 2), 2, null);
+        $token = ctype_digit((string) $tokenId) ? MarketplaceToken::where('platform', $platform->code)->find((int) $tokenId) : null;
+        if (! $token) {
+            $fail(__('The selected token does not exist.'));
+        }
+        if ($platform->code === 'tiktok') {
+            if (! $shopId || ! TikTokCredentials::shopOf($token, $shopId)) {
+                $fail(__('Choose one of the TikTok shops of that token.'));
+            }
+        } else {
+            $shopId = null;
+        }
+
+        $taken = SalesPlatformShop::where('marketplace_token_id', $token->id)
+            ->when($shopId !== null, fn ($q) => $q->where('marketplace_shop_id', $shopId))
+            ->when($shop, fn ($q) => $q->whereKeyNot($shop->id))
+            ->exists();
+        if ($taken) {
+            $fail(__('That token is already used by another shop.'));
+        }
+
+        return ['marketplace_token_id' => $token->id, 'marketplace_shop_id' => $shopId];
     }
 
     /**
@@ -152,7 +245,7 @@ class SalesPlatformController extends Controller
             ->get([
                 'sales_platform_shops.id', 'sales_platform_shops.code', 'sales_platform_shops.name',
                 'sales_platform_shops.lazada_seller_account_id', 'sales_platform_shops.shopee_seller_account_id',
-                'sales_platform_shops.tiktok_seller_account_id', 'sales_platform_shops.marketplace_token_id', 'sales_platform_shops.is_active',
+                'sales_platform_shops.tiktok_seller_account_id', 'sales_platform_shops.marketplace_token_id', 'sales_platform_shops.marketplace_shop_id', 'sales_platform_shops.is_active',
                 'sales_platforms.code as platform',
             ]);
 
@@ -181,9 +274,12 @@ class SalesPlatformController extends Controller
             $platforms[$key]['configured'] = $this->tokenTableHasRows($model);
         }
 
-        // own Lazada tokens count too (LazadaAccountResolver uses them first)
+        // own tokens count too (the resolvers use them first)
         if (LazadaAccountResolver::usableTokens()->exists()) {
             $platforms['lazada']['configured'] = true;
+        }
+        if (TikTokAccountResolver::usableTokens()->exists()) {
+            $platforms['tiktok']['configured'] = true;
         }
 
         $platforms['woocommerce']['configured'] = WooCommerceCredentials::configured();
@@ -272,9 +368,9 @@ class SalesPlatformController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'lazada_seller_account_id' => ['nullable', 'integer'],
-            'marketplace_token_id' => $this->tokenRules($salesPlatform),
             'is_active' => ['boolean'],
         ]);
+        $validated = [...$validated, ...($this->tokenChoice($request, $salesPlatform) ?? [])];
 
         $shop = CodeGenerator::createWithRetry(
             'sales_platform_shops',
@@ -312,9 +408,9 @@ class SalesPlatformController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'lazada_seller_account_id' => ['nullable', 'integer'],
-            'marketplace_token_id' => $this->tokenRules($shop->platform, $shop),
             'is_active' => ['boolean'],
         ]);
+        $validated = [...$validated, ...($this->tokenChoice($request, $shop->platform, $shop) ?? [])];
 
         $shop->update([
             ...$validated,
@@ -486,7 +582,16 @@ class SalesPlatformController extends Controller
         );
 
         $synced = 0;
-        foreach (TikTokSellerAccount::all() as $account) {
+        $n8nError = null;
+        try {
+            $n8nAccounts = TikTokSellerAccount::all();
+        } catch (\Throwable $e) {
+            Log::warning('TikTok shop sync: n8n unreachable, syncing own tokens only', ['error' => $e->getMessage()]);
+            $n8nAccounts = collect();
+            $n8nError = $e->getMessage();
+        }
+
+        foreach ($n8nAccounts as $account) {
             $shop = SalesPlatformShop::firstOrNew([
                 'sales_platform_id' => $platform->id,
                 'tiktok_seller_account_id' => $account->id,
@@ -507,7 +612,53 @@ class SalesPlatformController extends Controller
             $synced++;
         }
 
-        return back()->with('success', "Synced {$synced} TikTok shop(s).");
+        // own tokens: link existing shops (shop code, then shop name), create a
+        // shop for the rest — only while every TikTok shop already has a token
+        // (see syncLazadaShops() for why)
+        $linked = count(TikTokAccountResolver::linkShops());
+        $created = 0;
+        $unmatched = 0;
+        $unlinkedShops = TikTokAccountResolver::tiktokShops()->whereNull('marketplace_token_id')->exists();
+        $taken = [];
+        foreach (SalesPlatformShop::whereNotNull('marketplace_token_id')->get(['marketplace_token_id', 'marketplace_shop_id']) as $s) {
+            $taken[$s->marketplace_token_id.':'.$s->marketplace_shop_id] = true;
+        }
+        foreach (TikTokAccountResolver::tokenShops() as ['token' => $token, 'shop' => $tiktokShop]) {
+            if (isset($taken[$token->id.':'.$tiktokShop['id']])) {
+                continue;
+            }
+            $code = 'shop_'.($tiktokShop['code'] ?? null ?: $tiktokShop['id']);
+            if ($unlinkedShops || SalesPlatformShop::where('code', $code)->exists()) {
+                $unmatched++;
+
+                continue;
+            }
+            $shop = SalesPlatformShop::create([
+                'sales_platform_id' => $platform->id,
+                'code' => $code,
+                'name' => trim((string) (($tiktokShop['name'] ?? null) ?: ($token->shop_name ?: $code))),
+                'marketplace_token_id' => $token->id,
+                'marketplace_shop_id' => (string) $tiktokShop['id'],
+                'is_active' => true,
+                'created_by' => $request->user()?->id,
+                'updated_by' => $request->user()?->id,
+            ]);
+            $this->ensureChannelFor($shop, $platform, $request);
+            $created++;
+        }
+
+        $message = "Synced {$synced} TikTok shop(s) from n8n; linked {$linked} and created {$created} from this app's TikTok tokens.";
+        if ($unmatched > 0) {
+            $message .= " {$unmatched} TikTok shop(s) of the tokens matched no shop — choose the token in the shop's Edit dialog.";
+        }
+        if ($n8nError !== null) {
+            return back()->with('error', $message.' n8n could not be reached: '.$n8nError);
+        }
+        if ($unmatched > 0) {
+            return back()->with('warning', $message);
+        }
+
+        return back()->with('success', $message);
     }
 
     /**

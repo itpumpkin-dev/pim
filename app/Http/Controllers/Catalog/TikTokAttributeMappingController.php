@@ -11,7 +11,6 @@ use App\Models\Locale;
 use App\Models\Product;
 use App\Models\ProductMarketplaceSyncJob;
 use App\Models\ProductValue;
-use App\Services\Catalog\ProductNameLookup;
 use App\Models\SalesPlatformShop;
 use App\Models\TikTokAttribute;
 use App\Models\TikTokAttributeMapping;
@@ -19,12 +18,13 @@ use App\Models\TikTokAttributeOptionMapping;
 use App\Models\TikTokBrand;
 use App\Models\TikTokCategory;
 use App\Models\TikTokCategoryAttribute;
-use App\Models\TikTokSellerAccount;
+use App\Services\Catalog\ProductNameLookup;
 use App\Services\Catalog\TikTokAttributeFamilyGenerator;
 use App\Services\Catalog\TikTokMappedAttributeCreator;
 use App\Services\Catalog\TikTokMappingTimelineBuilder;
 use App\Services\Marketplace\Listings\ProductMatchStatus;
 use App\Services\Marketplace\ResolvesProductAttributeValues;
+use App\Services\TikTok\TikTokAccountResolver;
 use App\Services\TikTok\TikTokClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -390,7 +390,7 @@ class TikTokAttributeMappingController extends Controller
      */
     public function categorySuggestions(Product $product): JsonResponse
     {
-        $account = TikTokSellerAccount::first();
+        $account = TikTokAccountResolver::any();
         if (! $account) {
             return response()->json(['message' => 'No TikTok seller account found to authenticate the request.'], 422);
         }
@@ -948,7 +948,7 @@ class TikTokAttributeMappingController extends Controller
      */
     public function syncTikTokAttributes(): RedirectResponse
     {
-        $account = TikTokSellerAccount::first();
+        $account = TikTokAccountResolver::any();
         if (!$account) {
             return back()->with('error', 'No TikTok seller account found to authenticate the sync.');
         }
@@ -1036,7 +1036,7 @@ class TikTokAttributeMappingController extends Controller
      */
     public function syncTikTokAttributesForCategory(Request $request): JsonResponse
     {
-        $account = TikTokSellerAccount::first();
+        $account = TikTokAccountResolver::any();
         if (! $account) {
             return response()->json(['message' => 'No TikTok seller account found to authenticate the sync.'], 422);
         }
