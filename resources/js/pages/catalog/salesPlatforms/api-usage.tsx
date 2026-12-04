@@ -41,7 +41,7 @@ export default function MarketplaceApiUsage({ platforms }: Props) {
     const { t: tNav } = useTranslation('nav');
 
     const breadcrumbs: BreadcrumbItem[] = [
-        { title: tNav('catalog'), href: '#' },
+        { title: tNav('marketplaceSettings'), href: '/catalog/marketplace-settings' },
         { title: tNav('channels'), href: '/catalog/channels' },
     ];
 

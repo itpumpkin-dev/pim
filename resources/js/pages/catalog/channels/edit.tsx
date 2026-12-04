@@ -64,7 +64,7 @@ export default function ChannelEdit({
     const [tabIndex, setTabIndex] = useState(0);
 
     const breadcrumbs: BreadcrumbItem[] = [
-        { title: tNav('catalog'), href: '#' },
+        { title: tNav('marketplaceSettings'), href: '/catalog/marketplace-settings' },
         { title: tNav('channels'), href: '/catalog/channels' },
         { title: t('editChannel'), href: '#' },
     ];

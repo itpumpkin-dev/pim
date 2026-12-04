@@ -95,7 +95,7 @@ export default function SalesPlatformIndex({ platforms, tokenOptions = {} }: Pro
     const canEditCodePermission = permissions.includes('sales_platforms.edit_code');
 
     const breadcrumbs: BreadcrumbItem[] = [
-        { title: tNav('catalog'), href: '#' },
+        { title: tNav('marketplaceSettings'), href: '/catalog/marketplace-settings' },
         { title: tNav('channels'), href: '/catalog/channels' },
     ];
 

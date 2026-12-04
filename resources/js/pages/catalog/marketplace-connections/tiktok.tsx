@@ -162,7 +162,10 @@ export default function TikTokConnections({ app, tokens, callbackUrl, canManage 
     const [copied, setCopied] = useState(false);
     const locale = i18n.language;
 
-    const breadcrumbs: BreadcrumbItem[] = [{ title: tNav('tiktokAccessToken'), href: BASE }];
+    const breadcrumbs: BreadcrumbItem[] = [
+        { title: tNav('marketplaceSettings'), href: '/catalog/marketplace-settings' },
+        { title: tNav('tiktokAccessToken'), href: BASE },
+    ];
 
     const refresh = (row: TokenRow) => {
         setBusyId(row.id);

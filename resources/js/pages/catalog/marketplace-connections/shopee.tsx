@@ -146,7 +146,10 @@ export default function ShopeeConnections({ apps, tokens, callbackUrl, canManage
     const [copied, setCopied] = useState(false);
     const locale = i18n.language;
 
-    const breadcrumbs: BreadcrumbItem[] = [{ title: tNav('shopeeAccessToken'), href: '/catalog/marketplace-connections/shopee' }];
+    const breadcrumbs: BreadcrumbItem[] = [
+        { title: tNav('marketplaceSettings'), href: '/catalog/marketplace-settings' },
+        { title: tNav('shopeeAccessToken'), href: '/catalog/marketplace-connections/shopee' },
+    ];
 
     const refresh = (row: TokenRow) => {
         setBusyId(row.id);

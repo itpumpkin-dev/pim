@@ -247,38 +247,14 @@ export function useMainNavItems(): NavItem[] {
                 icon: 'settings',
                 items: [
                     {
-                        title: t('channels'),
-                        url: '/catalog/channels',
-                        // "Sales Platforms" is a tab on the Channels page, not
-                        // its own sidebar entry — without this, viewing it makes
-                        // the whole sidebar lose its highlighted section.
-                        matchUrls: ['/catalog/sales-platforms'],
-                        permission: 'channels.list_channels',
-                        icon: 'chain-link',
-                    },
-                    {
-                        title: t('shopeeAccessToken'),
-                        url: '/catalog/marketplace-connections/shopee',
-                        permission: 'marketplace_connections.list_marketplace_connections',
-                        icon: 'key',
-                    },
-                    {
-                        title: t('lazadaAccessToken'),
-                        url: '/catalog/marketplace-connections/lazada',
-                        permission: 'marketplace_connections.list_marketplace_connections',
-                        icon: 'key',
-                    },
-                    {
-                        title: t('tiktokAccessToken'),
-                        url: '/catalog/marketplace-connections/tiktok',
-                        permission: 'marketplace_connections.list_marketplace_connections',
-                        icon: 'key',
-                    },
-                    {
-                        title: t('wooCommerceConnection'),
-                        url: '/catalog/marketplace-connections/woocommerce',
-                        permission: 'marketplace_connections.list_marketplace_connections',
-                        icon: 'key',
+                        // One entry for the Channels / Sales Platforms pages and
+                        // the Shopee / Lazada / TikTok Access Token + WooCommerce
+                        // Connection pages — a card page that links to each.
+                        title: t('marketplaceSettings'),
+                        url: '/catalog/marketplace-settings',
+                        matchUrls: ['/catalog/channels', '/catalog/sales-platforms', '/catalog/marketplace-connections'],
+                        permission: ['channels.list_channels', 'marketplace_connections.list_marketplace_connections'],
+                        icon: 'retail-store',
                     },
                     {
                         title: t('users'),
@@ -348,7 +324,11 @@ export function useMainNavItems(): NavItem[] {
  */
 export function filterNavItemsByPermission(items: NavItem[], permissions: string[]): NavItem[] {
     return items
-        .filter((item) => !item.permission || permissions.includes(item.permission))
+        .filter(
+            (item) =>
+                !item.permission ||
+                (Array.isArray(item.permission) ? item.permission.some((p) => permissions.includes(p)) : permissions.includes(item.permission)),
+        )
         .map((item) => ({
             ...item,
             items: item.items ? filterNavItemsByPermission(item.items, permissions) : undefined,

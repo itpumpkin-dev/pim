@@ -172,7 +172,10 @@ export default function WooCommerceConnection({ app, active, lastTest, callbackU
     const [copied, setCopied] = useState(false);
     const locale = i18n.language;
 
-    const breadcrumbs: BreadcrumbItem[] = [{ title: tNav('wooCommerceConnection'), href: BASE }];
+    const breadcrumbs: BreadcrumbItem[] = [
+        { title: tNav('marketplaceSettings'), href: '/catalog/marketplace-settings' },
+        { title: tNav('wooCommerceConnection'), href: BASE },
+    ];
 
     const copyCallback = async () => {
         try {
