@@ -28,7 +28,7 @@ interface TokenRow {
     shop_id: string;
     shop_name: string | null;
     region: string | null;
-    shops: { id: string; name: string | null; region: string | null }[];
+    shops: { id: string; name: string | null; region: string | null; linked_shop: string | null }[];
     status: 'active' | 'refresh_failed' | 'expired';
     access_token_expires_at: string | null;
     refresh_token_expires_at: string | null;
@@ -210,7 +210,8 @@ export default function TikTokConnections({ app, tokens, callbackUrl, canManage 
                     {row.shops.map((shop) => (
                         <span key={shop.id} className={styles.muted}>
                             {shop.name ?? '—'} (ID {shop.id}
-                            {shop.region ? ` · ${shop.region}` : ''})
+                            {shop.region ? ` · ${shop.region}` : ''}) —{' '}
+                            {shop.linked_shop ? t('lazadaTokenLinkedShop', { shop: shop.linked_shop }) : t('tiktokTokenNotLinked')}
                         </span>
                     ))}
                 </div>

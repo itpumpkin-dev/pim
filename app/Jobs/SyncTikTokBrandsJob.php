@@ -4,8 +4,8 @@ namespace App\Jobs;
 
 use App\Models\JobTracker;
 use App\Models\TikTokBrand;
-use App\Models\TikTokSellerAccount;
 use App\Services\AppNotifier;
+use App\Services\TikTok\TikTokAccountResolver;
 use App\Services\TikTok\TikTokClient;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -47,7 +47,7 @@ class SyncTikTokBrandsJob implements ShouldQueue
             return;
         }
 
-        $account = TikTokSellerAccount::first();
+        $account = TikTokAccountResolver::any();
         if (! $account) {
             $this->markFailed($tracker, 'No TikTok seller account found to authenticate the sync.');
 

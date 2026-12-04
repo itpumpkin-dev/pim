@@ -17,7 +17,7 @@ class TikTokListingFetcher extends AbstractListingFetcher
 {
     public function fetch(SalesPlatformShop $shop): iterable
     {
-        $account = $shop->tiktokAccount();
+        $account = $shop->tiktokCredentials();
         if (! $account) {
             throw new RuntimeException("Shop '{$shop->name}' has no linked TikTok account.");
         }

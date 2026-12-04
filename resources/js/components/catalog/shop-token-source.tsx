@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next';
 export interface ShopTokenSource {
     source: 'pim' | 'n8n' | null;
     n8n_id: number | string | null;
-    token: { id: number; shop_name: string | null; shop_id: string; region: string | null } | null;
-    /** why a linked own token is not used: expired / refresh_failed / unusable */
+    token: { id: number; shop_name: string | null; shop_id: string | null; region: string | null } | null;
+    /** why a linked own token is not used: expired / refresh_failed / shop_missing / unusable */
     problem: string | null;
 }
 
@@ -27,7 +27,9 @@ export function ShopTokenSourceCell({ platformLabel, value }: { platformLabel: s
                       ? 'tokenProblemExpired'
                       : value.problem === 'refresh_failed'
                         ? 'tokenProblemRefreshFailed'
-                        : 'tokenProblemUnusable',
+                        : value.problem === 'shop_missing'
+                          ? 'tokenProblemShopMissing'
+                          : 'tokenProblemUnusable',
               ),
           })
         : null;
@@ -38,7 +40,8 @@ export function ShopTokenSourceCell({ platformLabel, value }: { platformLabel: s
                 <ObjectStatus state="Positive">{t('tokenSourcePim')}</ObjectStatus>
                 {value.token && (
                     <span style={secondary}>
-                        {value.token.shop_name ?? '—'} · Seller ID {value.token.shop_id}
+                        {value.token.shop_name ?? '—'}
+                        {value.token.shop_id ? ` · Seller ID ${value.token.shop_id}` : ''}
                         {value.token.region ? ` · ${value.token.region}` : ''}
                     </span>
                 )}

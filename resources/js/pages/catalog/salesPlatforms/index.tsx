@@ -46,6 +46,7 @@ interface ShopItem {
     shopee_seller_account_id: string | null;
     tiktok_seller_account_id: number | null;
     marketplace_token_id: number | null;
+    marketplace_shop_id: string | null;
     token_source?: ShopTokenSource;
     is_active: boolean;
     // true เมื่อระบบอ้าง code นี้ตรงๆ (ดู SalesPlatformController) — แก้ไม่ได้แม้มีสิทธิ์ edit_code
@@ -60,20 +61,19 @@ interface PlatformItem {
     code_locked?: boolean;
 }
 
-interface LazadaTokenOption {
-    id: number;
-    shop_id: string;
-    shop_name: string | null;
-    region: string | null;
+/** SalesPlatformController::tokenOptions() — "{tokenId}" (Lazada) / "{tokenId}:{shopId}" (TikTok) */
+interface TokenOption {
+    value: string;
+    label: string;
     linked_shop_id: number | null;
 }
 
 interface Props {
     platforms: PlatformItem[];
-    lazadaTokens: LazadaTokenOption[];
+    tokenOptions: Record<string, TokenOption[]>;
 }
 
-export default function SalesPlatformIndex({ platforms, lazadaTokens = [] }: Props) {
+export default function SalesPlatformIndex({ platforms, tokenOptions = {} }: Props) {
     const { t } = useTranslation('catalog');
     const { t: tNav } = useTranslation('nav');
     const { t: tGrid } = useTranslation('grid');
@@ -111,8 +111,8 @@ export default function SalesPlatformIndex({ platforms, lazadaTokens = [] }: Pro
     const [shopName, setShopName] = useState('');
     const [shopCodeError, setShopCodeError] = useState<string | undefined>();
     const [shopActive, setShopActive] = useState(true);
-    // own Lazada token of the shop ('' = none → n8n account)
-    const [shopTokenId, setShopTokenId] = useState('');
+    // own token of the shop: "{tokenId}" / "{tokenId}:{shopId}" ('' = none → n8n account)
+    const [shopToken, setShopToken] = useState('');
     const [shopTokenError, setShopTokenError] = useState<string | undefined>();
     const [deleteShopId, setDeleteShopId] = useState<number | null>(null);
     const [savingShop, setSavingShop] = useState(false);
@@ -172,7 +172,7 @@ export default function SalesPlatformIndex({ platforms, lazadaTokens = [] }: Pro
         setShopCode('');
         setShopName('');
         setShopActive(true);
-        setShopTokenId('');
+        setShopToken('');
         setShopTokenError(undefined);
     };
 
@@ -183,17 +183,20 @@ export default function SalesPlatformIndex({ platforms, lazadaTokens = [] }: Pro
         setShopName(shop.name);
         setShopCodeError(undefined);
         setShopActive(shop.is_active);
-        setShopTokenId(shop.marketplace_token_id ? String(shop.marketplace_token_id) : '');
+        setShopToken(
+            shop.marketplace_token_id ? `${shop.marketplace_token_id}${shop.marketplace_shop_id ? `:${shop.marketplace_shop_id}` : ''}` : '',
+        );
         setShopTokenError(undefined);
     };
 
     const shopDialogPlatform = platforms.find((p) => p.id === shopDialogPlatformId) ?? null;
-    const shopDialogIsLazada = shopDialogPlatform?.code === 'lazada';
-    // only sent for Lazada — the server refuses it on other platforms
-    const tokenPayload = () => (shopDialogIsLazada ? { marketplace_token_id: shopTokenId ? Number(shopTokenId) : null } : {});
+    // platforms whose shops can use this system's own tokens so far
+    const shopDialogTokenOptions = shopDialogPlatform ? tokenOptions[shopDialogPlatform.code] : undefined;
+    // only sent where own tokens exist — the server refuses it elsewhere
+    const tokenPayload = () => (shopDialogTokenOptions ? { marketplace_token: shopToken || null } : {});
     const onShopErrors = (errors: Record<string, string>) => {
         setShopCodeError(errors.code);
-        setShopTokenError(errors.marketplace_token_id);
+        setShopTokenError(errors.marketplace_token);
     };
 
     const submitShop = (e: FormEvent) => {
@@ -623,11 +626,11 @@ export default function SalesPlatformIndex({ platforms, lazadaTokens = [] }: Pro
                     <FioriField label={t('shopName')} htmlFor="shop-name" required fullWidth labelWidth={120}>
                         <Input id="shop-name" required value={shopName} onInput={(e) => setShopName(e.target.value)} />
                     </FioriField>
-                    {shopDialogIsLazada && (
+                    {shopDialogTokenOptions && (
                         <FioriField
-                            label={t('shopLazadaToken')}
+                            label={t('shopMarketplaceToken', { platform: shopDialogPlatform?.name ?? '' })}
                             htmlFor="shop-token"
-                            hint={t('shopLazadaTokenHint')}
+                            hint={t('shopMarketplaceTokenHint', { platform: shopDialogPlatform?.name ?? '' })}
                             valueState={shopTokenError ? 'error' : 'none'}
                             message={shopTokenError}
                             fullWidth
@@ -637,16 +640,16 @@ export default function SalesPlatformIndex({ platforms, lazadaTokens = [] }: Pro
                                 id="shop-token"
                                 style={{ width: '100%' }}
                                 valueState={ui5ValueState(shopTokenError ? 'error' : 'none')}
-                                onChange={(e) => setShopTokenId(e.detail.selectedOption.value ?? '')}
+                                onChange={(e) => setShopToken(e.detail.selectedOption.value ?? '')}
                             >
-                                <Option value="" selected={shopTokenId === ''}>
+                                <Option value="" selected={shopToken === ''}>
                                     {t('shopLazadaTokenNone')}
                                 </Option>
-                                {lazadaTokens.map((tok) => {
-                                    const takenByOther = tok.linked_shop_id !== null && tok.linked_shop_id !== editingShop?.id;
+                                {shopDialogTokenOptions.map((opt) => {
+                                    const takenByOther = opt.linked_shop_id !== null && opt.linked_shop_id !== editingShop?.id;
                                     return (
-                                        <Option key={tok.id} value={String(tok.id)} selected={shopTokenId === String(tok.id)}>
-                                            {`${tok.shop_name ?? '—'} · Seller ID ${tok.shop_id}${tok.region ? ` · ${tok.region}` : ''}${takenByOther ? ` (${t('shopLazadaTokenTaken')})` : ''}`}
+                                        <Option key={opt.value} value={opt.value} selected={shopToken === opt.value}>
+                                            {`${opt.label}${takenByOther ? ` (${t('shopLazadaTokenTaken')})` : ''}`}
                                         </Option>
                                     );
                                 })}

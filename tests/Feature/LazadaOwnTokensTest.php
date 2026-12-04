@@ -182,7 +182,7 @@ it('shows on the Sales Platforms page whether each shop uses the PIM token or n8
             ->and($byName['A Pim']['token_source']['token']['id'])->toBe($ok->id)
             ->and($byName['B Fallback']['token_source'])->toMatchArray(['source' => 'n8n', 'n8n_id' => 2, 'problem' => 'refresh_failed'])
             ->and($byName['C N8n']['token_source'])->toMatchArray(['source' => 'n8n', 'n8n_id' => 3, 'problem' => null])
-            ->and(collect($page->toArray()['props']['lazadaTokens'])->pluck('id')->all())->toContain($ok->id);
+            ->and(collect($page->toArray()['props']['tokenOptions']['lazada'])->pluck('value')->all())->toContain((string) $ok->id);
 
         return $page;
     });
@@ -195,19 +195,19 @@ it('lets the shop dialog pick a Lazada token, one shop per token, Lazada shops o
     $a = SalesPlatformShop::create(['sales_platform_id' => $platform->id, 'code' => 'a', 'name' => 'A']);
     $b = SalesPlatformShop::create(['sales_platform_id' => $platform->id, 'code' => 'b', 'name' => 'B']);
 
-    $this->put("/catalog/sales-platforms/shops/{$a->id}", ['name' => 'A', 'is_active' => true, 'marketplace_token_id' => $token->id])->assertSessionHasNoErrors();
+    $this->put("/catalog/sales-platforms/shops/{$a->id}", ['name' => 'A', 'is_active' => true, 'marketplace_token' => (string) $token->id])->assertSessionHasNoErrors();
     expect($a->fresh()->marketplace_token_id)->toBe($token->id);
 
-    $this->put("/catalog/sales-platforms/shops/{$b->id}", ['name' => 'B', 'is_active' => true, 'marketplace_token_id' => $token->id])
-        ->assertSessionHasErrors('marketplace_token_id');
+    $this->put("/catalog/sales-platforms/shops/{$b->id}", ['name' => 'B', 'is_active' => true, 'marketplace_token' => (string) $token->id])
+        ->assertSessionHasErrors('marketplace_token');
 
-    $this->put("/catalog/sales-platforms/shops/{$a->id}", ['name' => 'A', 'is_active' => true, 'marketplace_token_id' => null])->assertSessionHasNoErrors();
+    $this->put("/catalog/sales-platforms/shops/{$a->id}", ['name' => 'A', 'is_active' => true, 'marketplace_token' => ''])->assertSessionHasNoErrors();
     expect($a->fresh()->marketplace_token_id)->toBeNull();
 
     $shopee = SalesPlatform::firstOrCreate(['code' => 'shopee'], ['name' => 'Shopee']);
     $s = SalesPlatformShop::create(['sales_platform_id' => $shopee->id, 'code' => 's', 'name' => 'S']);
-    $this->put("/catalog/sales-platforms/shops/{$s->id}", ['name' => 'S', 'is_active' => true, 'marketplace_token_id' => $token->id])
-        ->assertSessionHasErrors('marketplace_token_id');
+    $this->put("/catalog/sales-platforms/shops/{$s->id}", ['name' => 'S', 'is_active' => true, 'marketplace_token' => (string) $token->id])
+        ->assertSessionHasErrors('marketplace_token');
 });
 
 it('links by shop name when the seller id gives no match', function () {

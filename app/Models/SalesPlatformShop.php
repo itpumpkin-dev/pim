@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Models\Concerns\Auditable;
 use App\Services\Lazada\LazadaAccountResolver;
 use App\Services\Lazada\LazadaCredentials;
+use App\Services\TikTok\TikTokAccountResolver;
+use App\Services\TikTok\TikTokCredentials;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -23,6 +25,7 @@ class SalesPlatformShop extends Model
         'shopee_seller_account_id',
         'tiktok_seller_account_id',
         'marketplace_token_id',
+        'marketplace_shop_id',
         'is_active',
         'created_by',
         'updated_by',
@@ -123,6 +126,22 @@ class SalesPlatformShop extends Model
     public function lazadaCredentials(): ?LazadaCredentials
     {
         return LazadaAccountResolver::forShop($this);
+    }
+
+    /**
+     * TikTok credentials for this shop — own token (+ the chosen TikTok
+     * shop's cipher) first, n8n account as the fallback (TikTokAccountResolver).
+     */
+    public function tiktokCredentials(): ?TikTokCredentials
+    {
+        return TikTokAccountResolver::forShop($this);
+    }
+
+    /** Shops that can call TikTok: linked to an own token or an n8n account. */
+    public function scopeLinkedToTikTok($query)
+    {
+        return $query->where(fn ($q) => $q->whereNotNull('tiktok_seller_account_id')
+            ->orWhereHas('marketplaceToken', fn ($t) => $t->where('platform', 'tiktok')));
     }
 
     /** Shops that can call Lazada: linked to an own token or an n8n account. */

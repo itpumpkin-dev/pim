@@ -18,11 +18,11 @@ use App\Models\ProductValue;
 use App\Models\ShopeeBrand;
 use App\Models\ShopeeSellerAccount;
 use App\Models\TikTokBrand;
-use App\Models\TikTokSellerAccount;
 use App\Models\WooCommerceBrand;
 use App\Services\Catalog\AttributeValueFormatter;
 use App\Services\CodeGenerator;
 use App\Services\Lazada\LazadaAccountResolver;
+use App\Services\TikTok\TikTokAccountResolver;
 use App\Services\WooCommerce\WooCommerceClient;
 use App\Support\TranslationTracking;
 use Illuminate\Http\JsonResponse;
@@ -477,7 +477,7 @@ class BrandController extends Controller
      */
     public function syncTiktokBrands(Request $request): JsonResponse
     {
-        $account = TikTokSellerAccount::first();
+        $account = TikTokAccountResolver::any();
         if (! $account) {
             return response()->json(['message' => 'No TikTok seller account found to authenticate the sync.'], 422);
         }
