@@ -6,6 +6,7 @@
     "categories": "カテゴリ",
     "channels": "チャンネル",
     "shopeeAccessToken": "Shopee Access Token",
+    "lazadaAccessToken": "Lazada Access Token",
     "categoryFields": "カテゴリ項目",
     "attributes": "属性",
     "attributeGroups": "属性グループ",

@@ -4,13 +4,15 @@ namespace App\Console\Commands;
 
 use App\Models\MarketplaceToken;
 use App\Services\AppNotifier;
+use App\Services\Lazada\LazadaAuthService;
 use App\Services\Shopee\ShopeeAuthService;
 use Illuminate\Console\Command;
 
 /**
  * Keeps this app's own marketplace tokens alive (scheduled every 30 min):
- *  - access token expiring within the next hour → refresh (Shopee: 4 h life;
- *    the refresh token rotates and gets a fresh 30 days each time)
+ *  - access token about to expire → refresh (Shopee: 4 h life, refreshed
+ *    within the last hour, the refresh token rotates and gets a fresh 30
+ *    days; Lazada: days-long life, refreshed within the last day)
  *  - refresh token already past its 30 days → expired, needs re-connecting
  *  - seller authorisation ending within 14 days → one bell reminder
  * Failures mark the row refresh_failed and notify whoever connected it
@@ -22,10 +24,16 @@ class RefreshMarketplaceTokensCommand extends Command
 
     protected $description = 'Refresh marketplace access tokens that are about to expire';
 
-    public function handle(ShopeeAuthService $shopee): int
+    /** platform → how long before access-token expiry to refresh */
+    private const REFRESH_WINDOW_MINUTES = ['shopee' => 60, 'lazada' => 24 * 60];
+
+    private const LABELS = ['shopee' => 'Shopee', 'lazada' => 'Lazada'];
+
+    public function handle(ShopeeAuthService $shopee, LazadaAuthService $lazada): int
     {
+        $services = ['shopee' => $shopee, 'lazada' => $lazada];
         $tokens = MarketplaceToken::with('app')
-            ->where('platform', 'shopee')
+            ->whereIn('platform', array_keys($services))
             ->where('status', '!=', MarketplaceToken::STATUS_EXPIRED)
             ->get();
 
@@ -34,7 +42,7 @@ class RefreshMarketplaceTokensCommand extends Command
         foreach ($tokens as $token) {
             if ($token->refresh_token_expires_at && $token->refresh_token_expires_at->isPast()) {
                 $token->update(['status' => MarketplaceToken::STATUS_EXPIRED, 'last_error' => 'Refresh token expired — connect the shop again.']);
-                $this->notify($token, __('Shopee connection expired'), __('Shop :shop must be connected again.', ['shop' => $this->label($token)]), 'failed');
+                $this->notify($token, __(':platform connection expired', ['platform' => self::LABELS[$token->platform]]), __('Shop :shop must be connected again.', ['shop' => $this->label($token)]), 'failed');
 
                 continue;
             }
@@ -42,25 +50,25 @@ class RefreshMarketplaceTokensCommand extends Command
             $due = $this->option('force')
                 || $token->status === MarketplaceToken::STATUS_REFRESH_FAILED
                 || ! $token->access_token_expires_at
-                || $token->access_token_expires_at->lt(now()->addHour());
+                || $token->access_token_expires_at->lt(now()->addMinutes(self::REFRESH_WINDOW_MINUTES[$token->platform]));
 
             if ($due) {
                 $wasFailing = $token->status === MarketplaceToken::STATUS_REFRESH_FAILED;
                 try {
-                    $shopee->refresh($token);
+                    $services[$token->platform]->refresh($token);
                     $refreshed++;
                 } catch (\Throwable $e) {
                     $failed++;
                     $token->update(['status' => MarketplaceToken::STATUS_REFRESH_FAILED, 'last_error' => $e->getMessage()]);
                     if (! $wasFailing) {
-                        $this->notify($token, __('Shopee token refresh failed'), $this->label($token).': '.$e->getMessage(), 'failed');
+                        $this->notify($token, __(':platform token refresh failed', ['platform' => self::LABELS[$token->platform]]), $this->label($token).': '.$e->getMessage(), 'failed');
                     }
                     $this->warn("{$token->shop_id}: {$e->getMessage()}");
                 }
             }
 
             if ($token->authorization_expires_at && $token->authorization_expires_at->lt(now()->addDays(14)) && ! $token->expiry_notified_at) {
-                $this->notify($token, __('Shopee authorisation ending soon'), __('Shop :shop: authorisation ends :date — connect the shop again before then.', [
+                $this->notify($token, __(':platform authorisation ending soon', ['platform' => self::LABELS[$token->platform]]), __('Shop :shop: authorisation ends :date — connect the shop again before then.', [
                     'shop' => $this->label($token),
                     'date' => $token->authorization_expires_at->toDateString(),
                 ]), 'warning');
@@ -80,6 +88,6 @@ class RefreshMarketplaceTokensCommand extends Command
 
     private function notify(MarketplaceToken $token, string $title, string $body, string $status): void
     {
-        AppNotifier::notify($token->connected_by, $title, $body, $status, '/catalog/marketplace-connections/shopee');
+        AppNotifier::notify($token->connected_by, $title, $body, $status, '/catalog/marketplace-connections/'.$token->platform);
     }
 }

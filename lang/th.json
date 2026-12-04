@@ -55,9 +55,15 @@
     "Token refresh failed: :message": "ต่ออายุ Token ไม่สำเร็จ: :message",
     "Access token refreshed.": "ต่ออายุ Access Token แล้ว",
     "Shop disconnected.": "ยกเลิกการเชื่อมต่อร้านแล้ว",
-    "Shopee connection expired": "การเชื่อมต่อ Shopee หมดอายุ",
     "Shop :shop must be connected again.": "ร้าน :shop ต้องเชื่อมต่อใหม่",
-    "Shopee token refresh failed": "ต่ออายุ Token ของ Shopee ไม่สำเร็จ",
-    "Shopee authorisation ending soon": "สิทธิ์การเชื่อมต่อ Shopee ใกล้หมดอายุ",
-    "Shop :shop: authorisation ends :date — connect the shop again before then.": "ร้าน :shop: สิทธิ์การเชื่อมต่อหมดอายุวันที่ :date — กรุณาเชื่อมต่อร้านใหม่ก่อนวันนั้น"
+    "Shop :shop: authorisation ends :date — connect the shop again before then.": "ร้าน :shop: สิทธิ์การเชื่อมต่อหมดอายุวันที่ :date — กรุณาเชื่อมต่อร้านใหม่ก่อนวันนั้น",
+    ":platform connection expired": "การเชื่อมต่อ :platform หมดอายุ",
+    ":platform token refresh failed": "ต่ออายุ Token ของ :platform ไม่สำเร็จ",
+    ":platform authorisation ending soon": "สิทธิ์การเชื่อมต่อ :platform ใกล้หมดอายุ",
+    "Lazada app settings saved.": "บันทึกการตั้งค่าแอป Lazada แล้ว",
+    "Save the Lazada App Key and App Secret first.": "กรุณาบันทึก App Key และ App Secret ของ Lazada ก่อน",
+    "The Lazada authorisation link has expired. Please click Connect shop again.": "ลิงก์อนุญาตของ Lazada หมดอายุแล้ว กรุณากด \"เชื่อมต่อร้าน\" อีกครั้ง",
+    "Lazada did not return an authorisation code.": "Lazada ไม่ได้ส่งรหัสอนุญาตกลับมา",
+    "Lazada token request failed: :message": "ขอ Token จาก Lazada ไม่สำเร็จ: :message",
+    "Connected Lazada shop: :shops": "เชื่อมต่อร้าน Lazada แล้ว: :shops"
 }

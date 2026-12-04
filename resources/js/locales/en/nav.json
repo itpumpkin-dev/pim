@@ -8,6 +8,7 @@
     "brands": "Brands",
     "channels": "Channels",
     "shopeeAccessToken": "Shopee Access Token",
+    "lazadaAccessToken": "Lazada Access Token",
     "categoryFields": "Category Fields",
     "management": "Management",
     "attributes": "Attributes",
