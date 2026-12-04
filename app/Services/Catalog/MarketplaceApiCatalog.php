@@ -159,7 +159,7 @@ class MarketplaceApiCatalog
                 'label' => 'WooCommerce',
                 'baseUrl' => '{WOOCOMMERCE_URL}/wp-json',
                 'auth' => 'WooCommerce REST: HTTP Basic Auth (consumer_key/consumer_secret) · Media upload: separate WordPress Application Password',
-                'tokenSource' => 'Static credentials from config/services.php (WOOCOMMERCE_URL / _CONSUMER_KEY / _CONSUMER_SECRET env vars) — no OAuth refresh needed',
+                'tokenSource' => 'Static credentials from the WooCommerce Connection page (fallback: WOOCOMMERCE_URL / _CONSUMER_KEY / _CONSUMER_SECRET env vars) — no OAuth refresh needed',
                 'groups' => [
                     [
                         'label' => 'Category, brand & attribute schema',

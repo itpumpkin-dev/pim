@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\BrandLookupController;
 use App\Http\Controllers\Api\CategoryLookupController;
 use App\Http\Controllers\Api\ProductLookupController;
 use App\Http\Controllers\Api\ShopeeItemController;
+use App\Http\Controllers\Catalog\WooCommerceConnectionController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('products', [ProductLookupController::class, 'index'])
@@ -19,6 +20,13 @@ Route::get('products/{sku}', [ProductLookupController::class, 'show'])->name('ap
 Route::get('shopee/get_item_base_info', [ShopeeItemController::class, 'getItemBaseInfo'])
     ->middleware('api_key')
     ->name('api.shopee.get_item_base_info');
+
+// WooCommerce key generation (/wc-auth/v1/authorize) POSTs the new key here,
+// server to server — authorised by the one-time nonce in user_id, see
+// WooCommerceConnectionController::callback().
+Route::post('woocommerce/auth-callback', [WooCommerceConnectionController::class, 'callback'])
+    ->middleware('throttle:20,1')
+    ->name('api.woocommerce.authCallback');
 
 // Read-only master-data lookups — same index()-behind-api_key / public-show()
 // exposure rule as products above (see each controller's docblock).

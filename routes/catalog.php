@@ -20,6 +20,7 @@ use App\Http\Controllers\Catalog\ProductController;
 use App\Http\Controllers\Catalog\ShopeeConnectionController;
 use App\Http\Controllers\Catalog\LazadaConnectionController;
 use App\Http\Controllers\Catalog\TikTokConnectionController;
+use App\Http\Controllers\Catalog\WooCommerceConnectionController;
 use App\Http\Controllers\Catalog\ProductGradeController;
 use App\Http\Controllers\Catalog\ProductGroupController;
 use App\Http\Controllers\Catalog\ProductMatchingActionsController;
@@ -87,6 +88,13 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::get('marketplace-connections/tiktok/callback', [TikTokConnectionController::class, 'callback'])->name('marketplaceConnections.tiktok.callback')->middleware('permission:marketplace_connections,manage_marketplace_connections');
     Route::post('marketplace-connections/tiktok/tokens/{token}/refresh', [TikTokConnectionController::class, 'refresh'])->name('marketplaceConnections.tiktok.refresh')->middleware('permission:marketplace_connections,manage_marketplace_connections');
     Route::delete('marketplace-connections/tiktok/tokens/{token}', [TikTokConnectionController::class, 'destroy'])->name('marketplaceConnections.tiktok.destroy')->middleware('permission:marketplace_connections,manage_marketplace_connections');
+    // WooCommerce Connection — REST API key + WP media login (WooCommerceConnectionController);
+    // WooCommerce's key-generation POST lands on api.woocommerce.authCallback (routes/api.php)
+    Route::get('marketplace-connections/woocommerce', [WooCommerceConnectionController::class, 'index'])->name('marketplaceConnections.woocommerce.index')->middleware('permission:marketplace_connections,list_marketplace_connections');
+    Route::put('marketplace-connections/woocommerce/app', [WooCommerceConnectionController::class, 'saveApp'])->name('marketplaceConnections.woocommerce.saveApp')->middleware('permission:marketplace_connections,manage_marketplace_connections');
+    Route::get('marketplace-connections/woocommerce/connect', [WooCommerceConnectionController::class, 'connect'])->name('marketplaceConnections.woocommerce.connect')->middleware('permission:marketplace_connections,manage_marketplace_connections');
+    Route::get('marketplace-connections/woocommerce/returned', [WooCommerceConnectionController::class, 'returned'])->name('marketplaceConnections.woocommerce.returned')->middleware('permission:marketplace_connections,manage_marketplace_connections');
+    Route::post('marketplace-connections/woocommerce/test', [WooCommerceConnectionController::class, 'test'])->name('marketplaceConnections.woocommerce.test')->middleware('permission:marketplace_connections,manage_marketplace_connections');
     Route::get('products/quick-export/{jobTracker}/download', [ProductController::class, 'downloadQuickExport'])->name('products.quickExport.download')->middleware('permission:products,list_products');
     Route::post('products/push-bulk', [ProductController::class, 'pushBulk'])->name('products.pushBulk')->middleware('permission:products,edit_products');
     Route::post('products/deactivate-bulk', [ProductController::class, 'deactivateBulk'])->name('products.deactivateBulk')->middleware('permission:products,edit_products');

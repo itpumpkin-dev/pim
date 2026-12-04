@@ -67,10 +67,10 @@ class PermissionCatalog
      */
     private const LABEL_OVERRIDES = [
         'marketplace_connections' => [
-            'label' => 'Marketplace Connections (Shopee / Lazada / TikTok Access Token)',
+            'label' => 'Marketplace Connections (Shopee / Lazada / TikTok Access Token, WooCommerce Connection)',
             'actions' => [
-                'list_marketplace_connections' => 'View Shopee / Lazada / TikTok Access Token pages',
-                'manage_marketplace_connections' => 'Manage app keys & connect / refresh / disconnect shops',
+                'list_marketplace_connections' => 'View Shopee / Lazada / TikTok Access Token and WooCommerce Connection pages',
+                'manage_marketplace_connections' => 'Manage app keys & connect / refresh / disconnect shops, WooCommerce API key',
             ],
         ],
     ];

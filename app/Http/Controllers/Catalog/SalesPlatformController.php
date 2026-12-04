@@ -16,6 +16,7 @@ use App\Services\Catalog\MarketplaceApiCatalog;
 use App\Services\CodeGenerator;
 use App\Services\CodeRenameGuard;
 use App\Services\Lazada\LazadaProductSyncService;
+use App\Services\WooCommerce\WooCommerceCredentials;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -116,8 +117,7 @@ class SalesPlatformController extends Controller
             $platforms[$key]['configured'] = $this->tokenTableHasRows($model);
         }
 
-        $wooConfig = config('services.woocommerce');
-        $platforms['woocommerce']['configured'] = ! empty($wooConfig['url']) && ! empty($wooConfig['consumer_key']) && ! empty($wooConfig['consumer_secret']);
+        $platforms['woocommerce']['configured'] = WooCommerceCredentials::configured();
 
         return Inertia::render('catalog/salesPlatforms/api-usage', [
             'platforms' => $platforms,
