@@ -2,9 +2,6 @@
 
 namespace App\Http\Controllers\Catalog;
 
-use App\Rules\UniqueCategoryCode;
-use App\Services\Catalog\CategoryCodeRenamer;
-use App\Services\CodeRenameGuard;
 use App\Http\Controllers\Concerns\HasVersionHistory;
 use App\Http\Controllers\Controller;
 use App\Models\AttributeFamily;
@@ -13,7 +10,6 @@ use App\Models\Category;
 use App\Models\CategoryField;
 use App\Models\CategoryTranslation;
 use App\Models\LazadaCategory;
-use App\Models\LazadaSellerAccount;
 use App\Models\Locale;
 use App\Models\Product;
 use App\Models\ShopeeBrand;
@@ -22,10 +18,14 @@ use App\Models\ShopeeSellerAccount;
 use App\Models\TikTokCategory;
 use App\Models\TikTokSellerAccount;
 use App\Models\WooCommerceCategory;
+use App\Rules\UniqueCategoryCode;
 use App\Services\Catalog\AttributeValueFormatter;
+use App\Services\Catalog\CategoryCodeRenamer;
 use App\Services\CodeGenerator;
+use App\Services\CodeRenameGuard;
 use App\Services\GridManager;
 use App\Services\ImportExport\SpreadsheetWriter;
+use App\Services\Lazada\LazadaAccountResolver;
 use App\Services\Lazada\LazadaClient;
 use App\Services\Shopee\ShopeeClient;
 use App\Services\TikTok\TikTokClient;
@@ -802,7 +802,7 @@ class CategoryController extends Controller
      */
     public function syncLazadaCategories(Request $request): RedirectResponse|JsonResponse
     {
-        $account = LazadaSellerAccount::active()->first();
+        $account = LazadaAccountResolver::any();
         if (! $account) {
             $message = 'No active Lazada seller account found to authenticate the sync.';
 

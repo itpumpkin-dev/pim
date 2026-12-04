@@ -13,16 +13,16 @@ use App\Models\LazadaAttributeOptionMapping;
 use App\Models\LazadaBrand;
 use App\Models\LazadaCategory;
 use App\Models\LazadaCategoryAttribute;
-use App\Models\LazadaSellerAccount;
 use App\Models\Locale;
 use App\Models\Product;
 use App\Models\ProductMarketplaceSyncJob;
 use App\Models\ProductValue;
-use App\Services\Catalog\ProductNameLookup;
 use App\Models\SalesPlatformShop;
 use App\Services\Catalog\LazadaAttributeFamilyGenerator;
 use App\Services\Catalog\LazadaMappedAttributeCreator;
 use App\Services\Catalog\LazadaMappingTimelineBuilder;
+use App\Services\Catalog\ProductNameLookup;
+use App\Services\Lazada\LazadaAccountResolver;
 use App\Services\Lazada\LazadaClient;
 use App\Services\Marketplace\Listings\ProductMatchStatus;
 use App\Services\Marketplace\ResolvesProductAttributeValues;
@@ -542,7 +542,7 @@ class LazadaAttributeMappingController extends Controller
      */
     public function categorySuggestions(Product $product): JsonResponse
     {
-        $account = LazadaSellerAccount::active()->first();
+        $account = LazadaAccountResolver::any();
         if (! $account) {
             return response()->json(['message' => 'No active Lazada seller account found to authenticate the request.'], 422);
         }
@@ -1042,7 +1042,7 @@ class LazadaAttributeMappingController extends Controller
      */
     public function syncLazadaAttributes(): RedirectResponse
     {
-        $account = LazadaSellerAccount::active()->first();
+        $account = LazadaAccountResolver::any();
         if (!$account) {
             return back()->with('error', 'No active Lazada seller account found to authenticate the sync.');
         }
@@ -1143,7 +1143,7 @@ class LazadaAttributeMappingController extends Controller
      */
     public function syncLazadaAttributesForCategory(Request $request): JsonResponse
     {
-        $account = LazadaSellerAccount::active()->first();
+        $account = LazadaAccountResolver::any();
         if (! $account) {
             return response()->json(['message' => 'No active Lazada seller account found to authenticate the sync.'], 422);
         }

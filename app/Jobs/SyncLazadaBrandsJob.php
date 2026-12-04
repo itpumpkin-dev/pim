@@ -4,8 +4,8 @@ namespace App\Jobs;
 
 use App\Models\JobTracker;
 use App\Models\LazadaBrand;
-use App\Models\LazadaSellerAccount;
 use App\Services\AppNotifier;
+use App\Services\Lazada\LazadaAccountResolver;
 use App\Services\Lazada\LazadaClient;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -54,7 +54,7 @@ class SyncLazadaBrandsJob implements ShouldQueue
             return;
         }
 
-        $account = LazadaSellerAccount::active()->first();
+        $account = LazadaAccountResolver::any();
         if (! $account) {
             $this->markFailed($tracker, 'No active Lazada seller account found to authenticate the sync.');
 

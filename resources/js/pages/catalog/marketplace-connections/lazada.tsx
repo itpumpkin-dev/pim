@@ -33,6 +33,7 @@ interface TokenRow {
     last_refreshed_at: string | null;
     last_error: string | null;
     connected_by: string | null;
+    linked_shop: string | null;
 }
 
 interface Props {
@@ -183,6 +184,9 @@ export default function LazadaConnections({ app, tokens, callbackUrl, canManage 
                     <span className={styles.muted}>
                         Seller ID {row.shop_id}
                         {row.region ? ` · ${row.region}` : ''}
+                    </span>
+                    <span className={styles.muted}>
+                        {row.linked_shop ? t('lazadaTokenLinkedShop', { shop: row.linked_shop }) : t('lazadaTokenNotLinked')}
                     </span>
                 </div>
             ),

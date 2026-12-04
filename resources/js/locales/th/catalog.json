@@ -29,6 +29,8 @@
     "shopeeTokenDisconnectTitle": "ยกเลิกการเชื่อมต่อร้าน?",
     "shopeeTokenDisconnectMessage": "Token ที่บันทึกไว้ของ {{shop}} จะถูกลบ ถ้าต้องการยกเลิกสิทธิ์ฝั่ง Shopee ด้วย ให้ยกเลิกใน Shopee Seller Centre",
     "shopeeTokenAutoRefreshNote": "ระบบต่ออายุ Token อัตโนมัติทุก 30 นาที และจะแจ้งที่กระดิ่งถ้าต่ออายุไม่สำเร็จหรือสิทธิ์ใกล้หมดอายุ",
+    "lazadaTokenLinkedShop": "ใช้กับร้าน: {{shop}}",
+    "lazadaTokenNotLinked": "ยังไม่ได้ผูกกับร้านใด — ไปที่หน้า Sales Platforms แล้วกด ซิงค์ → ซิงค์จาก Lazada",
     "lazadaTokenIntro": "เชื่อมต่อร้าน Lazada ผ่านแอป Lazada ของระบบนี้เอง (Seller In-house App) ระบบต่ออายุ Access Token ให้อัตโนมัติ",
     "lazadaTokenCallbackHint": "Callback URL ของระบบนี้ (ใส่เป็น Callback URL ของแอปใน Lazada Open Platform → App Management):",
     "lazadaTokenAppTitle": "แอป Lazada (Seller In-house App)",

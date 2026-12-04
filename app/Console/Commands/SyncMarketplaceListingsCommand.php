@@ -66,7 +66,7 @@ class SyncMarketplaceListingsCommand extends Command
                 }
                 $column = self::ACCOUNT_COLUMN[$key] ?? null;
 
-                return ! $linkedOnly || $column === null || ! empty($shop->{$column});
+                return ! $linkedOnly || $column === null || ! empty($shop->{$column}) || ! empty($shop->marketplace_token_id);
             })
             ->values();
 

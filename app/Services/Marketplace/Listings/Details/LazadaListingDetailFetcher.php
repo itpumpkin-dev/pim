@@ -34,7 +34,7 @@ class LazadaListingDetailFetcher extends AbstractListingDetailFetcher
         if (! ctype_digit($itemId)) {
             throw new InvalidArgumentException("Invalid Lazada item id '{$itemId}'.");
         }
-        $account = $shop->lazadaAccount();
+        $account = $shop->lazadaCredentials();
         if (! $account) {
             throw new RuntimeException("Shop '{$shop->name}' has no linked Lazada account.");
         }
