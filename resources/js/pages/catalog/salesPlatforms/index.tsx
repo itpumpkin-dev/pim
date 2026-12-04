@@ -1,4 +1,5 @@
 import { SalesChannelSectionTabs } from '@/components/catalog/sales-channel-section-tabs';
+import { ShopTokenSourceCell, type ShopTokenSource } from '@/components/catalog/shop-token-source';
 import { FioriField, ui5ValueState } from '@/components/fiori-form';
 import { FioriMessageBox } from '@/components/fiori-message-box';
 import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
@@ -13,7 +14,21 @@ import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/overflow.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-down.js';
 import '@ui5/webcomponents-icons/dist/synchronize.js';
-import { Bar, Button, Dialog, Input, Label, Menu, MenuItem, MenuSeparator, Switch, Tab, TabContainer } from '@ui5/webcomponents-react';
+import {
+    Bar,
+    Button,
+    Dialog,
+    Input,
+    Label,
+    Menu,
+    MenuItem,
+    MenuSeparator,
+    Option,
+    Select,
+    Switch,
+    Tab,
+    TabContainer,
+} from '@ui5/webcomponents-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -30,6 +45,8 @@ interface ShopItem {
     lazada_seller_account_id: number | null;
     shopee_seller_account_id: string | null;
     tiktok_seller_account_id: number | null;
+    marketplace_token_id: number | null;
+    token_source?: ShopTokenSource;
     is_active: boolean;
     // true เมื่อระบบอ้าง code นี้ตรงๆ (ดู SalesPlatformController) — แก้ไม่ได้แม้มีสิทธิ์ edit_code
     code_locked?: boolean;
@@ -43,18 +60,20 @@ interface PlatformItem {
     code_locked?: boolean;
 }
 
+interface LazadaTokenOption {
+    id: number;
+    shop_id: string;
+    shop_name: string | null;
+    region: string | null;
+    linked_shop_id: number | null;
+}
+
 interface Props {
     platforms: PlatformItem[];
+    lazadaTokens: LazadaTokenOption[];
 }
 
-function linkedAccountLabel(shop: ShopItem): string | null {
-    if (shop.lazada_seller_account_id) return `Lazada #${shop.lazada_seller_account_id}`;
-    if (shop.shopee_seller_account_id) return `Shopee #${shop.shopee_seller_account_id}`;
-    if (shop.tiktok_seller_account_id) return `TikTok #${shop.tiktok_seller_account_id}`;
-    return null;
-}
-
-export default function SalesPlatformIndex({ platforms }: Props) {
+export default function SalesPlatformIndex({ platforms, lazadaTokens = [] }: Props) {
     const { t } = useTranslation('catalog');
     const { t: tNav } = useTranslation('nav');
     const { t: tGrid } = useTranslation('grid');
@@ -92,6 +111,9 @@ export default function SalesPlatformIndex({ platforms }: Props) {
     const [shopName, setShopName] = useState('');
     const [shopCodeError, setShopCodeError] = useState<string | undefined>();
     const [shopActive, setShopActive] = useState(true);
+    // own Lazada token of the shop ('' = none → n8n account)
+    const [shopTokenId, setShopTokenId] = useState('');
+    const [shopTokenError, setShopTokenError] = useState<string | undefined>();
     const [deleteShopId, setDeleteShopId] = useState<number | null>(null);
     const [savingShop, setSavingShop] = useState(false);
     const [deletingShop, setDeletingShop] = useState(false);
@@ -150,6 +172,8 @@ export default function SalesPlatformIndex({ platforms }: Props) {
         setShopCode('');
         setShopName('');
         setShopActive(true);
+        setShopTokenId('');
+        setShopTokenError(undefined);
     };
 
     const openEditShop = (platformId: number, shop: ShopItem) => {
@@ -159,6 +183,17 @@ export default function SalesPlatformIndex({ platforms }: Props) {
         setShopName(shop.name);
         setShopCodeError(undefined);
         setShopActive(shop.is_active);
+        setShopTokenId(shop.marketplace_token_id ? String(shop.marketplace_token_id) : '');
+        setShopTokenError(undefined);
+    };
+
+    const shopDialogPlatform = platforms.find((p) => p.id === shopDialogPlatformId) ?? null;
+    const shopDialogIsLazada = shopDialogPlatform?.code === 'lazada';
+    // only sent for Lazada — the server refuses it on other platforms
+    const tokenPayload = () => (shopDialogIsLazada ? { marketplace_token_id: shopTokenId ? Number(shopTokenId) : null } : {});
+    const onShopErrors = (errors: Record<string, string>) => {
+        setShopCodeError(errors.code);
+        setShopTokenError(errors.marketplace_token_id);
     };
 
     const submitShop = (e: FormEvent) => {
@@ -167,19 +202,20 @@ export default function SalesPlatformIndex({ platforms }: Props) {
         if (editingShop) {
             router.put(
                 `/catalog/sales-platforms/shops/${editingShop.id}`,
-                { code: shopCode, name: shopName, is_active: shopActive },
+                { code: shopCode, name: shopName, is_active: shopActive, ...tokenPayload() },
                 {
                     onSuccess: () => setShopDialogPlatformId(null),
-                    onError: (errors) => setShopCodeError(errors.code),
+                    onError: onShopErrors,
                     onFinish: () => setSavingShop(false),
                 },
             );
         } else if (shopDialogPlatformId) {
             router.post(
                 `/catalog/sales-platforms/${shopDialogPlatformId}/shops`,
-                { name: shopName, is_active: shopActive },
+                { name: shopName, is_active: shopActive, ...tokenPayload() },
                 {
                     onSuccess: () => setShopDialogPlatformId(null),
+                    onError: onShopErrors,
                     onFinish: () => setSavingShop(false),
                 },
             );
@@ -249,10 +285,7 @@ export default function SalesPlatformIndex({ platforms }: Props) {
             key: 'linkedAccount',
             header: t('linkedPlatformAccount'),
             priority: 'high',
-            render: (shop) =>
-                linkedAccountLabel(shop) ?? (
-                    <span style={{ color: 'var(--sapContent_LabelColor)', fontStyle: 'italic' }}>{t('noLinkedAccount')}</span>
-                ),
+            render: (shop) => <ShopTokenSourceCell platformLabel={activePlatform?.name ?? ''} value={shop.token_source} />,
         },
         {
             key: 'active',
@@ -450,7 +483,7 @@ export default function SalesPlatformIndex({ platforms }: Props) {
             </Menu>
 
             <Menu opener={shopMenuAnchor?.el ?? null} open={Boolean(shopMenuAnchor)} onClose={() => setShopMenuAnchor(null)}>
-                {menuShop && canEdit && menuShop.lazada_seller_account_id && (
+                {menuShop && canEdit && (menuShop.lazada_seller_account_id || menuShop.marketplace_token_id) && (
                     <MenuItem
                         icon="synchronize"
                         text={t('syncLiveStatus')}
@@ -590,6 +623,36 @@ export default function SalesPlatformIndex({ platforms }: Props) {
                     <FioriField label={t('shopName')} htmlFor="shop-name" required fullWidth labelWidth={120}>
                         <Input id="shop-name" required value={shopName} onInput={(e) => setShopName(e.target.value)} />
                     </FioriField>
+                    {shopDialogIsLazada && (
+                        <FioriField
+                            label={t('shopLazadaToken')}
+                            htmlFor="shop-token"
+                            hint={t('shopLazadaTokenHint')}
+                            valueState={shopTokenError ? 'error' : 'none'}
+                            message={shopTokenError}
+                            fullWidth
+                            labelWidth={120}
+                        >
+                            <Select
+                                id="shop-token"
+                                style={{ width: '100%' }}
+                                valueState={ui5ValueState(shopTokenError ? 'error' : 'none')}
+                                onChange={(e) => setShopTokenId(e.detail.selectedOption.value ?? '')}
+                            >
+                                <Option value="" selected={shopTokenId === ''}>
+                                    {t('shopLazadaTokenNone')}
+                                </Option>
+                                {lazadaTokens.map((tok) => {
+                                    const takenByOther = tok.linked_shop_id !== null && tok.linked_shop_id !== editingShop?.id;
+                                    return (
+                                        <Option key={tok.id} value={String(tok.id)} selected={shopTokenId === String(tok.id)}>
+                                            {`${tok.shop_name ?? '—'} · Seller ID ${tok.shop_id}${tok.region ? ` · ${tok.region}` : ''}${takenByOther ? ` (${t('shopLazadaTokenTaken')})` : ''}`}
+                                        </Option>
+                                    );
+                                })}
+                            </Select>
+                        </FioriField>
+                    )}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                         <Switch id="shop-active" checked={shopActive} onChange={(e) => setShopActive(e.target.checked)} />
                         <Label for="shop-active" showColon={false}>

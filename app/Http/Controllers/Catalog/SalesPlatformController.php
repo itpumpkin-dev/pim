@@ -23,6 +23,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -58,9 +59,67 @@ class SalesPlatformController extends Controller
             CodeRenameGuard::isLocked($platform->code, self::LOCKED_PLATFORM_CODES),
         ));
 
+        // which credentials each shop's API calls use (own token / n8n) —
+        // computed here, never by calling the n8n database
+        $tokens = MarketplaceToken::with('app')->get()->keyBy('id');
+        $platforms->each(fn (SalesPlatform $platform) => $platform->shops->each(
+            fn (SalesPlatformShop $shop) => $shop->setAttribute('token_source', $this->tokenSource($shop, $tokens)),
+        ));
+
+        $linkedTo = SalesPlatformShop::whereNotNull('marketplace_token_id')->pluck('id', 'marketplace_token_id');
+
         return Inertia::render('catalog/salesPlatforms/index', [
             'platforms' => $platforms,
+            // own Lazada tokens to pick from in the shop dialog
+            'lazadaTokens' => $tokens->where('platform', 'lazada')->sortBy('shop_name')->values()->map(fn (MarketplaceToken $t) => [
+                'id' => $t->id,
+                'shop_id' => $t->shop_id,
+                'shop_name' => $t->shop_name,
+                'region' => $t->region,
+                'linked_shop_id' => $linkedTo[$t->id] ?? null,
+            ]),
         ]);
+    }
+
+    /**
+     * What a shop calls its marketplace with: 'pim' (own token, usable),
+     * 'n8n' (n8n seller account — also when the own token can't be used,
+     * see LazadaAccountResolver) or null. `problem` says why a linked own
+     * token isn't used. Only Lazada has own tokens wired in so far.
+     *
+     * @param  \Illuminate\Support\Collection<int, MarketplaceToken>  $tokens
+     * @return array{source: ?string, n8n_id: int|string|null, token: ?array, problem: ?string}
+     */
+    private function tokenSource(SalesPlatformShop $shop, $tokens): array
+    {
+        $n8nId = $shop->lazada_seller_account_id ?: ($shop->shopee_seller_account_id ?: $shop->tiktok_seller_account_id);
+        $token = $shop->marketplace_token_id ? $tokens->get($shop->marketplace_token_id) : null;
+        $usable = $token && LazadaAccountResolver::usable($token);
+
+        $problem = null;
+        if ($token && ! $usable) {
+            $problem = $token->status !== MarketplaceToken::STATUS_ACTIVE
+                ? $token->status
+                : ($token->access_token_expires_at?->isPast() ? MarketplaceToken::STATUS_EXPIRED : 'unusable');
+        }
+
+        return [
+            'source' => $usable ? 'pim' : ($n8nId ? 'n8n' : null),
+            'n8n_id' => $n8nId ?: null,
+            'token' => $token ? ['id' => $token->id, 'shop_name' => $token->shop_name, 'shop_id' => $token->shop_id, 'region' => $token->region] : null,
+            'problem' => $problem,
+        ];
+    }
+
+    /** marketplace_token_id: an own token of this platform (Lazada only for now), at most one shop per token. */
+    private function tokenRules(SalesPlatform $platform, ?SalesPlatformShop $shop = null): array
+    {
+        return [
+            'nullable', 'integer',
+            Rule::prohibitedIf($platform->code !== 'lazada'),
+            Rule::exists('marketplace_tokens', 'id')->where('platform', 'lazada'),
+            Rule::unique('sales_platform_shops', 'marketplace_token_id')->ignore($shop?->id),
+        ];
     }
 
     /**
@@ -96,6 +155,9 @@ class SalesPlatformController extends Controller
                 'sales_platform_shops.tiktok_seller_account_id', 'sales_platform_shops.marketplace_token_id', 'sales_platform_shops.is_active',
                 'sales_platforms.code as platform',
             ]);
+
+        $tokens = MarketplaceToken::with('app')->get()->keyBy('id');
+        $shops->each(fn (SalesPlatformShop $shop) => $shop->setAttribute('token_source', $this->tokenSource($shop, $tokens)));
 
         return Inertia::render('catalog/marketplace/connection-settings', [
             'platforms' => array_map(fn (string $p) => ['value' => $p, 'label' => self::MARKETPLACE_PLATFORMS[$p]], $allowed),
@@ -210,6 +272,7 @@ class SalesPlatformController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'lazada_seller_account_id' => ['nullable', 'integer'],
+            'marketplace_token_id' => $this->tokenRules($salesPlatform),
             'is_active' => ['boolean'],
         ]);
 
@@ -249,6 +312,7 @@ class SalesPlatformController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'lazada_seller_account_id' => ['nullable', 'integer'],
+            'marketplace_token_id' => $this->tokenRules($shop->platform, $shop),
             'is_active' => ['boolean'],
         ]);
 
@@ -318,17 +382,23 @@ class SalesPlatformController extends Controller
             $synced++;
         }
 
-        // own tokens: link existing shops by seller_id, create a shop for the rest
+        // own tokens: link existing shops (seller_id, then shop name), create a
+        // shop for the rest — but only while every Lazada shop already has a
+        // token: a token nothing matched may well belong to one of those shops
+        // (pick it in the shop dialog), and a second shop would duplicate it
         $linked = count(LazadaAccountResolver::linkShops());
         $created = 0;
+        $unmatched = 0;
+        $unlinkedShops = LazadaAccountResolver::lazadaShops()->whereNull('marketplace_token_id')->exists();
         $linkedTokenIds = SalesPlatformShop::whereNotNull('marketplace_token_id')->pluck('marketplace_token_id')->flip()->all();
         foreach (MarketplaceToken::where('platform', 'lazada')->orderBy('id')->get() as $token) {
             if (isset($linkedTokenIds[$token->id])) {
                 continue;
             }
             $code = 'seller_'.$token->shop_id;
-            if (SalesPlatformShop::where('code', $code)->exists()) {
-                // a shop with this code on another platform, or already holding another token — leave it alone
+            if ($unlinkedShops || SalesPlatformShop::where('code', $code)->exists()) {
+                $unmatched++;
+
                 continue;
             }
             $shop = SalesPlatformShop::create([
@@ -345,8 +415,14 @@ class SalesPlatformController extends Controller
         }
 
         $message = "Synced {$synced} Lazada shop(s) from n8n; linked {$linked} and created {$created} from this app's Lazada tokens.";
+        if ($unmatched > 0) {
+            $message .= " {$unmatched} Lazada token(s) matched no shop — choose the token in the shop's Edit dialog.";
+        }
         if ($n8nError !== null) {
             return back()->with('error', $message.' n8n could not be reached: '.$n8nError);
+        }
+        if ($unmatched > 0) {
+            return back()->with('warning', $message);
         }
 
         return back()->with('success', $message);
