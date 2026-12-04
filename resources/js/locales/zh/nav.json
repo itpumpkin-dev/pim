@@ -7,6 +7,7 @@
     "channels": "渠道",
     "shopeeAccessToken": "Shopee Access Token",
     "lazadaAccessToken": "Lazada Access Token",
+    "tiktokAccessToken": "TikTok Access Token",
     "categoryFields": "类别字段",
     "attributes": "属性",
     "attributeGroups": "属性组",

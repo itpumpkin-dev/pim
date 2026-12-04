@@ -102,6 +102,9 @@ return [
     // Partner Center — needed before TikTokClient can sign a single request.
     'tiktok' => [
         'base_url' => env('TIKTOK_API_BASE_URL', 'https://open-api.tiktokglobalshop.com'),
+        // TikTok Access Token page: seller authorise page + token get/refresh
+        'services_host' => env('TIKTOK_SERVICES_HOST', 'https://services.tiktokshop.com'),
+        'auth_host' => env('TIKTOK_AUTH_HOST', 'https://auth.tiktok-shops.com'),
         'app_key' => env('TIKTOK_APP_KEY'),
         'app_secret' => env('TIKTOK_APP_SECRET'),
     ],

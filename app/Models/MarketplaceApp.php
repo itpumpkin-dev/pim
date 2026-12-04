@@ -15,13 +15,13 @@ class MarketplaceApp extends Model
 {
     public const ENVIRONMENTS = ['test', 'live'];
 
-    protected $fillable = ['platform', 'environment', 'partner_id', 'partner_key', 'updated_by'];
+    protected $fillable = ['platform', 'environment', 'partner_id', 'partner_key', 'meta', 'updated_by'];
 
     protected $hidden = ['partner_key'];
 
     protected function casts(): array
     {
-        return ['partner_key' => 'encrypted'];
+        return ['partner_key' => 'encrypted', 'meta' => 'array'];
     }
 
     public function tokens(): HasMany

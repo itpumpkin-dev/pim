@@ -23,7 +23,7 @@ class MarketplaceToken extends Model
     protected $fillable = [
         'marketplace_app_id', 'platform', 'shop_id', 'shop_name', 'region',
         'access_token', 'refresh_token', 'access_token_expires_at', 'refresh_token_expires_at',
-        'authorization_expires_at', 'status', 'last_refreshed_at', 'last_error', 'expiry_notified_at', 'connected_by',
+        'authorization_expires_at', 'status', 'last_refreshed_at', 'last_error', 'meta', 'expiry_notified_at', 'connected_by',
     ];
 
     protected $hidden = ['access_token', 'refresh_token'];
@@ -38,6 +38,7 @@ class MarketplaceToken extends Model
             'authorization_expires_at' => 'datetime',
             'last_refreshed_at' => 'datetime',
             'expiry_notified_at' => 'datetime',
+            'meta' => 'array',
         ];
     }
 

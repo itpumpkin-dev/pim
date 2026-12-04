@@ -8,6 +8,7 @@
     "channels": "ช่องทางขาย",
     "shopeeAccessToken": "Shopee Access Token",
     "lazadaAccessToken": "Lazada Access Token",
+    "tiktokAccessToken": "TikTok Access Token",
     "categoryFields": "ฟิลด์หมวดหมู่",
     "management": "จัดการ",
     "attributes": "แอตทริบิวต์",

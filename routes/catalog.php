@@ -19,6 +19,7 @@ use App\Http\Controllers\Catalog\MasterExportController;
 use App\Http\Controllers\Catalog\ProductController;
 use App\Http\Controllers\Catalog\ShopeeConnectionController;
 use App\Http\Controllers\Catalog\LazadaConnectionController;
+use App\Http\Controllers\Catalog\TikTokConnectionController;
 use App\Http\Controllers\Catalog\ProductGradeController;
 use App\Http\Controllers\Catalog\ProductGroupController;
 use App\Http\Controllers\Catalog\ProductMatchingActionsController;
@@ -79,6 +80,13 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::get('marketplace-connections/lazada/callback', [LazadaConnectionController::class, 'callback'])->name('marketplaceConnections.lazada.callback')->middleware('permission:marketplace_connections,manage_marketplace_connections');
     Route::post('marketplace-connections/lazada/tokens/{token}/refresh', [LazadaConnectionController::class, 'refresh'])->name('marketplaceConnections.lazada.refresh')->middleware('permission:marketplace_connections,manage_marketplace_connections');
     Route::delete('marketplace-connections/lazada/tokens/{token}', [LazadaConnectionController::class, 'destroy'])->name('marketplaceConnections.lazada.destroy')->middleware('permission:marketplace_connections,manage_marketplace_connections');
+    // TikTok Access Token — TikTok Shop Partner app (TikTokConnectionController)
+    Route::get('marketplace-connections/tiktok', [TikTokConnectionController::class, 'index'])->name('marketplaceConnections.tiktok.index')->middleware('permission:marketplace_connections,list_marketplace_connections');
+    Route::put('marketplace-connections/tiktok/app', [TikTokConnectionController::class, 'saveApp'])->name('marketplaceConnections.tiktok.saveApp')->middleware('permission:marketplace_connections,manage_marketplace_connections');
+    Route::get('marketplace-connections/tiktok/connect', [TikTokConnectionController::class, 'connect'])->name('marketplaceConnections.tiktok.connect')->middleware('permission:marketplace_connections,manage_marketplace_connections');
+    Route::get('marketplace-connections/tiktok/callback', [TikTokConnectionController::class, 'callback'])->name('marketplaceConnections.tiktok.callback')->middleware('permission:marketplace_connections,manage_marketplace_connections');
+    Route::post('marketplace-connections/tiktok/tokens/{token}/refresh', [TikTokConnectionController::class, 'refresh'])->name('marketplaceConnections.tiktok.refresh')->middleware('permission:marketplace_connections,manage_marketplace_connections');
+    Route::delete('marketplace-connections/tiktok/tokens/{token}', [TikTokConnectionController::class, 'destroy'])->name('marketplaceConnections.tiktok.destroy')->middleware('permission:marketplace_connections,manage_marketplace_connections');
     Route::get('products/quick-export/{jobTracker}/download', [ProductController::class, 'downloadQuickExport'])->name('products.quickExport.download')->middleware('permission:products,list_products');
     Route::post('products/push-bulk', [ProductController::class, 'pushBulk'])->name('products.pushBulk')->middleware('permission:products,edit_products');
     Route::post('products/deactivate-bulk', [ProductController::class, 'deactivateBulk'])->name('products.deactivateBulk')->middleware('permission:products,edit_products');
