@@ -71,6 +71,7 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // ตั้งค่ามาร์เก็ตเพลส (card page) — channels.list_channels OR
     // marketplace_connections.list_marketplace_connections, checked in the controller
     Route::get('marketplace-settings', [MarketplaceSettingsController::class, 'index'])->name('marketplaceSettings.index');
+    Route::get('marketplace-settings/token-health', [MarketplaceSettingsController::class, 'tokenHealth'])->name('marketplaceSettings.tokenHealth')->middleware('permission:marketplace_connections,list_marketplace_connections');
 
     // Shopee Access Token — this app's own shop connections (ShopeeConnectionController)
     Route::get('marketplace-connections/shopee', [ShopeeConnectionController::class, 'index'])->name('marketplaceConnections.shopee.index')->middleware('permission:marketplace_connections,list_marketplace_connections');
