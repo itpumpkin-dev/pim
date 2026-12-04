@@ -5,6 +5,7 @@
     "products": "商品",
     "categories": "カテゴリ",
     "channels": "チャンネル",
+    "marketplaceSettings": "マーケットプレイス設定",
     "shopeeAccessToken": "Shopee Access Token",
     "lazadaAccessToken": "Lazada Access Token",
     "tiktokAccessToken": "TikTok Access Token",

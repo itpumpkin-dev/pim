@@ -28,7 +28,8 @@ export interface NavItem {
     icon?: string | null;
     isActive?: boolean;
     items?: NavItem[];
-    permission?: string;
+    /** one permission, or several where any one of them is enough */
+    permission?: string | string[];
     /**
      * Extra URL prefixes that should also count as "this item is active" —
      * for a page reachable only via an in-page tab on this item's own page

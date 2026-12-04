@@ -139,7 +139,10 @@ export default function LazadaConnections({ app, tokens, callbackUrl, canManage 
     const [copied, setCopied] = useState(false);
     const locale = i18n.language;
 
-    const breadcrumbs: BreadcrumbItem[] = [{ title: tNav('lazadaAccessToken'), href: BASE }];
+    const breadcrumbs: BreadcrumbItem[] = [
+        { title: tNav('marketplaceSettings'), href: '/catalog/marketplace-settings' },
+        { title: tNav('lazadaAccessToken'), href: BASE },
+    ];
 
     const refresh = (row: TokenRow) => {
         setBusyId(row.id);

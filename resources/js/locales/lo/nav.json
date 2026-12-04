@@ -5,6 +5,7 @@
     "products": "Products",
     "categories": "Categories",
     "channels": "Channels",
+    "marketplaceSettings": "Marketplace Settings",
     "shopeeAccessToken": "Shopee Access Token",
     "lazadaAccessToken": "Lazada Access Token",
     "tiktokAccessToken": "TikTok Access Token",

@@ -14,13 +14,17 @@ use App\Http\Controllers\Catalog\CategoryFieldController;
 use App\Http\Controllers\Catalog\ChannelController;
 use App\Http\Controllers\Catalog\CommissionGroupController;
 use App\Http\Controllers\Catalog\CurrencyController;
-use App\Http\Controllers\Catalog\PointController;
-use App\Http\Controllers\Catalog\MasterExportController;
-use App\Http\Controllers\Catalog\ProductController;
-use App\Http\Controllers\Catalog\ShopeeConnectionController;
+use App\Http\Controllers\Catalog\LazadaAttributeMappingController;
 use App\Http\Controllers\Catalog\LazadaConnectionController;
-use App\Http\Controllers\Catalog\TikTokConnectionController;
-use App\Http\Controllers\Catalog\WooCommerceConnectionController;
+use App\Http\Controllers\Catalog\LazadaMasterProductsController;
+use App\Http\Controllers\Catalog\ListingImportController;
+use App\Http\Controllers\Catalog\MarketplaceAttributeMappingController;
+use App\Http\Controllers\Catalog\MarketplaceProductMasterController;
+use App\Http\Controllers\Catalog\MarketplaceSettingsController;
+use App\Http\Controllers\Catalog\MasterExportController;
+use App\Http\Controllers\Catalog\PlatformPushController;
+use App\Http\Controllers\Catalog\PointController;
+use App\Http\Controllers\Catalog\ProductController;
 use App\Http\Controllers\Catalog\ProductGradeController;
 use App\Http\Controllers\Catalog\ProductGroupController;
 use App\Http\Controllers\Catalog\ProductMatchingActionsController;
@@ -28,18 +32,15 @@ use App\Http\Controllers\Catalog\ProductMatchingController;
 use App\Http\Controllers\Catalog\ProductMatchingDetailController;
 use App\Http\Controllers\Catalog\ProductTypeController;
 use App\Http\Controllers\Catalog\RawMaterialController;
-use App\Http\Controllers\Catalog\SubcategoryController;
 use App\Http\Controllers\Catalog\SalesPlatformController;
-use App\Http\Controllers\Catalog\LazadaAttributeMappingController;
-use App\Http\Controllers\Catalog\ListingImportController;
-use App\Http\Controllers\Catalog\PlatformPushController;
-use App\Http\Controllers\Catalog\LazadaMasterProductsController;
-use App\Http\Controllers\Catalog\MarketplaceAttributeMappingController;
-use App\Http\Controllers\Catalog\MarketplaceProductMasterController;
-use App\Http\Controllers\Catalog\TikTokAttributeMappingController;
 use App\Http\Controllers\Catalog\ShopeeAttributeMappingController;
-use App\Http\Controllers\Catalog\WooCommerceAttributeMappingController;
+use App\Http\Controllers\Catalog\ShopeeConnectionController;
+use App\Http\Controllers\Catalog\SubcategoryController;
+use App\Http\Controllers\Catalog\TikTokAttributeMappingController;
+use App\Http\Controllers\Catalog\TikTokConnectionController;
 use App\Http\Controllers\Catalog\VendorController;
+use App\Http\Controllers\Catalog\WooCommerceAttributeMappingController;
+use App\Http\Controllers\Catalog\WooCommerceConnectionController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -66,6 +67,10 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::get('products/export-category-tree', [ProductController::class, 'exportCategoryTree'])->name('products.exportCategoryTree')->middleware('permission:products,list_products');
     // master pages' download (per-type permission checked in the controller)
     Route::get('master-export/{type}', MasterExportController::class)->name('masterExport');
+
+    // ตั้งค่ามาร์เก็ตเพลส (card page) — channels.list_channels OR
+    // marketplace_connections.list_marketplace_connections, checked in the controller
+    Route::get('marketplace-settings', [MarketplaceSettingsController::class, 'index'])->name('marketplaceSettings.index');
 
     // Shopee Access Token — this app's own shop connections (ShopeeConnectionController)
     Route::get('marketplace-connections/shopee', [ShopeeConnectionController::class, 'index'])->name('marketplaceConnections.shopee.index')->middleware('permission:marketplace_connections,list_marketplace_connections');

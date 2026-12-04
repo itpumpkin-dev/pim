@@ -5,6 +5,7 @@
     "products": "产品",
     "categories": "类别",
     "channels": "渠道",
+    "marketplaceSettings": "电商平台设置",
     "shopeeAccessToken": "Shopee Access Token",
     "lazadaAccessToken": "Lazada Access Token",
     "tiktokAccessToken": "TikTok Access Token",

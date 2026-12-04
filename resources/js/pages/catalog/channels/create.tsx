@@ -39,7 +39,7 @@ export default function ChannelCreate({ rootCategories, locales, currencies }: P
     const { t: tNav } = useTranslation('nav');
 
     const breadcrumbs: BreadcrumbItem[] = [
-        { title: tNav('catalog'), href: '#' },
+        { title: tNav('marketplaceSettings'), href: '/catalog/marketplace-settings' },
         { title: tNav('channels'), href: '/catalog/channels' },
         { title: t('createChannel'), href: '/catalog/channels/create' },
     ];
