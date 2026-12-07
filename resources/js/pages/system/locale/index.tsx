@@ -145,9 +145,9 @@ export default function LocaleIndex({ gridData, filters, translationJobs }: Prop
 
     const { auth } = usePage<SharedData>().props;
     const permissions = auth.permissions || [];
-    const canCreate = permissions.includes('locales.create_locales') || true;
-    const canEdit = permissions.includes('locales.edit_locales') || true;
-    const canDelete = permissions.includes('locales.delete_locales') || true;
+    const canCreate = permissions.includes('locales.create_locales');
+    const canEdit = permissions.includes('locales.edit_locales');
+    const canDelete = permissions.includes('locales.delete_locales');
 
     // search / paging / rows per page all go to the server (rows per page used to stay in the page only)
     const { search, setSearch, goToPage, setPerPage } = useGridQuery({
