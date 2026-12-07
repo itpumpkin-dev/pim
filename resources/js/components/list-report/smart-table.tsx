@@ -288,22 +288,54 @@ export function SmartTable<Row>({
     }, [fill, measure]);
 
     // ---- grid table (AnalyticalTable) ----
+    const [actionsWidth, setActionsWidth] = useState<number | null>(null);
+    // ResizeObserver, not a one-off read: UI5 buttons render their shadow DOM asynchronously,
+    // so at mount the cell can still be narrower than its finished buttons
+    const measureActions = useCallback((el: HTMLSpanElement | null) => {
+        if (!el) return;
+        const update = () => {
+            // + the cell's own horizontal padding (0.5rem each side) and a little slack
+            const needed = Math.ceil(el.getBoundingClientRect().width) + 24;
+            setActionsWidth((prev) => (prev !== null && prev >= needed ? prev : needed));
+        };
+        update();
+        const observer = new ResizeObserver(update);
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, []);
     const sortedColumn = visibleColumns.find((c) => c.sort?.active);
     const sortBy = sortedColumn?.sort ? [{ id: sortedColumn.key, desc: sortedColumn.sort.direction === 'desc' }] : [];
-    const gridColumns: AnalyticalTableColumnDefinition[] = visibleColumns.map((c) => ({
-        id: c.key,
-        accessor: () => null,
-        Header: typeof c.header === 'string' ? c.header : () => c.header,
-        headerLabel: columnLabel(c),
-        Cell: ({ row }: AnalyticalTableCellInstance) => <span className={styles.gridCell}>{c.render(row.original as Row)}</span>,
-        minWidth: typeof c.minWidth === 'number' ? c.minWidth : undefined,
-        width: typeof c.width === 'number' ? c.width : undefined,
-        hAlign: c.align === 'right' ? 'End' : c.align === 'center' ? 'Center' : 'Begin',
-        vAlign: 'Middle',
-        disableSortBy: !c.sort,
-        disableResizing: c.key === 'actions',
-        disableDragAndDrop: c.key === 'actions',
-    }));
+    const gridColumns: AnalyticalTableColumnDefinition[] = visibleColumns.map((c) => {
+        // A row-action column without its own width is sized to its buttons: AnalyticalTable's
+        // "Smart" width only measures text, so it sized the column to the header and clipped the
+        // last button (Delete). Each cell reports its content width; the widest one wins.
+        const autoFit = c.key === 'actions' && typeof c.width !== 'number';
+        const width = typeof c.width === 'number' ? c.width : autoFit && actionsWidth ? actionsWidth : undefined;
+        return {
+            id: c.key,
+            accessor: () => null,
+            Header: typeof c.header === 'string' ? c.header : () => c.header,
+            headerLabel: columnLabel(c),
+            Cell: ({ row }: AnalyticalTableCellInstance) => (
+                <span className={styles.gridCell}>
+                    {autoFit ? (
+                        <span ref={measureActions} style={{ display: 'inline-flex', width: 'max-content' }}>
+                            {c.render(row.original as Row)}
+                        </span>
+                    ) : (
+                        c.render(row.original as Row)
+                    )}
+                </span>
+            ),
+            minWidth: typeof c.minWidth === 'number' ? c.minWidth : width,
+            width,
+            hAlign: c.align === 'right' ? 'End' : c.align === 'center' ? 'Center' : 'Begin',
+            vAlign: 'Middle',
+            disableSortBy: !c.sort,
+            disableResizing: c.key === 'actions',
+            disableDragAndDrop: c.key === 'actions',
+        };
+    });
     const rowKeys = new Set(rows.map((r) => String(getRowKey(r))));
 
     const shownCount = count ?? rows.length;
