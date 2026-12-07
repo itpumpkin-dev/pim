@@ -57,7 +57,7 @@ export function ListReportPage({ title, description, summary, snappedSummary, va
                     actionsBar={actions ? <span className={styles.actions}>{actions}</span> : undefined}
                 />
             }
-            headerArea={filterBar ? <DynamicPageHeader>{filterBar}</DynamicPageHeader> : undefined}
+            headerArea={filterBar ? <DynamicPageHeader className={styles.header}>{filterBar}</DynamicPageHeader> : undefined}
         >
             <div className={styles.content}>
                 {before}

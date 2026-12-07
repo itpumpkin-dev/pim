@@ -36,6 +36,17 @@ const PRIORITY_IMPORTANCE: Record<FioriColumnPriority, number> = { always: 3, hi
  */
 const PRIORITY_MIN_WIDTH: Record<FioriColumnPriority, string> = { always: '6rem', high: '8rem', medium: '10rem', low: '12rem' };
 
+/**
+ * Row-action columns (key 'actions') default to `max-content`: UI5's Table
+ * builds its grid as `minmax(minWidth, 1fr)`, so the column is never narrower
+ * than its buttons. With the 6rem tier default only two buttons fit — the rest
+ * overflowed to the left and the first one (Edit) was painted over by the
+ * previous column. UI5 pops columns in on real overflow, so a wider actions
+ * column just makes lower-priority columns move into the pop-in area sooner.
+ */
+const columnMinWidth = <Row,>(column: FioriResponsiveColumn<Row>, priority: FioriColumnPriority) =>
+    toCssSize(column.minWidth) ?? (column.key === 'actions' && column.width === undefined ? 'max-content' : PRIORITY_MIN_WIDTH[priority]);
+
 const ALIGN: Record<'left' | 'right' | 'center', 'Left' | 'Right' | 'Center'> = { left: 'Left', right: 'Right', center: 'Center' };
 
 const toCssSize = (value: number | string | undefined) => (typeof value === 'number' ? `${value}px` : value);
@@ -215,7 +226,7 @@ function FioriResponsiveTableInner<Row>({
                                 importance={PRIORITY_IMPORTANCE[priority]}
                                 horizontalAlign={column.align ? ALIGN[column.align] : undefined}
                                 width={toCssSize(column.width)}
-                                minWidth={toCssSize(column.minWidth) ?? PRIORITY_MIN_WIDTH[priority]}
+                                minWidth={columnMinWidth(column, priority)}
                                 popinHidden={column.hideInPopin}
                                 popinText={column.popinText ?? (typeof column.header === 'string' ? column.header : undefined)}
                                 sortIndicator={column.sort ? sortIndicator(column.sort) : undefined}

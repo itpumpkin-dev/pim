@@ -413,6 +413,10 @@ export function SmartTable<Row>({
                         }}
                         visibleRowCountMode="Fixed"
                         visibleRows={fill ? gridRows : Math.max(1, Math.min(rows.length, 15))}
+                        // a short page (e.g. 10 per page on a tall screen) would otherwise shrink the
+                        // table to its rows and leave a blank strip under the card — pad with empty
+                        // rows down to the bottom of the screen (AutoWithEmptyRows look)
+                        minRows={fill ? gridRows : undefined}
                         rowHeight={rowHeight}
                         scaleWidthMode="Smart"
                         sortable
