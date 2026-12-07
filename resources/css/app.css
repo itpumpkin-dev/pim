@@ -63,17 +63,17 @@ body {
  * html[data-appearance] is set from the appearance toggle (app.tsx).
  */
 :root {
-    --pim-shell-bg: #e6edf6;
-    --pim-shell-text: #1b3a72;
+    --pim-shell-bg: #223548;
+    --pim-shell-text: #ffffff;
     --pim-shell-border: #e6edf6;
     --pim-shell-hover: rgb(27 58 114 / 0.08);
     --pim-shell-active: rgb(27 58 114 / 0.15);
-    --pim-shell-field-bg: #ffffff;
-    --pim-shell-field-border: #9fb3d1;
-    --pim-shell-field-placeholder: #5d6f8e;
+    --pim-shell-field-bg: #223548;
+    --pim-shell-field-border: #ffffff;
+    --pim-shell-field-placeholder: #ffffff;
 
-    --pim-crumb-bg: #c8d9f0;
-    --pim-crumb-border: #c8d9f0;
+    --pim-crumb-bg: #ffffff;
+    --pim-crumb-border: #e1e3e6;
     --pim-crumb-text: #1b3a72;
     --pim-crumb-label: #3c5684;
     --pim-crumb-link-hover: #0b2a66;
@@ -85,7 +85,7 @@ body {
     --pim-nav-label: #5d6f8e;
     --pim-nav-hover: #e6edf6;
     --pim-nav-active: #d6e3f4;
-    --pim-nav-selected: #c8d9f0;
+    --pim-nav-selected: #ebf8ff;
     --pim-nav-selected-hover: #bcd0ec;
     --pim-nav-highlight: #1b3a72;
 }
@@ -164,8 +164,8 @@ ui5-side-navigation {
 .shellbar-logo-tile {
     display: inline-flex;
     align-items: center;
-    padding: 0.125rem 0.375rem;
-    background: #ffffff;
+    /* padding: 0.125rem 0.375rem; */
+    /* background: #ffffff; */
     border-radius: 0.375rem;
 }
 
