@@ -7,12 +7,16 @@ import {
 import { ShopeeBrandMappingPanel } from '@/components/catalog/shopee-brand-mapping-panel';
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { useFioriConfirm } from '@/components/fiori-message-box';
-import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
 import { MarketplaceCategoryPicker } from '@/components/marketplace-category-picker';
 import { TimelinePanel } from '@/components/timeline-panel';
 import AppLayout from '@/layouts/app-layout';
 import { xsrfToken } from '@/lib/csrf';
-import { FioriBusyIndicator, FioriStatus, useFioriBusy } from '@/lib/fiori-style';
+import { FioriStatus, useFioriBusy } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/accept.js';
@@ -26,7 +30,7 @@ import '@ui5/webcomponents-icons/dist/nav-back.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/synchronize.js';
 import '@ui5/webcomponents-icons/dist/upload.js';
-import { Bar, Button, CheckBox, Dialog, Link, SegmentedButton, SegmentedButtonItem, Tab, TabContainer, Title } from '@ui5/webcomponents-react';
+import { Bar, Button, CheckBox, Dialog, FilterGroupItem, Link, Option, Select, Tab, TabContainer, Title } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -40,12 +44,10 @@ import {
     LockedNotice,
     MappingCell,
     MappingFieldLabel,
+    MappingPlatformSwitch,
     MappingRow,
     MappingTable,
     OptionMappingStatus,
-    PageHeader,
-    Pager,
-    SearchField,
     SectionCard,
     SectionHeading,
     Spinner,
@@ -53,7 +55,6 @@ import {
     useMediaQuery,
     ValueRows,
     VStack,
-    MappingPlatformSwitch,
 } from './marketplace-ui';
 import styles from './marketplace.module.css';
 import { MatchedListingCell, type ProductMatching } from './matched-listing-cell';
@@ -118,15 +119,6 @@ interface ProductDetailSyncHistoryRow {
     created_at: string;
 }
 
-/** ทุกร้าน Shopee ที่มีในระบบ (ไม่ใช่แค่ร้านที่สินค้านี้ publish อยู่แล้ว) — ให้แท็บ "ร้านค้า" ติ๊ก publish/push/deactivate ได้เองในที่เดียว */
-interface ProductDetailShop {
-    id: number;
-    name: string;
-    published: boolean;
-    is_live: boolean;
-    last_synced_at: string | null;
-}
-
 interface ProductDetailPlatformField {
     label: string;
     /** null = ยังไม่มีค่าให้ส่ง (attribute ยังไม่ได้ map หรือ map แล้วแต่ค่าว่าง) */
@@ -147,7 +139,6 @@ interface ProductDetailData {
     platform_fields: ProductDetailPlatformField[];
     platform_images: string[];
     sync_history: ProductDetailSyncHistoryRow[];
-    shopee_shops: ProductDetailShop[];
 }
 
 interface PaginatedData<T> {
@@ -288,8 +279,6 @@ export default function ShopeeProductsMapping({ products, stats, filters }: Prop
     const [loadingDetail, setLoadingDetail] = useState(false);
     const [detailTab, setDetailTab] = useState(0);
     const [detailPushResult, setDetailPushResult] = useState<{ severity: 'success' | 'error'; message: string } | null>(null);
-    // ร้านที่กำลังติ๊ก publish/unpublish อยู่
-    const [togglingShopId, setTogglingShopId] = useState<number | null>(null);
 
     // สินค้าที่ drawer "กำลังเปิดดูอยู่จริง" ตอนนี้ — แยกจาก detailProductId (state)
     // เพราะ closure ของ refreshDetail ด้านล่างถูกสร้างไว้
@@ -306,9 +295,6 @@ export default function ShopeeProductsMapping({ products, stats, filters }: Prop
         setDetailData(null);
         setDetailTab(0);
         setDetailPushResult(null);
-        // เผื่อสินค้าตัวก่อนหน้ายังมี poll ค้างอยู่ตอนสลับมาที่นี่ — รีเซ็ตสถานะ
-        // ปุ่มต่างๆ ของ sidebar ใหม่ให้เริ่มจากปกติเสมอ ไม่ใช่ค้างจากสินค้าเดิม
-        setTogglingShopId(null);
         setLoadingDetail(true);
         fetch(`/catalog/marketplace/shopee/products/${productId}/detail`, { headers: { Accept: 'application/json' } })
             .then((res) => (res.ok ? res.json() : null))
@@ -329,51 +315,6 @@ export default function ShopeeProductsMapping({ products, stats, filters }: Prop
         setDetailProductId(null);
         setDetailData(null);
         setDetailPushResult(null);
-    };
-
-    // เรียกใหม่แบบเงียบๆ (ไม่เคลียร์ detailData/เปิด loading spinner ก่อน) —
-    // ใช้หลัง toggle publish/push เสร็จ เพื่อให้ค่า attribute/ประวัติ sync/สถานะ
-    // ร้านที่โชว์อยู่ใน drawer อัปเดตเป็นสถานะล่าสุดโดยไม่กระพริบทั้ง panel
-    const refreshDetail = (productId: number) => {
-        fetch(`/catalog/marketplace/shopee/products/${productId}/detail`, { headers: { Accept: 'application/json' } })
-            .then((res) => (res.ok ? res.json() : null))
-            .then((body: ProductDetailData | null) => {
-                if (body && detailProductIdRef.current === productId) {
-                    setDetailData(body);
-                }
-            });
-    };
-
-    // ปุ่ม checkbox publish/unpublish ต่อร้านใน "แท็บร้านค้า" — เขียนผ่าน
-    // ProductController::toggleShopPublished() (endpoint ใหม่ที่ปลอดภัยให้เรียก
-    // จากหน้าที่รู้จักแค่ร้านของ platform เดียว ต่างจาก updateChannels() ที่
-    // sync() ทั้งชุดของทุก platform) แล้ว refresh sidebar เงียบๆ
-    const toggleShopPublished = (shopId: number, published: boolean) => {
-        const productId = detailProductId;
-        if (!productId) return;
-        setTogglingShopId(shopId);
-        fetch(`/catalog/products/${productId}/shops/${shopId}/toggle-published`, {
-            method: 'POST',
-            headers: { 'X-XSRF-TOKEN': xsrfToken(), 'Content-Type': 'application/json', Accept: 'application/json' },
-            body: JSON.stringify({ published }),
-        })
-            .then((res) => {
-                if (!res.ok) throw new Error();
-                if (detailProductIdRef.current === productId) {
-                    refreshDetail(productId);
-                    router.reload({ only: ['products'] });
-                }
-            })
-            .catch(() => {
-                if (detailProductIdRef.current === productId) {
-                    setDetailPushResult({ severity: 'error', message: 'บันทึกสถานะ publish ไม่สำเร็จ' });
-                }
-            })
-            .finally(() => {
-                if (detailProductIdRef.current === productId) {
-                    setTogglingShopId(null);
-                }
-            });
     };
 
     // Category mapping section state
@@ -481,6 +422,17 @@ export default function ShopeeProductsMapping({ products, stats, filters }: Prop
         router.get(
             '/catalog/marketplace/shopee/products',
             { search, ids: idsParam, matching: value, filter, per_page: perPage },
+            { preserveState: true, ...navEvents },
+        );
+    };
+
+    // a saved view (SmartFilterBar) sets both filters at once
+    const applyFilters = (nextFilter: ProductFilter, nextMatching: MatchingFilter) => {
+        setFilter(nextFilter);
+        setMatching(nextMatching);
+        router.get(
+            '/catalog/marketplace/shopee/products',
+            { search, ids: idsParam, matching: nextMatching, filter: nextFilter, per_page: perPage },
             { preserveState: true, ...navEvents },
         );
     };
@@ -1698,26 +1650,60 @@ export default function ShopeeProductsMapping({ products, stats, filters }: Prop
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="แมปสินค้า Shopee" />
-            <div className={styles.page}>
-                {/* ──── Page Header ──── */}
-                <PageHeader
-                    title={`สินค้า (${products.total})`}
-                    subtitle="จัดการการแมปหมวดหมู่และ Attributes ของ Shopee ตั้งแต่ระดับสินค้า"
-                    actions={
-                        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                            <MappingPlatformSwitch current="shopee" />
-                            <Button
-                                design="Transparent"
-                                icon="nav-back"
-                                onClick={() => router.visit('/catalog/marketplace/product-master?platform=shopee')}
-                            >
-                                Shopee Hub
-                            </Button>
-                        </div>
-                    }
-                />
-
-                {/* ──── Stat KPI Tiles ──── */}
+            <ListReportPage
+                title="สินค้า (Product Mapping) — Shopee"
+                description="จัดการการแมปหมวดหมู่และ Attributes ของ Shopee ตั้งแต่ระดับสินค้า"
+                actions={
+                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <MappingPlatformSwitch current="shopee" />
+                        <Button
+                            design="Transparent"
+                            icon="nav-back"
+                            onClick={() => router.visit('/catalog/marketplace/product-master?platform=shopee')}
+                        >
+                            Shopee Hub
+                        </Button>
+                    </div>
+                }
+                filterBar={
+                    <SearchFilterBar
+                        id="shopee-products"
+                        search={search}
+                        onSearchChange={setSearch}
+                        searchPlaceholder="ค้นหาตามชื่อสินค้า หรือ SKU..."
+                        activeCount={(filter !== 'all' ? 1 : 0) + (matching !== 'all' ? 1 : 0)}
+                        variantValue={{ filter, matching }}
+                        variantStandard={{ filter: 'all', matching: 'all' }}
+                        onApplyVariant={(v) => applyFilters((v.filter as ProductFilter) ?? 'all', (v.matching as MatchingFilter) ?? 'all')}
+                        filters={
+                            <>
+                                <FilterGroupItem filterKey="filter" label="การแมป Category" active={filter !== 'all'}>
+                                    <Select
+                                        accessibleName="การแมป Category"
+                                        value={filter}
+                                        onChange={(e) => applyFilter((e.detail.selectedOption.value ?? 'all') as ProductFilter)}
+                                    >
+                                        <Option value="all">ทั้งหมด ({stats.total})</Option>
+                                        <Option value="mapped">แมปแล้ว ({stats.mapped})</Option>
+                                        <Option value="unmapped">ยังไม่ได้แมป ({stats.unmapped})</Option>
+                                    </Select>
+                                </FilterGroupItem>
+                                <FilterGroupItem filterKey="matching" label="Product Matching" active={matching !== 'all'}>
+                                    <Select
+                                        accessibleName="Product Matching"
+                                        value={matching}
+                                        onChange={(e) => applyMatching((e.detail.selectedOption.value ?? 'all') as MatchingFilter)}
+                                    >
+                                        <Option value="all">ทั้งหมด</Option>
+                                        <Option value="matched">จับคู่แล้ว ({stats.matched})</Option>
+                                        <Option value="unmatched">ยังไม่จับคู่ ({stats.not_matched})</Option>
+                                    </Select>
+                                </FilterGroupItem>
+                            </>
+                        }
+                    />
+                }
+            >
                 <KpiTiles<ProductFilter>
                     tiles={[
                         { label: 'สินค้าทั้งหมด', value: stats.total, filterValue: 'all' },
@@ -1727,103 +1713,45 @@ export default function ShopeeProductsMapping({ products, stats, filters }: Prop
                     active={filter}
                     onSelect={applyFilter}
                 />
-
-                {/* ──── Table Card (Toolbar + Data + Pagination) ──── */}
-                <div className={styles.card}>
-                    {/* Toolbar */}
-                    <div className={styles.toolbar}>
-                        <div className={styles.toolbarStart}>
-                            <SearchField value={search} onChange={setSearch} placeholder="ค้นหาตามชื่อสินค้า หรือ SKU..." />
-                            <SegmentedButton
-                                accessibleName="Filter"
-                                onSelectionChange={(e) => {
-                                    const val = (e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.filter as ProductFilter | undefined;
-                                    if (val) applyFilter(val);
-                                }}
-                            >
-                                <SegmentedButtonItem data-filter="all" selected={filter === 'all'}>
-                                    ทั้งหมด ({stats.total})
-                                </SegmentedButtonItem>
-                                <SegmentedButtonItem data-filter="mapped" selected={filter === 'mapped'}>
-                                    แมปแล้ว ({stats.mapped})
-                                </SegmentedButtonItem>
-                                <SegmentedButtonItem data-filter="unmapped" selected={filter === 'unmapped'}>
-                                    ยังไม่ได้แมป ({stats.unmapped})
-                                </SegmentedButtonItem>
-                            </SegmentedButton>
-                            <SegmentedButton
-                                accessibleName="Matching"
-                                onSelectionChange={(e) => {
-                                    const val = (e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.matching as
-                                        | MatchingFilter
-                                        | undefined;
-                                    if (val) applyMatching(val);
-                                }}
-                            >
-                                <SegmentedButtonItem data-matching="all" selected={matching === 'all'} tooltip="Product Matching: ทั้งหมด">
-                                    Matching: ทั้งหมด
-                                </SegmentedButtonItem>
-                                <SegmentedButtonItem data-matching="matched" selected={matching === 'matched'}>
-                                    จับคู่แล้ว ({stats.matched})
-                                </SegmentedButtonItem>
-                                <SegmentedButtonItem data-matching="unmatched" selected={matching === 'unmatched'}>
-                                    ยังไม่จับคู่ ({stats.not_matched})
-                                </SegmentedButtonItem>
-                            </SegmentedButton>
-                        </div>
-
-                        {/* Pagination controls — same pattern as products/index.tsx */}
-                        <Pager
+                {idsParam && (
+                    <FioriMessageStrip severity="information">
+                        แสดงเฉพาะ {filters.ids?.length} สินค้าที่เลือกมาจาก Marketplace Product Master{' '}
+                        <Link
+                            onClick={() =>
+                                router.get(
+                                    '/catalog/marketplace/shopee/products',
+                                    { search, matching, filter, per_page: perPage },
+                                    { preserveState: true, ...navEvents },
+                                )
+                            }
+                        >
+                            แสดงทั้งหมด
+                        </Link>
+                    </FioriMessageStrip>
+                )}
+                <SmartTable
+                    tableId="shopee-products"
+                    title="สินค้า"
+                    count={products.total}
+                    columns={columns}
+                    rows={products.data}
+                    getRowKey={(row: ProductRow) => row.id}
+                    rowHeight={64}
+                    loading={showNavBusy}
+                    emptyMessage="ไม่พบสินค้าที่ตรงตามเงื่อนไข"
+                    footer={<Caption>{tGrid('totalCount', { count: products.total })}</Caption>}
+                    toolbarEnd={
+                        <ListPager
                             currentPage={currentPage}
                             lastPage={lastPage}
+                            onPageChange={goToPage}
                             perPage={perPage}
-                            perPageLabel={tGrid('perPage') || 'ต่อหน้า'}
+                            perPageOptions={[10, 25, 50, 100]}
                             onPerPageChange={handlePerPageChange}
-                            onGoToPage={goToPage}
                         />
-                    </div>
-
-                    <div className={styles.divider} />
-
-                    {idsParam && (
-                        <FioriMessageStrip severity="information" style={{ margin: '0.75rem 1.25rem 0' }}>
-                            แสดงเฉพาะ {filters.ids?.length} สินค้าที่เลือกมาจาก Marketplace Product Master{' '}
-                            <Link
-                                onClick={() =>
-                                    router.get(
-                                        '/catalog/marketplace/shopee/products',
-                                        { search, matching, filter, per_page: perPage },
-                                        { preserveState: true, ...navEvents },
-                                    )
-                                }
-                            >
-                                แสดงทั้งหมด
-                            </Link>
-                        </FioriMessageStrip>
-                    )}
-
-                    {/* Data Table — busy layer ทับระหว่างโหลดแบบ in-place */}
-                    <div className={styles.busyArea} aria-busy={navigating}>
-                        {showNavBusy && (
-                            <div className={styles.busyLayer}>
-                                <FioriBusyIndicator size="M" />
-                            </div>
-                        )}
-                        <FioriResponsiveTable
-                            variant="plain"
-                            columns={columns}
-                            rows={products.data}
-                            getRowKey={(row: ProductRow) => row.id}
-                            emptyMessage="ไม่พบสินค้าที่ตรงตามเงื่อนไข"
-                        />
-                    </div>
-
-                    {/* Footer info */}
-                    <div className={styles.footer}>
-                        <Caption>{tGrid('totalCount', { count: products.total })}</Caption>
-                    </div>
-                </div>
-            </div>
+                    }
+                />
+            </ListReportPage>
 
             {/* ──────────────────────────────────────────────────────────────
                 Quick-view sidebar — เปิดจากปุ่มลูกศรในตาราง (openDetail()) คนละ
@@ -1892,8 +1820,7 @@ export default function ShopeeProductsMapping({ products, stats, filters }: Prop
                         <TabContainer collapsed onTabSelect={(e) => setDetailTab(e.detail.tabIndex)}>
                             <Tab text="Attribute" selected={detailTab === 0} />
                             <Tab text="ข้อมูลสินค้า (Platform)" selected={detailTab === 1} />
-                            <Tab text="ร้านค้า" selected={detailTab === 2} />
-                            <Tab text="ประวัติ Sync" selected={detailTab === 3} />
+                            <Tab text="ประวัติ Sync" selected={detailTab === 2} />
                         </TabContainer>
 
                         {/* Body */}
@@ -1924,43 +1851,6 @@ export default function ShopeeProductsMapping({ products, stats, filters }: Prop
                                         <ImageThumbs urls={detailData.platform_images} size={72} alt={(idx) => `รูปสินค้า ${idx + 1}`} />
                                     )}
                                 </>
-                            ) : detailTab === 2 ? (
-                                <VStack gap="0.5rem">
-                                    <FioriMessageStrip severity="information">
-                                        Push / ปิดการขาย / เช็คสถานะ ย้ายไปอยู่ที่ step &quot;Push ไป Shopee&quot; ของหน้า Map สินค้าแล้ว{' '}
-                                        <Link
-                                            onClick={() => {
-                                                const row = products.data.find((r) => r.id === detailProductId);
-                                                if (row) openProductAt(row, PUSH_SECTION_INDEX);
-                                            }}
-                                        >
-                                            ไปที่ step Push
-                                        </Link>
-                                    </FioriMessageStrip>
-                                    {detailData.shopee_shops.map((shop) => (
-                                        <div
-                                            key={shop.id}
-                                            className={styles.listCard}
-                                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}
-                                        >
-                                            <HStack gap="0.5rem" style={{ minWidth: 0 }}>
-                                                <CheckBox
-                                                    accessibleName={shop.name}
-                                                    checked={shop.published}
-                                                    disabled={togglingShopId === shop.id}
-                                                    onChange={() => toggleShopPublished(shop.id, !shop.published)}
-                                                />
-                                                <Body style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                                    {shop.name}
-                                                </Body>
-                                                {shop.is_live && <FioriStatus label="Live" tone="success" />}
-                                            </HStack>
-                                        </div>
-                                    ))}
-                                    {detailData.shopee_shops.length === 0 && (
-                                        <Body style={{ color: TONE_TEXT.neutral }}>ยังไม่มีร้าน Shopee เชื่อมต่อไว้ในระบบเลย</Body>
-                                    )}
-                                </VStack>
                             ) : (
                                 <VStack gap="0.75rem">
                                     {detailData.sync_history.length === 0 && (

@@ -484,7 +484,9 @@ export function ProductMatchingDetailDialog({
                 open={listing !== null}
                 onClose={onClose}
                 stretch={isNarrow}
-                style={isNarrow ? undefined : { width: 'min(1040px, calc(100vw - 2rem))' }}
+                // text-align: the dialog is often rendered inside a centred table
+                // cell (matched-listing-cell) and would inherit text-align: center
+                style={isNarrow ? { textAlign: 'start' } : { textAlign: 'start', width: 'min(1040px, calc(100vw - 2rem))' }}
                 accessibleName="รายละเอียดสินค้าบนแพลตฟอร์ม"
                 header={header}
                 footer={

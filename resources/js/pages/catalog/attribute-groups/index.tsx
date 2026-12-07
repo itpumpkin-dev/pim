@@ -1,6 +1,10 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
-import { GridFilterDrawer, type FilterValue } from '@/components/grid-filter-drawer';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FilterValue } from '@/components/grid-filter-drawer';
+import { GridFilterBar } from '@/components/list-report/grid-filter-bar';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
@@ -13,7 +17,7 @@ import '@ui5/webcomponents-icons/dist/slim-arrow-left.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
-import { Button, FlexBox, Icon, Input, Option, Select, Text, Title } from '@ui5/webcomponents-react';
+import { Button, FlexBox, Text } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -72,7 +76,6 @@ export default function AttributeGroupIndex({ gridConfig, gridData, filters }: P
     const [deleteUsage, setDeleteUsage] = useState<{ family_count: number; attribute_count: number; product_value_count: number } | null>(null);
     const [deleteUsageLoading, setDeleteUsageLoading] = useState(false);
     const [activeFilters, setActiveFilters] = useState<Record<string, FilterValue>>(filters.filters ?? {});
-    const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
     const firstRender = useRef(true);
 
     useEffect(() => {
@@ -173,97 +176,47 @@ export default function AttributeGroupIndex({ gridConfig, gridData, filters }: P
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tCatalog('attributeGroupsTitle')} />
-            <div style={{ padding: 'clamp(1rem, 3vw, 2rem)', background: 'var(--sapBackgroundColor)', minHeight: '100%', boxSizing: 'border-box' }}>
-                {/* หัวข้อและปุ่มสร้างใหม่ */}
-                <FlexBox justifyContent="SpaceBetween" alignItems="Center" wrap="Wrap" style={{ gap: '0.75rem', marginBottom: '1.5rem' }}>
-                    <div>
-                        <Title level="H3">{tCatalog('attributeGroupsTitle')}</Title>
-                        <Text style={{ color: 'var(--sapContent_LabelColor)', marginTop: '0.125rem', display: 'block' }}>
-                            {t('results', { count: gridData.total })}
-                        </Text>
-                    </div>
-                    {canCreate && (
+            <ListReportPage
+                title={tCatalog('attributeGroupsTitle')}
+                actions={
+                    canCreate && (
                         <Button design="Emphasized" icon="add" onClick={() => router.visit('/catalog/attributeGroups/create')}>
                             {tCatalog('createAttributeGroup')}
                         </Button>
-                    )}
-                </FlexBox>
-
-                {/* การ์ดตาราง: รวม toolbar + หัวตาราง + แถวข้อมูล ไว้บนพื้นผิว "Table" แบบ Fiori เดียวกัน */}
-                <div
-                    style={{
-                        background: 'var(--sapGroup_ContentBackground)',
-                        border: '1px solid var(--sapGroup_ContentBorderColor)',
-                        borderRadius: 'var(--sapElement_BorderCornerRadius)',
-                        overflow: 'hidden',
-                    }}
-                >
-                    {/* แถบเครื่องมือ */}
-                    <FlexBox justifyContent="SpaceBetween" alignItems="Center" wrap="Wrap" style={{ gap: '1rem', padding: '1rem' }}>
-                        <Input
-                            value={search}
-                            onInput={(e) => setSearch(e.target.value)}
-                            placeholder={tCatalog('search')}
-                            icon={<Icon name="search" />}
-                            style={{ minWidth: 240 }}
-                        />
-
-                        <FlexBox alignItems="Center" wrap="Wrap" style={{ gap: '0.75rem', rowGap: '0.5rem' }}>
-                            <Button icon="filter" onClick={() => setFilterDrawerOpen(true)}>
-                                {t('filter')}
-                                {Object.keys(activeFilters).length > 0 && ` (${Object.keys(activeFilters).length})`}
-                            </Button>
-
-                            <Select
-                                value={String(perPage)}
-                                onChange={(e) => handlePerPageChange(Number(e.detail.selectedOption.value))}
-                                style={{ width: '5rem' }}
-                            >
-                                <Option value="10">10</Option>
-                                <Option value="25">25</Option>
-                                <Option value="50">50</Option>
-                            </Select>
-
-                            <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('perPage')}</Text>
-                            <Text>{currentPage}</Text>
-                            <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('pageOf', { lastPage })}</Text>
-
-                            <FlexBox style={{ gap: '0.125rem' }}>
-                                <Button design="Transparent" icon="sys-first-page" disabled={currentPage <= 1} onClick={() => goToPage(1)} />
-                                <Button
-                                    design="Transparent"
-                                    icon="slim-arrow-left"
-                                    disabled={currentPage <= 1}
-                                    onClick={() => goToPage(currentPage - 1)}
-                                />
-                                <Button
-                                    design="Transparent"
-                                    icon="slim-arrow-right"
-                                    disabled={currentPage >= lastPage}
-                                    onClick={() => goToPage(currentPage + 1)}
-                                />
-                                <Button
-                                    design="Transparent"
-                                    icon="sys-last-page"
-                                    disabled={currentPage >= lastPage}
-                                    onClick={() => goToPage(lastPage)}
-                                />
-                            </FlexBox>
-                        </FlexBox>
-                    </FlexBox>
-
-                    <div style={{ borderTop: '1px solid var(--sapGroup_ContentBorderColor)' }} />
-
-                    {/* ตาราง */}
-                    <FioriResponsiveTable
-                        variant="plain"
-                        columns={columns}
-                        rows={gridData.data}
-                        getRowKey={(row) => row.id}
-                        emptyMessage={tCatalog('noAttributeGroupsFound')}
+                    )
+                }
+                filterBar={
+                    <GridFilterBar
+                        columns={gridConfig.columns}
+                        value={activeFilters}
+                        onApply={applyFilters}
+                        search={search}
+                        onSearchChange={setSearch}
+                        searchPlaceholder={tCatalog('search')}
+                        t={t}
                     />
-                </div>
-            </div>
+                }
+            >
+                <SmartTable
+                    tableId="attribute-groups"
+                    title={tCatalog('attributeGroupsTitle')}
+                    count={gridData.total}
+                    columns={columns}
+                    rows={gridData.data}
+                    getRowKey={(row) => row.id}
+                    emptyMessage={tCatalog('noAttributeGroupsFound')}
+                    toolbarEnd={
+                        <ListPager
+                            currentPage={currentPage}
+                            lastPage={lastPage}
+                            onPageChange={goToPage}
+                            perPage={perPage}
+                            perPageOptions={[10, 25, 50]}
+                            onPerPageChange={handlePerPageChange}
+                        />
+                    }
+                />
+            </ListReportPage>
 
             {/* ไดอะล็อกยืนยันการลบ */}
             <FioriMessageBox
@@ -303,14 +256,6 @@ export default function AttributeGroupIndex({ gridConfig, gridData, filters }: P
                     )}
                 </FlexBox>
             </FioriMessageBox>
-            <GridFilterDrawer
-                open={filterDrawerOpen}
-                onClose={() => setFilterDrawerOpen(false)}
-                columns={gridConfig.columns}
-                value={activeFilters}
-                onApply={applyFilters}
-                t={t}
-            />
         </AppLayout>
     );
 }

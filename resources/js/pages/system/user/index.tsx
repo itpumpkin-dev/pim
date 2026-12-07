@@ -1,16 +1,19 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
 import CreateUserDialog from '@/components/system/create-user-dialog';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
-import { MasterPagination } from '@/pages/catalog/master-crud';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/copy.js';
 import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/search.js';
-import { Button, FlexBox, Icon, Input, Option, Select, Title } from '@ui5/webcomponents-react';
+import { Button, FlexBox, Icon } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -174,50 +177,39 @@ export default function UserIndex({ gridConfig, gridData, filters, managerOption
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tSystem('usersCount', { count: gridData.total })} />
-            <div className={styles.page}>
-                <FlexBox justifyContent="SpaceBetween" alignItems="Start" wrap="Wrap" style={{ gap: '1rem', marginBottom: '1.5rem' }}>
-                    <div>
-                        <Title level="H4" size="H4">
-                            {tSystem('usersCount', { count: gridData.total })}
-                        </Title>
-                        <div style={{ marginTop: '1rem' }}>
-                            <Input
-                                placeholder={tSystem('searchByUsername')}
-                                value={search}
-                                icon={<Icon name="search" />}
-                                onInput={(e) => setSearch(e.target.value)}
-                                style={{ minWidth: 280 }}
-                            />
-                        </div>
-                    </div>
-                    {canCreate && (
-                        <div>
-                            <Button design="Emphasized" onClick={() => setCreateOpen(true)}>
-                                {tSystem('createUser')}
-                            </Button>
-                        </div>
-                    )}
-                </FlexBox>
+            <ListReportPage
+                title={tNav('users')}
+                actions={
+                    canCreate && (
+                        <Button design="Emphasized" icon="add" onClick={() => setCreateOpen(true)}>
+                            {tSystem('createUser')}
+                        </Button>
+                    )
+                }
+                filterBar={<SearchFilterBar search={search} onSearchChange={setSearch} searchPlaceholder={tSystem('searchByUsername')} />}
+            >
+                <SmartTable
+                    tableId="system-users"
+                    title={tNav('users')}
+                    count={gridData.total}
+                    columns={columns}
+                    rows={gridData.data}
+                    getRowKey={(row: UserRow) => row.id}
+                    emptyMessage={t('noDataFound')}
+                    toolbarEnd={
+                        <ListPager
+                            currentPage={currentPage}
+                            lastPage={lastPage}
+                            onPageChange={goToPage}
+                            perPage={perPage}
+                            perPageOptions={[10, 25, 50]}
+                            onPerPageChange={handlePerPageChange}
+                        />
+                    }
+                />
+            </ListReportPage>
 
-                <CreateUserDialog open={createOpen} onClose={() => setCreateOpen(false)} managerOptions={managerOptions} />
-
-                <FioriResponsiveTable columns={columns} rows={gridData.data} getRowKey={(row: UserRow) => row.id} emptyMessage={t('noDataFound')} />
-
-                <MasterPagination currentPage={currentPage} lastPage={lastPage} label={t('pageOf', { lastPage })} onPageChange={goToPage}>
-                    <Select
-                        style={{ width: '5rem' }}
-                        value={String(perPage)}
-                        accessibleName={t('perPage')}
-                        onChange={(e) => handlePerPageChange(Number(e.detail.selectedOption.value))}
-                    >
-                        {[10, 25, 50].map((n) => (
-                            <Option key={n} value={String(n)}>
-                                {n}
-                            </Option>
-                        ))}
-                    </Select>
-                </MasterPagination>
-            </div>
+            <CreateUserDialog open={createOpen} onClose={() => setCreateOpen(false)} managerOptions={managerOptions} />
             <FioriMessageBox
                 open={deleteUserId !== null}
                 onCancel={() => setDeleteUserId(null)}

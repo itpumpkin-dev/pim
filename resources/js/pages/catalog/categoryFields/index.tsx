@@ -1,6 +1,10 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
-import { GridFilterDrawer, type FilterValue, type GridColumn } from '@/components/grid-filter-drawer';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FilterValue, type GridColumn } from '@/components/grid-filter-drawer';
+import { GridFilterBar } from '@/components/list-report/grid-filter-bar';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SmartTable } from '@/components/list-report/smart-table';
 import { useLocale } from '@/hooks/use-locale';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
@@ -15,7 +19,7 @@ import '@ui5/webcomponents-icons/dist/slim-arrow-left.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
-import { Button, Icon, Input, Option, Select, Text, Title } from '@ui5/webcomponents-react';
+import { Button } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -70,7 +74,6 @@ export default function CategoryFieldIndex({ fields, filters, filterColumns }: P
     const [deleteFieldId, setDeleteFieldId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [activeFilters, setActiveFilters] = useState<Record<string, FilterValue>>(filters.filters ?? {});
-    const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
     const firstRender = useRef(true);
 
     useEffect(() => {
@@ -194,82 +197,51 @@ export default function CategoryFieldIndex({ fields, filters, filterColumns }: P
             : []),
     ];
 
-    const filterCount = Object.keys(activeFilters).length;
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tNav('categoryFields')} />
-            <div className={styles.page}>
-                <div className={styles.header}>
-                    <div className={styles.headerText}>
-                        <Title level="H3" wrappingType="Normal">
-                            {tNav('categoryFields')}
-                        </Title>
-                        <Text className={styles.subtitle}>{tGrid('results', { count: fields.total })}</Text>
-                    </div>
-                    {canCreate && (
-                        <div className={styles.actions}>
-                            <Button design="Emphasized" icon="add" onClick={() => router.visit('/catalog/categoryFields/create')}>
-                                Create Field
-                            </Button>
-                        </div>
-                    )}
-                </div>
-
-                <div className={styles.toolbar}>
-                    <Input
-                        className={styles.search}
-                        value={search}
-                        onInput={(event) => setSearch(event.target.value)}
-                        placeholder="Search fields..."
-                        icon={<Icon name="search" />}
-                        showClearIcon
-                    />
-
-                    <div className={styles.toolbarEnd}>
-                        <Button icon="filter" onClick={() => setFilterDrawerOpen(true)}>
-                            {tGrid('filter')}
-                            {filterCount > 0 && ` (${filterCount})`}
+            <ListReportPage
+                title={tNav('categoryFields')}
+                actions={
+                    canCreate && (
+                        <Button design="Emphasized" icon="add" onClick={() => router.visit('/catalog/categoryFields/create')}>
+                            Create Field
                         </Button>
-                        <Select
-                            className={styles.perPage}
-                            value={String(perPage)}
-                            accessibleName={tGrid('perPage')}
-                            onChange={(e) => handlePerPageChange(Number(e.detail.selectedOption.value))}
-                        >
-                            {PER_PAGE_OPTIONS.map((n) => (
-                                <Option key={n} value={String(n)}>
-                                    {n}
-                                </Option>
-                            ))}
-                        </Select>
-                        <Text className={styles.subtitle}>{tGrid('perPage')}</Text>
-
-                        <span className={styles.pageBox}>{currentPage}</span>
-
-                        <Text className={styles.subtitle}>{tGrid('pageOf', { lastPage })}</Text>
-
-                        <div className={styles.pager}>
-                            <Button design="Transparent" icon="sys-first-page" disabled={currentPage <= 1} onClick={() => goToPage(1)} />
-                            <Button
-                                design="Transparent"
-                                icon="slim-arrow-left"
-                                disabled={currentPage <= 1}
-                                onClick={() => goToPage(currentPage - 1)}
-                            />
-                            <Button
-                                design="Transparent"
-                                icon="slim-arrow-right"
-                                disabled={currentPage >= lastPage}
-                                onClick={() => goToPage(currentPage + 1)}
-                            />
-                            <Button design="Transparent" icon="sys-last-page" disabled={currentPage >= lastPage} onClick={() => goToPage(lastPage)} />
-                        </div>
-                    </div>
-                </div>
-
-                <FioriResponsiveTable columns={columns} rows={fields.data} getRowKey={(row) => row.id} emptyMessage="No category fields found." />
-            </div>
+                    )
+                }
+                filterBar={
+                    <GridFilterBar
+                        columns={filterColumns}
+                        value={activeFilters}
+                        onApply={applyFilters}
+                        search={search}
+                        onSearchChange={setSearch}
+                        searchPlaceholder="Search fields..."
+                        t={t}
+                    />
+                }
+            >
+                <SmartTable
+                    tableId="category-fields"
+                    title={tNav('categoryFields')}
+                    count={fields.total}
+                    columns={columns}
+                    rows={fields.data}
+                    getRowKey={(row) => row.id}
+                    emptyMessage="No category fields found."
+                    toolbarEnd={
+                        <ListPager
+                            currentPage={currentPage}
+                            lastPage={lastPage}
+                            onPageChange={goToPage}
+                            perPage={perPage}
+                            perPageOptions={PER_PAGE_OPTIONS}
+                            onPerPageChange={handlePerPageChange}
+                        />
+                    }
+                />
+            </ListReportPage>
 
             <FioriMessageBox
                 open={deleteFieldId !== null}
@@ -292,14 +264,6 @@ export default function CategoryFieldIndex({ fields, filters, filterColumns }: P
             >
                 Are you sure you want to delete this category field?
             </FioriMessageBox>
-            <GridFilterDrawer
-                open={filterDrawerOpen}
-                onClose={() => setFilterDrawerOpen(false)}
-                columns={filterColumns}
-                value={activeFilters}
-                onApply={applyFilters}
-                t={t}
-            />
         </AppLayout>
     );
 }

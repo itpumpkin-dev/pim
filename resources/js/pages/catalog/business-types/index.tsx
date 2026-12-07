@@ -1,5 +1,6 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -123,22 +124,25 @@ export default function BusinessTypeIndex({ businessTypes, filters }: Props) {
                 title={tNav('businessTypes')}
                 addLabel={t('createBusinessType')}
                 onAdd={canEdit ? () => router.visit('/catalog/business-types/create') : undefined}
+                filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('searchBusinessTypes')} />}
             >
-                <MasterListToolbar
-                    resultsLabel={tGrid('results', { count: businessTypes.total })}
-                    search={search}
-                    onSearchChange={setSearch}
-                    searchPlaceholder={t('searchBusinessTypes')}
-                />
-
-                <FioriResponsiveTable
+                <SmartTable
+                    tableId="business-types"
+                    title={tNav('businessTypes')}
+                    count={businessTypes.total}
                     columns={columns}
                     rows={businessTypes.data}
                     getRowKey={(row) => row.id}
                     emptyMessage={t('noBusinessTypesFound')}
+                    toolbarEnd={
+                        <MasterPagination
+                            currentPage={currentPage}
+                            lastPage={lastPage}
+                            label={tGrid('pageOf', { lastPage })}
+                            onPageChange={goToPage}
+                        />
+                    }
                 />
-
-                <MasterPagination currentPage={currentPage} lastPage={lastPage} label={tGrid('pageOf', { lastPage })} onPageChange={goToPage} />
             </MasterListPage>
 
             <FioriMessageBox

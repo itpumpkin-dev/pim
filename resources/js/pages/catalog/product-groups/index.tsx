@@ -3,13 +3,14 @@ import { DEFAULT_MASTER_THUMBNAIL } from '@/lib/default-thumbnail';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/picture.js';
-import { Link, Option, Select, Tag } from '@ui5/webcomponents-react';
+import { FilterGroupItem, Link, Option, Select, Tag } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ClickableThumbnail, ImagePreviewProvider } from '@/components/image-preview';
+import { SmartTable } from '@/components/list-report/smart-table';
 import { FioriStatus } from '@/lib/fiori-style';
 
 import { MasterListPage, MasterListToolbar, MasterPagination, masterStyles, RowActions, StrongText } from '../master-crud';
@@ -221,62 +222,90 @@ export default function ProductGroupIndex({ groups, categories, filters }: Props
                     title={tNav('productGroups')}
                     addLabel={t('createProductGroup')}
                     onAdd={canCreate ? () => router.visit('/catalog/product-groups/create') : undefined}
+                    filterBar={
+                        <MasterListToolbar
+                            search={search}
+                            onSearchChange={setSearch}
+                            searchPlaceholder={t('searchProductGroups')}
+                            activeCount={(category ? 1 : 0) + (platform ? 1 : 0)}
+                            variantValue={{ category, platform }}
+                            variantStandard={{ category: '', platform: '' }}
+                            onApplyVariant={(v) => {
+                                const nextCategory = typeof v.category === 'string' ? v.category : '';
+                                const nextPlatform = typeof v.platform === 'string' ? v.platform : '';
+                                setCategory(nextCategory);
+                                setPlatform(nextPlatform);
+                                router.get('/catalog/product-groups', query({ category: nextCategory, platform: nextPlatform }), {
+                                    preserveState: true,
+                                });
+                            }}
+                            filters={
+                                <>
+                                    <FilterGroupItem filterKey="category" label={t('category')} active={category !== ''}>
+                                        <Select
+                                            value={category}
+                                            accessibleName={t('category')}
+                                            onChange={(e) => applyCategory(e.detail.selectedOption.value ?? '')}
+                                        >
+                                            <Option value="">{t('allCategories')}</Option>
+                                            {categories.map((c) => (
+                                                <Option key={c.id} value={String(c.id)}>
+                                                    {c.name}
+                                                </Option>
+                                            ))}
+                                        </Select>
+                                    </FilterGroupItem>
+                                    <FilterGroupItem filterKey="platform" label={t('mappedPlatforms')} active={platform !== ''}>
+                                        <Select
+                                            value={platform}
+                                            accessibleName={t('mappedPlatforms')}
+                                            onChange={(e) => applyPlatform(e.detail.selectedOption.value ?? '')}
+                                        >
+                                            <Option value="">{t('allPlatforms')}</Option>
+                                            {PLATFORM_VALUES.map((p) => (
+                                                <Option key={p} value={p}>
+                                                    {PLATFORM_LABELS[p]}
+                                                </Option>
+                                            ))}
+                                            <Option value="mapped">{t('mappedToAny')}</Option>
+                                            <Option value="unmapped">{t('notMapped')}</Option>
+                                        </Select>
+                                    </FilterGroupItem>
+                                </>
+                            }
+                        />
+                    }
                 >
-                    <MasterListToolbar
-                        resultsLabel={tGrid('results', { count: groups.total })}
-                        search={search}
-                        onSearchChange={setSearch}
-                        searchPlaceholder={t('searchProductGroups')}
-                        end={
-                            <>
+                    <SmartTable
+                        tableId="product-groups"
+                        title={tNav('productGroups')}
+                        count={groups.total}
+                        columns={columns}
+                        rows={groups.data}
+                        getRowKey={(row) => row.id}
+                        emptyMessage={t('noProductGroupsFound')}
+                        toolbarEnd={
+                            <MasterPagination
+                                currentPage={currentPage}
+                                lastPage={lastPage}
+                                label={tGrid('pageOf', { lastPage })}
+                                onPageChange={goToPage}
+                            >
                                 <Select
-                                    style={{ minWidth: 200 }}
-                                    value={category}
-                                    accessibleName={t('category')}
-                                    onChange={(e) => applyCategory(e.detail.selectedOption.value ?? '')}
+                                    style={{ width: '5rem' }}
+                                    value={String(perPage)}
+                                    accessibleName={tGrid('perPage')}
+                                    onChange={(e) => handlePerPageChange(Number(e.detail.selectedOption.value))}
                                 >
-                                    <Option value="">{t('allCategories')}</Option>
-                                    {categories.map((c) => (
-                                        <Option key={c.id} value={String(c.id)}>
-                                            {c.name}
+                                    {[10, 15, 25, 50].map((n) => (
+                                        <Option key={n} value={String(n)}>
+                                            {n}
                                         </Option>
                                     ))}
                                 </Select>
-                                <Select
-                                    style={{ minWidth: 180 }}
-                                    value={platform}
-                                    accessibleName={t('mappedPlatforms')}
-                                    onChange={(e) => applyPlatform(e.detail.selectedOption.value ?? '')}
-                                >
-                                    <Option value="">{t('allPlatforms')}</Option>
-                                    {PLATFORM_VALUES.map((p) => (
-                                        <Option key={p} value={p}>
-                                            {PLATFORM_LABELS[p]}
-                                        </Option>
-                                    ))}
-                                    <Option value="mapped">{t('mappedToAny')}</Option>
-                                    <Option value="unmapped">{t('notMapped')}</Option>
-                                </Select>
-                            </>
+                            </MasterPagination>
                         }
                     />
-
-                    <FioriResponsiveTable columns={columns} rows={groups.data} getRowKey={(row) => row.id} emptyMessage={t('noProductGroupsFound')} />
-
-                    <MasterPagination currentPage={currentPage} lastPage={lastPage} label={tGrid('pageOf', { lastPage })} onPageChange={goToPage}>
-                        <Select
-                            style={{ width: '5rem' }}
-                            value={String(perPage)}
-                            accessibleName={tGrid('perPage')}
-                            onChange={(e) => handlePerPageChange(Number(e.detail.selectedOption.value))}
-                        >
-                            {[10, 15, 25, 50].map((n) => (
-                                <Option key={n} value={String(n)}>
-                                    {n}
-                                </Option>
-                            ))}
-                        </Select>
-                    </MasterPagination>
                 </MasterListPage>
 
                 <FioriMessageBox

@@ -1,0 +1,186 @@
+/* SAP Fiori List Report (DynamicPage + FilterBar) and SmartTable layout — see list-report-page.tsx / smart-table.tsx.
+   Looks come from UI5; this only lays the pieces out. */
+
+/* DynamicPage scrolls itself — fill what's left under <main>'s breadcrumb bar (flex column) */
+.dynamicPage {
+    flex: 1;
+    min-height: 0;
+    /* tighter than the UI5 defaults: title, header (FilterBar) and content */
+    --_ui5_dynamic_page_title_padding_top: 0.25rem;
+    --_ui5_dynamic_page_title_padding_bottom: 0.25rem;
+    --_ui5_dynamic_page_title_min_height: 3rem;
+    --_ui5_dynamic_page_header_padding_S: 0 1rem 0.25rem;
+    --_ui5_dynamic_page_header_padding_M: 0 2rem 0.25rem;
+    --_ui5_dynamic_page_header_padding_L: 0 2rem 0.25rem;
+    --_ui5_dynamic_page_header_padding_XL: 0 3rem 0.25rem;
+    --_ui5_dynamic_page_content_padding_S: 0.5rem 0 0;
+    --_ui5_dynamic_page_content_padding_M: 0.5rem 1rem 0;
+    --_ui5_dynamic_page_content_padding_L: 0.5rem 1rem 0;
+    --_ui5_dynamic_page_content_padding_XL: 0.5rem 2rem 0;
+}
+
+/* SmartFilterBar inside the DynamicPage header: the header already pads it — drop the
+   FilterBar's own 2rem side padding + shadow and tighten the toolbar / filter rows */
+.smartFilterBar {
+    padding: 0;
+    box-shadow: none;
+}
+
+.smartFilterBar > [class*='_filterBarHeader_'] {
+    min-height: 2.5rem;
+    padding-block-end: 0;
+}
+
+.smartFilterBar [class*='_filterArea_']:not([class*='_filterAreaClosed_']) {
+    padding-block-start: 0.25rem;
+    margin-block-end: 0.5rem;
+}
+
+.heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1rem;
+    min-width: 0;
+}
+
+/* the saved-view picker sits next to the page title, set off by a divider */
+.variantSlot {
+    display: inline-flex;
+    align-items: center;
+    padding-left: 1rem;
+    border-left: 1px solid var(--sapGroup_ContentBorderColor);
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+.subheading {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.content {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding-block: 0 0.5rem;
+}
+
+/* ---- SmartTable ---- */
+
+.card {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: var(--sapGroup_ContentBackground);
+    border: 1px solid var(--sapGroup_ContentBorderColor);
+    border-radius: var(--sapElement_BorderCornerRadius);
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.card > * {
+    flex-shrink: 0;
+}
+
+/* the table takes whatever height is left and scrolls inside itself */
+.card > .tableArea {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--sapGroup_ContentBorderColor);
+}
+
+.toolbarEnd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+/* the pager MasterPagination / Pager brings its own margins — keep it on the toolbar line */
+.toolbar .toolbarEnd > * {
+    margin: 0;
+}
+
+.tableArea {
+    position: relative;
+}
+
+/* filters changed but not applied yet → the table is covered until "Go" */
+.staleOverlay {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding-top: 3rem;
+    background: color-mix(in srgb, var(--sapBackgroundColor) 75%, transparent);
+    backdrop-filter: blur(1px);
+}
+
+.staleMessage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1rem 1.5rem;
+    background: var(--sapGroup_ContentBackground);
+    border: 1px solid var(--sapGroup_ContentBorderColor);
+    border-radius: var(--sapElement_BorderCornerRadius);
+    box-shadow: var(--sapContent_Shadow1);
+    text-align: center;
+}
+
+.footer {
+    padding: 0.5rem 1rem;
+    border-top: 1px solid var(--sapGroup_ContentBorderColor);
+}
+
+/* Responsive Table mode: same filled card, the table scrolls inside it */
+.responsiveScroll {
+    height: 100%;
+    overflow: auto;
+}
+
+/* the grid table's cells are plain flex boxes — keep cell content on one line, vertically centred */
+.gridCell {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+}
+
+/* criticality bar at the row start (Responsive Table mode; the grid table has its own row highlight) */
+.rowNegative {
+    box-shadow: inset 4px 0 0 var(--sapNegativeColor);
+}
+
+.rowCritical {
+    box-shadow: inset 4px 0 0 var(--sapCriticalColor);
+}
+
+.rowPositive {
+    box-shadow: inset 4px 0 0 var(--sapPositiveColor);
+}
+
+.rowInformation {
+    box-shadow: inset 4px 0 0 var(--sapInformativeColor);
+}

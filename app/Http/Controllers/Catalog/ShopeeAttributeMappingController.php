@@ -549,12 +549,9 @@ class ShopeeAttributeMappingController extends Controller
                 'created_at' => $job->created_at,
             ]);
 
-        // ทุกร้าน Shopee ที่มีในระบบ (ไม่ใช่แค่ร้านที่สินค้านี้ publish อยู่แล้ว) —
-        // ให้ sidebar ติ๊ก publish/unpublish ได้เองโดยไม่ต้องไปที่หน้า Edit
-        // Product ก่อน (ดู ProductController::toggleShopPublished()) พร้อม
-        // สถานะ live ล่าสุดต่อร้าน (จาก product_platform_shops.status ตัวเดียวกับ
-        // ที่หน้า Edit Product's Sales Channels panel ใช้โชว์ badge "Live") —
-        // mirror ของ LazadaAttributeMappingController::productDetail() เป๊ะ
+        // ร้าน Shopee ที่ผู้ใช้เข้าถึงได้ + แถว product_platform_shops ของสินค้านี้ —
+        // ใช้แค่หา channel ของราคา/ค่าในแท็บ "ข้อมูลสินค้า (Platform)" ด้านล่าง
+        // (ติ๊กเผยแพร่ต่อร้านอยู่ที่ step Push — PlatformPushController)
         $allShopeeShops = SalesPlatformShop::whereHas('platform', fn ($q) => $q->where('code', 'shopee'))
             ->orderBy('name')
             ->get(['id', 'name', 'channel_id', 'sales_platform_id'])
@@ -566,18 +563,6 @@ class ShopeeAttributeMappingController extends Controller
             ->whereIn('sales_platform_shop_id', $allShopeeShops->pluck('id'))
             ->get()
             ->keyBy('sales_platform_shop_id');
-
-        $shopeeShops = $allShopeeShops->map(function ($shop) use ($pivotByShopId) {
-            $pivot = $pivotByShopId->get($shop->id);
-
-            return [
-                'id' => $shop->id,
-                'name' => $shop->name,
-                'published' => $pivot !== null,
-                'is_live' => $pivot !== null && $pivot->status === 'live',
-                'last_synced_at' => $pivot->last_synced_at ?? null,
-            ];
-        });
 
         // "ข้อมูลสินค้า (Platform)" tab — ต่างจาก $attributeRows ด้านบน (custom
         // category attribute เฉพาะหมวดหมู่นี้ + แบรนด์) ตรงที่กลุ่มนี้คือฟิลด์ตายตัว
@@ -628,7 +613,6 @@ class ShopeeAttributeMappingController extends Controller
             'platform_fields' => $platformFields,
             'platform_images' => $platformImages,
             'sync_history' => $syncHistory,
-            'shopee_shops' => $shopeeShops,
         ]);
     }
 

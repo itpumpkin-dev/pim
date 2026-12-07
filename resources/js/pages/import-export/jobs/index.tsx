@@ -1,13 +1,16 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
-import PagePagination from '@/components/import-export/page-pagination';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SmartFilterBar } from '@/components/list-report/smart-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus, type FioriTone } from '@/lib/fiori-style';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/show.js';
 import '@ui5/webcomponents-icons/dist/sys-cancel.js';
-import { Button, Label, Option, Select, Title } from '@ui5/webcomponents-react';
+import { Button, FilterGroupItem, Option, Select } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from '../import-export.module.css';
@@ -223,25 +226,23 @@ export default function JobTrackerIndex({ jobs, filters }: Props) {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('jobTrackerTitle')} />
-            <div className={styles.page}>
-                <div style={{ marginBottom: '1.5rem' }}>
-                    <Title level="H3" size="H3" wrappingType="Normal">
-                        {t('jobTrackerTitle')}
-                    </Title>
-                    <div className={styles.secondaryText} style={{ marginTop: '0.125rem' }}>
-                        {tGrid('results', { count: jobs.total })}
-                    </div>
-                </div>
-
-                <div className={styles.card}>
-                    <div className={styles.toolbar} style={{ gap: '1rem' }}>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                            <Label for="job-status-filter" showColon={false}>
-                                {t('statusLabel')}
-                            </Label>
+            <ListReportPage
+                title={t('jobTrackerTitle')}
+                filterBar={
+                    <SmartFilterBar<{ status: string; job_type: string }>
+                        id="import-export-jobs"
+                        value={{ status, job_type: jobType }}
+                        standardValue={{ status: '', job_type: '' }}
+                        onApplyVariant={(v) => {
+                            setStatus(v.status);
+                            setJobType(v.job_type);
+                            applyFilters(v.status, v.job_type);
+                        }}
+                        activeCount={(status ? 1 : 0) + (jobType ? 1 : 0)}
+                    >
+                        <FilterGroupItem filterKey="status" label={t('statusLabel')} active={status !== ''}>
                             <Select
-                                id="job-status-filter"
-                                style={{ minWidth: 180 }}
+                                accessibleName={t('statusLabel')}
                                 value={status}
                                 onChange={(e) => {
                                     const value = e.detail.selectedOption.value ?? '';
@@ -255,14 +256,10 @@ export default function JobTrackerIndex({ jobs, filters }: Props) {
                                 <Option value="completed">{t('statusCompleted')}</Option>
                                 <Option value="failed">{t('statusFailed')}</Option>
                             </Select>
-                        </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                            <Label for="job-type-filter" showColon={false}>
-                                {t('jobType')}
-                            </Label>
+                        </FilterGroupItem>
+                        <FilterGroupItem filterKey="job_type" label={t('jobType')} active={jobType !== ''}>
                             <Select
-                                id="job-type-filter"
-                                style={{ minWidth: 180 }}
+                                accessibleName={t('jobType')}
                                 value={jobType}
                                 onChange={(e) => {
                                     const value = e.detail.selectedOption.value ?? '';
@@ -274,20 +271,21 @@ export default function JobTrackerIndex({ jobs, filters }: Props) {
                                 <Option value="import">{t('jobTypeImport')}</Option>
                                 <Option value="export">{t('jobTypeExport')}</Option>
                             </Select>
-                        </div>
-                    </div>
-
-                    <FioriResponsiveTable
-                        variant="plain"
-                        columns={columns}
-                        rows={jobs.data}
-                        getRowKey={(row) => row.id}
-                        emptyMessage={t('noJobsFound')}
-                    />
-                </div>
-
-                {jobs.last_page > 1 && <PagePagination count={jobs.last_page} page={jobs.current_page} onChange={handlePageChange} />}
-            </div>
+                        </FilterGroupItem>
+                    </SmartFilterBar>
+                }
+            >
+                <SmartTable
+                    tableId="import-export-jobs"
+                    title={t('jobTrackerTitle')}
+                    count={jobs.total}
+                    columns={columns}
+                    rows={jobs.data}
+                    getRowKey={(row) => row.id}
+                    emptyMessage={t('noJobsFound')}
+                    toolbarEnd={<ListPager currentPage={jobs.current_page} lastPage={jobs.last_page} onPageChange={handlePageChange} />}
+                />
+            </ListReportPage>
 
             <FioriMessageBox
                 open={cancelId !== null}

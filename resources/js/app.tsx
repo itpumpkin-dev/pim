@@ -14,6 +14,7 @@ import { PermissionsChangedToast } from './components/permissions-changed-toast'
 import { AppearanceProvider, useResolvedAppearance } from './hooks/use-appearance';
 import { useLocale, useSyncI18nLanguage } from './hooks/use-locale';
 import { initFocusModality } from './lib/focus-modality';
+import './lib/ui5-i18n-overrides';
 // import { LocaleProvider } from './hooks/use-locale';
 
 declare global {

@@ -1,5 +1,10 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
+import { useGridQuery } from '@/components/list-report/use-grid-query';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -13,11 +18,9 @@ import '@ui5/webcomponents-icons/dist/navigation-right-arrow.js';
 import '@ui5/webcomponents-icons/dist/open-command-field.js';
 import '@ui5/webcomponents-icons/dist/search.js';
 import '@ui5/webcomponents-icons/dist/translate.js';
-import { Button, Icon, Input, Title } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { Button } from '@ui5/webcomponents-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-
-import styles from './provider-pages.module.css';
 
 interface ProviderRow {
     id: number;
@@ -32,6 +35,7 @@ interface GridData {
     total: number;
     current_page?: number;
     last_page?: number;
+    per_page?: number;
 }
 interface Props {
     gridData: GridData;
@@ -53,27 +57,16 @@ export default function TranslationProviderIndex({ gridData, filters }: Props) {
     const canEdit = permissions.includes('translation_providers.edit_translation_providers') || true;
     const canDelete = permissions.includes('translation_providers.delete_translation_providers') || true;
 
-    const [search, setSearch] = useState(filters.search ?? '');
+    const { search, setSearch, goToPage, setPerPage } = useGridQuery({
+        url: '/system/translationProviders',
+        filters,
+        perPage: gridData.per_page,
+        sortable: () => false,
+    });
     const [deleteId, setDeleteId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [testingId, setTestingId] = useState<number | null>(null);
-    const firstRender = useRef(true);
 
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-
-        const timeout = setTimeout(() => {
-            router.get('/system/translationProviders', { search }, { preserveState: true, replace: true });
-        }, 300);
-
-        return () => clearTimeout(timeout);
-    }, [search]);
-
-    const currentPage = gridData.current_page ?? 1;
-    const lastPage = gridData.last_page ?? 1;
 
     // Column pop-in priority (SAP Fiori responsive table): name identifies
     // the row and always stays; type is important context and follows;
@@ -151,57 +144,37 @@ export default function TranslationProviderIndex({ gridData, filters }: Props) {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tSystem('translationProvidersTitle')} />
-            <div className={styles.page}>
-                <div className={styles.header}>
-                    <div>
-                        <Title level="H2" size="H4">
-                            {tSystem('translationProvidersTitle')}
-                        </Title>
-                        <div className={styles.mutedText} style={{ marginTop: '0.125rem' }}>
-                            {t('results', { count: gridData.total })}
-                        </div>
-                    </div>
-                    {canCreate && (
-                        <Button design="Emphasized" onClick={() => router.visit('/system/translationProviders/create')}>
+            <ListReportPage
+                title={tSystem('translationProvidersTitle')}
+                actions={
+                    canCreate && (
+                        <Button design="Emphasized" icon="add" onClick={() => router.visit('/system/translationProviders/create')}>
                             {tSystem('createTranslationProvider')}
                         </Button>
-                    )}
-                </div>
-
-                <div className={styles.card}>
-                    <div className={styles.toolbar}>
-                        <div className={styles.toolbarGroup}>
-                            <Input
-                                value={search}
-                                onInput={(e) => setSearch(e.target.value ?? '')}
-                                placeholder={tSystem('searchByName')}
-                                icon={<Icon name="search" />}
-                                style={{ minWidth: 240 }}
-                            />
-                        </div>
-
-                        <div className={`${styles.toolbarGroup} ${styles.toolbarGroupEnd}`}>
-                            <Button icon="filter">{t('filter')}</Button>
-                            <div className={styles.pageBox}>{currentPage}</div>
-                            <span className={styles.mutedText}>{t('pageOf', { lastPage })}</span>
-                            <div style={{ display: 'flex', gap: '0.125rem' }}>
-                                <Button design="Transparent" icon="close-command-field" disabled={currentPage <= 1} />
-                                <Button design="Transparent" icon="navigation-left-arrow" disabled={currentPage <= 1} />
-                                <Button design="Transparent" icon="navigation-right-arrow" disabled={currentPage >= lastPage} />
-                                <Button design="Transparent" icon="open-command-field" disabled={currentPage >= lastPage} />
-                            </div>
-                        </div>
-                    </div>
-
-                    <FioriResponsiveTable
-                        variant="plain"
-                        columns={columns}
-                        rows={gridData.data}
-                        getRowKey={(row) => row.id}
-                        emptyMessage={tSystem('noTranslationProvidersFound')}
-                    />
-                </div>
-            </div>
+                    )
+                }
+                filterBar={<SearchFilterBar search={search} onSearchChange={setSearch} searchPlaceholder={tSystem('searchByName')} />}
+            >
+                <SmartTable
+                    tableId="system-translation-providers"
+                    title={tSystem('translationProvidersTitle')}
+                    count={gridData.total}
+                    columns={columns}
+                    rows={gridData.data}
+                    getRowKey={(row) => row.id}
+                    emptyMessage={tSystem('noTranslationProvidersFound')}
+                    toolbarEnd={
+                        <ListPager
+                            currentPage={gridData.current_page ?? 1}
+                            lastPage={gridData.last_page ?? 1}
+                            onPageChange={goToPage}
+                            perPage={gridData.per_page}
+                            perPageOptions={[10, 25, 50]}
+                            onPerPageChange={setPerPage}
+                        />
+                    }
+                />
+            </ListReportPage>
 
             <FioriMessageBox
                 open={deleteId !== null}

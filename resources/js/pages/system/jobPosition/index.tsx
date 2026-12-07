@@ -1,5 +1,10 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
+import { useGridQuery } from '@/components/list-report/use-grid-query';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -8,8 +13,8 @@ import '@ui5/webcomponents-icons/dist/copy.js';
 import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/search.js';
-import { Button, FlexBox, Icon, Input, Text, Title } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Button, FlexBox, Text } from '@ui5/webcomponents-react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface PaginationData<T> {
@@ -21,6 +26,7 @@ interface PaginationData<T> {
 }
 
 interface GridConfig {
+    per_page?: { default?: number; options?: number[] };
     columns: Record<
         string,
         {
@@ -67,10 +73,14 @@ export default function JobPositionIndex({ gridConfig, gridData, filters }: JobP
     const canEdit = permissions.includes('job_positions.edit_job_positions');
     const canDelete = permissions.includes('job_positions.delete_job_positions');
 
-    const [search, setSearch] = useState(filters.search || '');
+    const { search, setSearch, goToPage, setPerPage, sortFor } = useGridQuery({
+        url: '/system/jobPosition',
+        filters,
+        perPage: gridData.per_page,
+        sortable: (key) => Boolean(gridConfig.columns[key]?.sortable),
+    });
     const [deleteTarget, setDeleteTarget] = useState<{ id: number; name: string } | null>(null);
     const [deleting, setDeleting] = useState(false);
-    const isFirstRender = useRef(true);
 
     const visibleActions = Object.entries(gridConfig.actions ?? {}).filter(([actionKey]) => {
         if (actionKey === 'update') return canEdit;
@@ -88,6 +98,7 @@ export default function JobPositionIndex({ gridConfig, gridData, filters }: JobP
     type JobPositionRow = GridRow;
     const columns: FioriResponsiveColumn<JobPositionRow>[] = Object.entries(gridConfig.columns).map(([key, column], index) => ({
         key,
+        sort: sortFor(key),
         header: t(column.label),
         priority: index === 0 ? 'always' : index === 1 ? 'high' : index === 2 ? 'medium' : 'low',
         render: (row: JobPositionRow) =>
@@ -145,63 +156,40 @@ export default function JobPositionIndex({ gridConfig, gridData, filters }: JobP
         });
     };
 
-    useEffect(() => {
-        if (isFirstRender.current) {
-            isFirstRender.current = false;
-            return;
-        }
-
-        const delayDebounceFn = setTimeout(() => {
-            router.get('/system/jobPosition', { search }, { preserveState: true, replace: true });
-        }, 300);
-
-        return () => clearTimeout(delayDebounceFn);
-    }, [search]);
-
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tSystem('jobPositionsCount', { count: gridData.total })} />
-            <div style={{ padding: '2rem', background: 'var(--sapBackgroundColor)', minHeight: '100%', boxSizing: 'border-box' }}>
-                <FlexBox justifyContent="SpaceBetween" alignItems="Start" style={{ gap: '1rem', marginBottom: '1.5rem' }}>
-                    <Title level="H3" wrappingType="Normal">
-                        {tSystem('jobPositionsCount', { count: gridData.total })}
-                    </Title>
-                    {canCreate && (
-                        <Button design="Emphasized" onClick={() => router.visit('/system/jobPosition/create')}>
+            <ListReportPage
+                title={tNav('jobPositions')}
+                actions={
+                    canCreate && (
+                        <Button design="Emphasized" icon="add" onClick={() => router.visit('/system/jobPosition/create')}>
                             {tSystem('createJobPosition')}
                         </Button>
-                    )}
-                </FlexBox>
-
-                <div
-                    style={{
-                        background: 'var(--sapGroup_ContentBackground)',
-                        border: '1px solid var(--sapGroup_ContentBorderColor)',
-                        borderRadius: 'var(--sapElement_BorderCornerRadius)',
-                        overflow: 'hidden',
-                    }}
-                >
-                    <FlexBox alignItems="Center" style={{ gap: '0.75rem', padding: '1rem' }}>
-                        <Input
-                            placeholder={tSystem('searchByName')}
-                            value={search}
-                            onInput={(e) => setSearch(e.target.value)}
-                            icon={<Icon name="search" />}
-                            style={{ minWidth: 300, maxWidth: '100%' }}
+                    )
+                }
+                filterBar={<SearchFilterBar search={search} onSearchChange={setSearch} searchPlaceholder={tSystem('searchByName')} />}
+            >
+                <SmartTable
+                    tableId="system-jobPosition"
+                    title={tNav('jobPositions')}
+                    count={gridData.total}
+                    columns={columns}
+                    rows={gridData.data}
+                    getRowKey={(row) => row.id}
+                    emptyMessage={t('noDataFound')}
+                    toolbarEnd={
+                        <ListPager
+                            currentPage={gridData.current_page}
+                            lastPage={gridData.last_page}
+                            onPageChange={goToPage}
+                            perPage={gridData.per_page}
+                            perPageOptions={gridConfig.per_page?.options ?? [10, 25, 50]}
+                            onPerPageChange={setPerPage}
                         />
-                    </FlexBox>
-
-                    <div style={{ borderTop: '1px solid var(--sapGroup_ContentBorderColor)' }} />
-
-                    <FioriResponsiveTable
-                        variant="plain"
-                        columns={columns}
-                        rows={gridData.data}
-                        getRowKey={(row) => row.id}
-                        emptyMessage={t('noDataFound')}
-                    />
-                </div>
-            </div>
+                    }
+                />
+            </ListReportPage>
 
             <FioriMessageBox
                 open={Boolean(deleteTarget)}

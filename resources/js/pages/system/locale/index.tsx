@@ -1,5 +1,10 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
+import { useGridQuery } from '@/components/list-report/use-grid-query';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus, type FioriTone } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -14,8 +19,8 @@ import '@ui5/webcomponents-icons/dist/notes.js';
 import '@ui5/webcomponents-icons/dist/open-command-field.js';
 import '@ui5/webcomponents-icons/dist/search.js';
 import '@ui5/webcomponents-icons/dist/translate.js';
-import { Button, Icon, Input, Option, ProgressIndicator, Select, Tab, TabContainer, Tag, Title } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { Button, ProgressIndicator, Tab, TabContainer, Tag } from '@ui5/webcomponents-react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './locale-pages.module.css';
@@ -144,25 +149,16 @@ export default function LocaleIndex({ gridData, filters, translationJobs }: Prop
     const canEdit = permissions.includes('locales.edit_locales') || true;
     const canDelete = permissions.includes('locales.delete_locales') || true;
 
-    const [search, setSearch] = useState(filters.search ?? '');
-    const [perPage, setPerPage] = useState<number>(10);
+    // search / paging / rows per page all go to the server (rows per page used to stay in the page only)
+    const { search, setSearch, goToPage, setPerPage } = useGridQuery({
+        url: '/system/locales',
+        filters,
+        perPage: gridData.per_page,
+        sortable: () => false,
+    });
     const [deleteLocaleId, setDeleteLocaleId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [view, setView] = useState<'locales' | 'jobs'>('locales');
-    const firstRender = useRef(true);
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-
-        const timeout = setTimeout(() => {
-            router.get('/system/locales', { search }, { preserveState: true, replace: true });
-        }, 300);
-
-        return () => clearTimeout(timeout);
-    }, [search]);
 
     // Auto-refresh while any locale is mid-translation so progress/status
     // updates without the admin having to reload the page manually.
@@ -314,83 +310,50 @@ export default function LocaleIndex({ gridData, filters, translationJobs }: Prop
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tSystem('localesTitle')} />
-            <div className={styles.page}>
-                {/* Header Title & Create Button */}
-                <div className={styles.header} style={{ marginBottom: '1rem' }}>
-                    <Title level="H2" size="H4">
-                        {tSystem('localesTitle')}
-                    </Title>
-                    {canCreate && view === 'locales' && (
-                        <Button design="Emphasized" onClick={() => router.visit('/system/locales/create')}>
+            <ListReportPage
+                title={tSystem('localesTitle')}
+                actions={
+                    canCreate &&
+                    view === 'locales' && (
+                        <Button design="Emphasized" icon="add" onClick={() => router.visit('/system/locales/create')}>
                             {tSystem('createLocale')}
                         </Button>
-                    )}
-                </div>
-
-                <TabContainer
-                    collapsed
-                    onTabSelect={(e) => setView(e.detail.tab.dataset.key === 'jobs' ? 'jobs' : 'locales')}
-                    style={{ marginBottom: '1.5rem' }}
-                >
-                    <Tab data-key="locales" text={tSystem('localesTitle')} selected={view === 'locales'} />
-                    <Tab data-key="jobs" text={tSystem('translationJobsTab')} selected={view === 'jobs'} />
-                </TabContainer>
-
+                    )
+                }
+                filterBar={
+                    view === 'locales' && <SearchFilterBar search={search} onSearchChange={setSearch} searchPlaceholder={tSystem('searchByCode')} />
+                }
+                before={
+                    <TabContainer collapsed onTabSelect={(e) => setView(e.detail.tab.dataset.key === 'jobs' ? 'jobs' : 'locales')}>
+                        <Tab data-key="locales" text={tSystem('localesTitle')} selected={view === 'locales'} />
+                        <Tab data-key="jobs" text={tSystem('translationJobsTab')} selected={view === 'jobs'} />
+                    </TabContainer>
+                }
+            >
                 {view === 'jobs' ? (
                     <TranslationJobsPanel jobs={translationJobs} tSystem={tSystem} tGrid={t} />
                 ) : (
-                    <>
-                        {/* Search & Controls Row */}
-                        <div className={styles.toolbar}>
-                            <div className={styles.toolbarGroup}>
-                                <Input
-                                    value={search}
-                                    onInput={(e) => setSearch(e.target.value ?? '')}
-                                    placeholder={tSystem('searchByCode')}
-                                    icon={<Icon name="search" />}
-                                    style={{ minWidth: 240 }}
-                                />
-                                <span className={styles.mutedText}>{t('results', { count: gridData.total })}</span>
-                            </div>
-
-                            <div className={`${styles.toolbarGroup} ${styles.toolbarGroupEnd}`}>
-                                <Button icon="filter">{t('filter')}</Button>
-
-                                <Select
-                                    value={String(perPage)}
-                                    onChange={(e) => setPerPage(Number(e.detail.selectedOption.value))}
-                                    style={{ width: '5rem', minWidth: 0 }}
-                                >
-                                    <Option value="10">10</Option>
-                                    <Option value="25">25</Option>
-                                    <Option value="50">50</Option>
-                                </Select>
-
-                                <span className={styles.mutedText}>{t('perPage')}</span>
-
-                                <div className={styles.pageBox}>{currentPage}</div>
-
-                                <span className={styles.mutedText}>{t('pageOf', { lastPage })}</span>
-
-                                <div style={{ display: 'flex', gap: '0.125rem' }}>
-                                    <Button design="Transparent" icon="close-command-field" disabled={currentPage <= 1} />
-                                    <Button design="Transparent" icon="navigation-left-arrow" disabled={currentPage <= 1} />
-                                    <Button design="Transparent" icon="navigation-right-arrow" disabled={currentPage >= lastPage} />
-                                    <Button design="Transparent" icon="open-command-field" disabled={currentPage >= lastPage} />
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Table */}
-                        <FioriResponsiveTable
-                            columns={columns}
-                            rows={gridData.data}
-                            getRowKey={(row) => row.id}
-                            emptyMessage={tSystem('noLocalesFound')}
-                        />
-                    </>
+                    <SmartTable
+                        tableId="system-locales"
+                        title={tSystem('localesTitle')}
+                        count={gridData.total}
+                        columns={columns}
+                        rows={gridData.data}
+                        getRowKey={(row) => row.id}
+                        emptyMessage={tSystem('noLocalesFound')}
+                        toolbarEnd={
+                            <ListPager
+                                currentPage={currentPage}
+                                lastPage={lastPage}
+                                onPageChange={goToPage}
+                                perPage={gridData.per_page}
+                                perPageOptions={[10, 25, 50]}
+                                onPerPageChange={setPerPage}
+                            />
+                        }
+                    />
                 )}
-            </div>
+            </ListReportPage>
 
             {/* Delete Dialog */}
             <FioriMessageBox

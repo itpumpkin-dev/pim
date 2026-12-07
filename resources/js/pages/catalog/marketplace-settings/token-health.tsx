@@ -1,5 +1,8 @@
 import { ShopTokenSourceCell, type ShopTokenSource } from '@/components/catalog/shop-token-source';
-import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SmartFilterBar } from '@/components/list-report/smart-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
@@ -8,14 +11,14 @@ import {
     Button,
     Card,
     CardHeader,
+    FilterGroupItem,
     FlexBox,
     Label,
     MessageStrip,
     ObjectStatus,
-    SegmentedButton,
-    SegmentedButtonItem,
+    Option,
+    Select,
     Text,
-    Title,
 } from '@ui5/webcomponents-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -248,36 +251,35 @@ export default function TokenHealth({ summary, tokens, shops, checkedAt }: Props
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="สุขภาพ Token" />
-            <div className={styles.page} style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-                <FlexBox justifyContent="SpaceBetween" alignItems="Center" wrap="Wrap" style={{ gap: '1rem' }}>
-                    <div>
-                        <Title level="H4" size="H4" wrappingType="Normal" className={styles.pageTitle}>
-                            สุขภาพ Token
-                        </Title>
-                        <Text className={styles.subtitle}>
-                            token ของ PIM (Shopee · Lazada · TikTok) และร้านที่ยังใช้ n8n — ตรวจล่าสุด{' '}
-                            {new Date(checkedAt).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })}
-                        </Text>
-                    </div>
-                    <FlexBox alignItems="Center" style={{ gap: '0.5rem' }}>
-                        <SegmentedButton
-                            onSelectionChange={(e) =>
-                                setOnlyProblems((e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.value === 'problems')
-                            }
-                        >
-                            <SegmentedButtonItem data-value="all" selected={!onlyProblems}>
-                                ทั้งหมด
-                            </SegmentedButtonItem>
-                            <SegmentedButtonItem data-value="problems" selected={onlyProblems}>
-                                เฉพาะที่ต้องดู
-                            </SegmentedButtonItem>
-                        </SegmentedButton>
-                        <Button icon="refresh" design="Transparent" onClick={() => router.reload()}>
-                            ตรวจอีกครั้ง
-                        </Button>
-                    </FlexBox>
-                </FlexBox>
-
+            <ListReportPage
+                title="สุขภาพ Token"
+                description={`token ของ PIM (Shopee · Lazada · TikTok) และร้านที่ยังใช้ n8n — ตรวจล่าสุด ${new Date(checkedAt).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })}`}
+                actions={
+                    <Button icon="refresh" design="Transparent" onClick={() => router.reload()}>
+                        ตรวจอีกครั้ง
+                    </Button>
+                }
+                filterBar={
+                    <SmartFilterBar<{ onlyProblems: boolean }>
+                        id="token-health"
+                        value={{ onlyProblems }}
+                        standardValue={{ onlyProblems: false }}
+                        onApplyVariant={(v) => setOnlyProblems(Boolean(v.onlyProblems))}
+                        activeCount={onlyProblems ? 1 : 0}
+                    >
+                        <FilterGroupItem filterKey="show" label="แสดง" active={onlyProblems}>
+                            <Select
+                                accessibleName="แสดง"
+                                value={onlyProblems ? 'problems' : 'all'}
+                                onChange={(e) => setOnlyProblems(e.detail.selectedOption.value === 'problems')}
+                            >
+                                <Option value="all">ทั้งหมด</Option>
+                                <Option value="problems">เฉพาะที่ต้องดู</Option>
+                            </Select>
+                        </FilterGroupItem>
+                    </SmartFilterBar>
+                }
+            >
                 {ready ? (
                     <MessageStrip design="Positive" hideCloseButton>
                         ทุกร้านเรียก API ด้วย token ของ PIM แล้ว และไม่มี token ที่ใช้ไม่ได้ — ถ้าเป็นแบบนี้ต่อเนื่อง 1–2 สัปดาห์ ไปขั้นที่ 3 (ตัด
@@ -314,30 +316,32 @@ export default function TokenHealth({ summary, tokens, shops, checkedAt }: Props
                     />
                 </div>
 
-                <Card header={<CardHeader titleText="Token ของ PIM" subtitleText="รีเฟรชอัตโนมัติทุก 30 นาที (marketplace:refresh-tokens)" />}>
-                    {tokenRows.length === 0 ? (
-                        <div style={{ padding: '1rem' }}>
-                            <Text className={styles.muted}>
-                                {onlyProblems ? 'ไม่มี token ที่ต้องดู' : 'ยังไม่มี token — เชื่อมต่อร้านในหน้า Access Token'}
-                            </Text>
-                        </div>
-                    ) : (
-                        <FioriResponsiveTable variant="plain" columns={tokenColumns} rows={tokenRows} getRowKey={(r) => r.id} />
-                    )}
-                </Card>
+                <SmartTable
+                    tableId="token-health-tokens"
+                    title="Token ของ PIM"
+                    columns={tokenColumns}
+                    rows={tokenRows}
+                    getRowKey={(r) => r.id}
+                    rowHeight={72}
+                    fill={false}
+                    rowHighlight={(r) => (r.health === 'error' ? 'Negative' : r.health === 'warning' ? 'Critical' : 'None')}
+                    emptyMessage={onlyProblems ? 'ไม่มี token ที่ต้องดู' : 'ยังไม่มี token — เชื่อมต่อร้านในหน้า Access Token'}
+                    footer={<Label>รีเฟรชอัตโนมัติทุก 30 นาที (marketplace:refresh-tokens)</Label>}
+                />
 
-                <Card
-                    header={<CardHeader titleText="ร้านค้า" subtitleText="ร้าน Shopee · Lazada · TikTok ใน PIM ตอนนี้เรียก API ด้วย token ของใคร" />}
-                >
-                    {shopRows.length === 0 ? (
-                        <div style={{ padding: '1rem' }}>
-                            <Text className={styles.muted}>{onlyProblems ? 'ทุกร้านใช้ token ของ PIM แล้ว' : 'ยังไม่มีร้านค้า'}</Text>
-                        </div>
-                    ) : (
-                        <FioriResponsiveTable variant="plain" columns={shopColumns} rows={shopRows} getRowKey={(s) => s.id} growingPageSize={50} />
-                    )}
-                </Card>
-            </div>
+                <SmartTable
+                    tableId="token-health-shops"
+                    title="ร้านค้า"
+                    columns={shopColumns}
+                    rows={shopRows}
+                    getRowKey={(s) => s.id}
+                    rowHeight={56}
+                    fill={false}
+                    rowHighlight={(s) => (s.token_source.source === 'pim' ? 'None' : s.token_source.source === 'n8n' ? 'Critical' : 'Negative')}
+                    emptyMessage={onlyProblems ? 'ทุกร้านใช้ token ของ PIM แล้ว' : 'ยังไม่มีร้านค้า'}
+                    footer={<Label>ร้าน Shopee · Lazada · TikTok ใน PIM ตอนนี้เรียก API ด้วย token ของใคร</Label>}
+                />
+            </ListReportPage>
         </AppLayout>
     );
 }

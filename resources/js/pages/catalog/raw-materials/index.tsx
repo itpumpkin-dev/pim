@@ -9,7 +9,8 @@ import { useTranslation } from 'react-i18next';
 import { MasterListPage, MasterListToolbar, MasterPagination, masterStyles, RowActions, StrongText } from '../master-crud';
 
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { SmartTable } from '@/components/list-report/smart-table';
 import { ProductPicker, type ProductOption } from '@/components/product-picker';
 
 interface RawMaterialItem {
@@ -118,9 +119,12 @@ export default function RawMaterialIndex({ products, filters }: Props) {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tNav('rawMaterials')} />
-            <MasterListPage title={tNav('rawMaterials')}>
+            <MasterListPage
+                title={tNav('rawMaterials')}
+                filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('rawMaterialSearchPlaceholder')} />}
+            >
                 {canEdit && (
-                    <FioriFormGroup title={t('rawMaterialAddTitle')} description={t('rawMaterialAddHelperText')} style={{ marginBottom: '1.5rem' }}>
+                    <FioriFormGroup title={t('rawMaterialAddTitle')} description={t('rawMaterialAddHelperText')} style={{ marginBottom: '0' }}>
                         <ProductPicker value={picked} onChange={setPicked} />
                         <div>
                             <Button
@@ -136,16 +140,23 @@ export default function RawMaterialIndex({ products, filters }: Props) {
                     </FioriFormGroup>
                 )}
 
-                <MasterListToolbar
-                    resultsLabel={tGrid('results', { count: products.total })}
-                    search={search}
-                    onSearchChange={setSearch}
-                    searchPlaceholder={t('rawMaterialSearchPlaceholder')}
+                <SmartTable
+                    tableId="raw-materials"
+                    title={tNav('rawMaterials')}
+                    count={products.total}
+                    columns={columns}
+                    rows={products.data}
+                    getRowKey={(row) => row.id}
+                    emptyMessage={t('noRawMaterialsFound')}
+                    toolbarEnd={
+                        <MasterPagination
+                            currentPage={currentPage}
+                            lastPage={lastPage}
+                            label={tGrid('pageOf', { lastPage })}
+                            onPageChange={goToPage}
+                        />
+                    }
                 />
-
-                <FioriResponsiveTable columns={columns} rows={products.data} getRowKey={(row) => row.id} emptyMessage={t('noRawMaterialsFound')} />
-
-                <MasterPagination currentPage={currentPage} lastPage={lastPage} label={tGrid('pageOf', { lastPage })} onPageChange={goToPage} />
             </MasterListPage>
 
             <FioriMessageBox

@@ -1,6 +1,7 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
@@ -140,17 +141,25 @@ export default function CurrencyIndex({ currencies, filters }: Props) {
                 title={tNav('currencies')}
                 addLabel={t('createCurrency')}
                 onAdd={canEdit ? () => router.visit('/catalog/currencies/create') : undefined}
+                filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('searchCurrencies')} />}
             >
-                <MasterListToolbar
-                    resultsLabel={tGrid('results', { count: currencies.total })}
-                    search={search}
-                    onSearchChange={setSearch}
-                    searchPlaceholder={t('searchCurrencies')}
+                <SmartTable
+                    tableId="currencies"
+                    title={tNav('currencies')}
+                    count={currencies.total}
+                    columns={columns}
+                    rows={currencies.data}
+                    getRowKey={(row) => row.id}
+                    emptyMessage={t('noCurrenciesFound')}
+                    toolbarEnd={
+                        <MasterPagination
+                            currentPage={currentPage}
+                            lastPage={lastPage}
+                            label={tGrid('pageOf', { lastPage })}
+                            onPageChange={goToPage}
+                        />
+                    }
                 />
-
-                <FioriResponsiveTable columns={columns} rows={currencies.data} getRowKey={(row) => row.id} emptyMessage={t('noCurrenciesFound')} />
-
-                <MasterPagination currentPage={currentPage} lastPage={lastPage} label={tGrid('pageOf', { lastPage })} onPageChange={goToPage} />
             </MasterListPage>
 
             <FioriMessageBox

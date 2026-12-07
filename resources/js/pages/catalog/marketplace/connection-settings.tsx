@@ -1,10 +1,13 @@
 import { ShopTokenSourceCell, type ShopTokenSource } from '@/components/catalog/shop-token-source';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SmartFilterBar } from '@/components/list-report/smart-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
-import { ObjectStatus, SegmentedButton, SegmentedButtonItem, Text, Title } from '@ui5/webcomponents-react';
+import { FilterGroupItem, ObjectStatus, Option, Select } from '@ui5/webcomponents-react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './marketplace.module.css';
@@ -102,52 +105,49 @@ export default function MarketplaceConnectionSettings({ platforms, platform, sho
         },
     ];
 
+    const choosePlatform = (value: string) =>
+        router.get('/catalog/marketplace/connect', value ? { platform: value } : {}, { preserveScroll: true, preserveState: true });
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tNav('marketplaceConnect')} />
-            <div className={styles.page}>
-                <div style={{ marginBottom: '1.5rem' }}>
-                    <Title level="H4" size="H4" wrappingType="Normal" className={styles.pageTitle}>
-                        {tNav('marketplaceConnect')}
-                    </Title>
-                    <Text className={styles.subtitle}>ร้านค้าและบัญชีผู้ขายที่เชื่อมต่อของแต่ละ platform</Text>
-                </div>
-
-                <div className={styles.card}>
-                    <div className={styles.toolbar}>
-                        <div className={styles.toolbarStart}>
-                            <SegmentedButton
+            <ListReportPage
+                title={tNav('marketplaceConnect')}
+                description="ร้านค้าและบัญชีผู้ขายที่เชื่อมต่อของแต่ละ platform"
+                filterBar={
+                    <SmartFilterBar<{ platform: string }>
+                        id="marketplace-connect"
+                        value={{ platform: platform ?? '' }}
+                        standardValue={{ platform: '' }}
+                        onApplyVariant={(v) => choosePlatform(v.platform)}
+                        activeCount={platform ? 1 : 0}
+                    >
+                        <FilterGroupItem filterKey="platform" label="Platform" active={Boolean(platform)}>
+                            <Select
                                 accessibleName="Platform"
-                                onSelectionChange={(e) => {
-                                    const v = (e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.value;
-                                    if (v === undefined) return;
-                                    router.get('/catalog/marketplace/connect', v ? { platform: v } : {}, {
-                                        preserveScroll: true,
-                                        preserveState: true,
-                                    });
-                                }}
+                                value={platform ?? ''}
+                                onChange={(e) => choosePlatform(e.detail.selectedOption.value ?? '')}
                             >
-                                <SegmentedButtonItem data-value="" selected={!platform}>
-                                    ทุก platform
-                                </SegmentedButtonItem>
+                                <Option value="">ทุก platform</Option>
                                 {platforms.map((p) => (
-                                    <SegmentedButtonItem key={p.value} data-value={p.value} selected={platform === p.value}>
+                                    <Option key={p.value} value={p.value}>
                                         {p.label}
-                                    </SegmentedButtonItem>
+                                    </Option>
                                 ))}
-                            </SegmentedButton>
-                        </div>
-                        <Text className={styles.caption}>{shops.length} ร้าน</Text>
-                    </div>
-                    <FioriResponsiveTable
-                        variant="plain"
-                        columns={shopColumns}
-                        rows={shops}
-                        getRowKey={(shop) => shop.id}
-                        emptyMessage={t('noShopsYet')}
-                    />
-                </div>
-            </div>
+                            </Select>
+                        </FilterGroupItem>
+                    </SmartFilterBar>
+                }
+            >
+                <SmartTable
+                    tableId="marketplace-connect-shops"
+                    title="ร้านค้า"
+                    columns={shopColumns}
+                    rows={shops}
+                    getRowKey={(shop) => shop.id}
+                    emptyMessage={t('noShopsYet')}
+                />
+            </ListReportPage>
         </AppLayout>
     );
 }

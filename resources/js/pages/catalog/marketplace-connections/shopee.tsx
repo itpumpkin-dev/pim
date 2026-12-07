@@ -1,6 +1,7 @@
 import { FioriField, FioriMessageStrip } from '@/components/fiori-form';
 import { useFioriConfirm } from '@/components/fiori-message-box';
-import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/react';
@@ -289,11 +290,16 @@ export default function ShopeeConnections({ apps, tokens, callbackUrl, canManage
                     ))}
                 </div>
 
-                <Title level="H4" size="H5" className={styles.sectionTitle}>
-                    {t('shopeeTokenShops')}
-                </Title>
-                <FioriResponsiveTable columns={columns} rows={tokens} getRowKey={(row) => row.id} emptyMessage={t('shopeeTokenNoShops')} />
-                <span className={styles.muted}>{t('shopeeTokenAutoRefreshNote')}</span>
+                <SmartTable
+                    tableId="shopee-tokens"
+                    title={t('shopeeTokenShops')}
+                    columns={columns}
+                    rows={tokens}
+                    getRowKey={(row) => row.id}
+                    emptyMessage={t('shopeeTokenNoShops')}
+                    fill={false}
+                    footer={<span className={styles.muted}>{t('shopeeTokenAutoRefreshNote')}</span>}
+                />
             </MasterListPage>
             {confirmElement}
         </AppLayout>

@@ -1,5 +1,10 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
+import { useGridQuery } from '@/components/list-report/use-grid-query';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { formatDateTime } from '@/lib/format';
@@ -9,8 +14,8 @@ import '@ui5/webcomponents-icons/dist/copy.js';
 import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/search.js';
-import { Button, FlexBox, Icon, Input, Title } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { Button, FlexBox } from '@ui5/webcomponents-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface PaginationData<T> {
@@ -22,6 +27,7 @@ interface PaginationData<T> {
 }
 
 interface GridConfig {
+    per_page?: { default?: number; options?: number[] };
     columns: Record<
         string,
         {
@@ -66,10 +72,14 @@ export default function RoleIndex({ gridConfig, gridData, filters }: RoleIndexPr
     const canEdit = permissions.includes('roles.edit_roles');
     const canDelete = permissions.includes('roles.delete_roles');
 
-    const [search, setSearch] = useState(filters.search || '');
+    const { search, setSearch, goToPage, setPerPage, sortFor } = useGridQuery({
+        url: '/system/roles',
+        filters,
+        perPage: gridData.per_page,
+        sortable: (key) => Boolean(gridConfig.columns[key]?.sortable),
+    });
     const [deleteTarget, setDeleteTarget] = useState<{ id: number; label: string } | null>(null);
     const [deleting, setDeleting] = useState(false);
-    const isFirstRender = useRef(true);
 
     const visibleActions = Object.entries(gridConfig.actions ?? {}).filter(([actionKey]) => {
         if (actionKey === 'update') return canEdit;
@@ -89,19 +99,6 @@ export default function RoleIndex({ gridConfig, gridData, filters }: RoleIndexPr
             },
         });
     };
-
-    useEffect(() => {
-        if (isFirstRender.current) {
-            isFirstRender.current = false;
-            return;
-        }
-
-        const delayDebounceFn = setTimeout(() => {
-            router.get('/system/roles', { search }, { preserveState: true, replace: true });
-        }, 300);
-
-        return () => clearTimeout(delayDebounceFn);
-    }, [search]);
 
     // Column pop-in priority (SAP Fiori responsive table): the role name
     // identifies the row and always stays, code/status follow as space
@@ -125,6 +122,7 @@ export default function RoleIndex({ gridConfig, gridData, filters }: RoleIndexPr
         ...Object.entries(gridConfig.columns).map(
             ([key, column]): FioriResponsiveColumn<RoleRow> => ({
                 key,
+                sort: sortFor(key),
                 header: t(column.label),
                 priority: columnPriority[key] ?? 'low',
                 render: (row) =>
@@ -189,31 +187,37 @@ export default function RoleIndex({ gridConfig, gridData, filters }: RoleIndexPr
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tSystem('rolesCount', { count: gridData.total })} />
-            <div style={{ padding: '2rem', background: 'var(--sapBackgroundColor)', minHeight: '100%', boxSizing: 'border-box' }}>
-                <FlexBox justifyContent="SpaceBetween" alignItems="Start" wrap="Wrap" style={{ gap: '1rem', marginBottom: '1.5rem' }}>
-                    <div>
-                        <Title level="H3">{tSystem('rolesCount', { count: gridData.total })}</Title>
-                        <div style={{ marginTop: '1rem' }}>
-                            <Input
-                                placeholder={tSystem('searchByName')}
-                                value={search}
-                                onInput={(e) => setSearch(e.target.value)}
-                                icon={<Icon name="search" />}
-                                style={{ minWidth: 280 }}
-                            />
-                        </div>
-                    </div>
-                    {canCreate && (
-                        <Button design="Emphasized" onClick={() => router.visit('/system/roles/create')}>
+            <ListReportPage
+                title={tNav('roles')}
+                actions={
+                    canCreate && (
+                        <Button design="Emphasized" icon="add" onClick={() => router.visit('/system/roles/create')}>
                             {tSystem('createRole')}
                         </Button>
-                    )}
-                </FlexBox>
-
-                <div style={{ marginTop: '2rem' }}>
-                    <FioriResponsiveTable columns={columns} rows={gridData.data} getRowKey={(row) => row.id} emptyMessage={t('noDataFound')} />
-                </div>
-            </div>
+                    )
+                }
+                filterBar={<SearchFilterBar search={search} onSearchChange={setSearch} searchPlaceholder={tSystem('searchByName')} />}
+            >
+                <SmartTable
+                    tableId="system-role"
+                    title={tNav('roles')}
+                    count={gridData.total}
+                    columns={columns}
+                    rows={gridData.data}
+                    getRowKey={(row) => row.id}
+                    emptyMessage={t('noDataFound')}
+                    toolbarEnd={
+                        <ListPager
+                            currentPage={gridData.current_page}
+                            lastPage={gridData.last_page}
+                            onPageChange={goToPage}
+                            perPage={gridData.per_page}
+                            perPageOptions={gridConfig.per_page?.options ?? [10, 25, 50]}
+                            onPerPageChange={setPerPage}
+                        />
+                    }
+                />
+            </ListReportPage>
 
             <FioriMessageBox
                 open={Boolean(deleteTarget)}

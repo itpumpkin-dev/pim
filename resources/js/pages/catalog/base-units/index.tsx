@@ -1,6 +1,7 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -155,17 +156,25 @@ export default function BaseUnitIndex({ baseUnits, attributeId, filters }: Props
                 intro={t('baseUnitsIntro')}
                 addLabel={t('addNewBaseUnit')}
                 onAdd={canEdit ? () => router.visit('/catalog/base-units/create') : undefined}
+                filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('searchBaseUnits')} />}
             >
-                <MasterListToolbar
-                    resultsLabel={tGrid('results', { count: baseUnits.total })}
-                    search={search}
-                    onSearchChange={setSearch}
-                    searchPlaceholder={t('searchBaseUnits')}
+                <SmartTable
+                    tableId="base-units"
+                    title={t('baseUnitsTitle')}
+                    count={baseUnits.total}
+                    columns={columns}
+                    rows={baseUnits.data}
+                    getRowKey={(row) => row.id}
+                    emptyMessage={t('noBaseUnitsFound')}
+                    toolbarEnd={
+                        <MasterPagination
+                            currentPage={currentPage}
+                            lastPage={lastPage}
+                            label={tGrid('pageOf', { lastPage })}
+                            onPageChange={goToPage}
+                        />
+                    }
                 />
-
-                <FioriResponsiveTable columns={columns} rows={baseUnits.data} getRowKey={(row) => row.id} emptyMessage={t('noBaseUnitsFound')} />
-
-                <MasterPagination currentPage={currentPage} lastPage={lastPage} label={tGrid('pageOf', { lastPage })} onPageChange={goToPage} />
             </MasterListPage>
 
             <FioriMessageBox

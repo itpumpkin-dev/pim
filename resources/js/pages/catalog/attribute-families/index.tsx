@@ -1,6 +1,10 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
-import { GridFilterDrawer, type FilterValue } from '@/components/grid-filter-drawer';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FilterValue } from '@/components/grid-filter-drawer';
+import { GridFilterBar } from '@/components/list-report/grid-filter-bar';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
@@ -14,7 +18,7 @@ import '@ui5/webcomponents-icons/dist/slim-arrow-left.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
-import { Button, FlexBox, Icon, Input, Option, Select, Tab, TabContainer, Text, Title } from '@ui5/webcomponents-react';
+import { Button, FlexBox, Tab, TabContainer, Text } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BulkGenerateDialog } from './bulk-generate-dialog';
@@ -87,7 +91,6 @@ export default function AttributeFamilyIndex({ gridConfig, gridData, filters, ot
     const [duplicateFamilyId, setDuplicateFamilyId] = useState<number | null>(null);
     const [duplicating, setDuplicating] = useState(false);
     const [activeFilters, setActiveFilters] = useState<Record<string, FilterValue>>(filters.filters ?? {});
-    const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
     const [bulkGenerateOpen, setBulkGenerateOpen] = useState(false);
     const [tab, setTab] = useState<'list' | 'manage'>('list');
     const firstRender = useRef(true);
@@ -198,34 +201,38 @@ export default function AttributeFamilyIndex({ gridConfig, gridData, filters, ot
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tCatalog('attributeFamiliesTitle')} />
-            <div style={{ padding: 'clamp(1rem, 3vw, 2rem)', background: 'var(--sapBackgroundColor)', minHeight: '100%', boxSizing: 'border-box' }}>
-                {/* หัวข้อและปุ่มสร้างใหม่ */}
-                <FlexBox justifyContent="SpaceBetween" alignItems="Center" wrap="Wrap" style={{ gap: '0.75rem', marginBottom: '1.5rem' }}>
-                    <div>
-                        <Title level="H3">{tCatalog('attributeFamiliesTitle')}</Title>
-                        <Text style={{ color: 'var(--sapContent_LabelColor)', marginTop: '0.125rem', display: 'block' }}>
-                            {t('results', { count: gridData.total })}
-                        </Text>
-                    </div>
-                    {canCreate && (
-                        <FlexBox wrap="Wrap" style={{ gap: '0.75rem', rowGap: '0.5rem' }}>
+            <ListReportPage
+                title={tCatalog('attributeFamiliesTitle')}
+                actions={
+                    canCreate && (
+                        <>
                             <Button onClick={() => setBulkGenerateOpen(true)}>{tCatalog('generateFromProductGroups')}</Button>
                             <Button design="Emphasized" icon="add" onClick={() => router.visit('/catalog/attributeFamilies/create')}>
                                 {tCatalog('createAttributeFamily')}
                             </Button>
-                        </FlexBox>
-                    )}
-                </FlexBox>
-
-                <TabContainer
-                    collapsed
-                    onTabSelect={(event) => setTab(event.detail.tabIndex === 1 ? 'manage' : 'list')}
-                    style={{ marginBottom: '1.5rem' }}
-                >
-                    <Tab text={tCatalog('attributeFamiliesListTab')} selected={tab === 'list'} />
-                    <Tab text={tCatalog('attributeFamiliesManageTab')} selected={tab === 'manage'} />
-                </TabContainer>
-
+                        </>
+                    )
+                }
+                filterBar={
+                    tab === 'list' && (
+                        <GridFilterBar
+                            columns={gridConfig.columns}
+                            value={activeFilters}
+                            onApply={applyFilters}
+                            search={search}
+                            onSearchChange={setSearch}
+                            searchPlaceholder={tCatalog('search')}
+                            t={t}
+                        />
+                    )
+                }
+                before={
+                    <TabContainer collapsed onTabSelect={(event) => setTab(event.detail.tabIndex === 1 ? 'manage' : 'list')}>
+                        <Tab text={tCatalog('attributeFamiliesListTab')} selected={tab === 'list'} />
+                        <Tab text={tCatalog('attributeFamiliesManageTab')} selected={tab === 'manage'} />
+                    </TabContainer>
+                }
+            >
                 {tab === 'manage' && (
                     <ManageDefaultsTab
                         families={otherFamilies}
@@ -235,83 +242,28 @@ export default function AttributeFamilyIndex({ gridConfig, gridData, filters, ot
                     />
                 )}
 
-                {/* การ์ดตาราง: รวม toolbar + หัวตาราง + แถวข้อมูล ไว้บนพื้นผิว "Table" แบบ Fiori เดียวกัน */}
                 {tab === 'list' && (
-                    <div
-                        style={{
-                            background: 'var(--sapGroup_ContentBackground)',
-                            border: '1px solid var(--sapGroup_ContentBorderColor)',
-                            borderRadius: 'var(--sapElement_BorderCornerRadius)',
-                            overflow: 'hidden',
-                        }}
-                    >
-                        {/* แถบเครื่องมือ */}
-                        <FlexBox justifyContent="SpaceBetween" alignItems="Center" wrap="Wrap" style={{ gap: '1rem', padding: '1rem' }}>
-                            <Input
-                                value={search}
-                                onInput={(event) => setSearch(event.target.value)}
-                                placeholder={tCatalog('search')}
-                                icon={<Icon name="search" />}
-                                style={{ minWidth: 240 }}
+                    <SmartTable
+                        tableId="attribute-families"
+                        title={tCatalog('attributeFamiliesTitle')}
+                        count={gridData.total}
+                        columns={columns}
+                        rows={gridData.data}
+                        getRowKey={(row) => row.id}
+                        emptyMessage={tCatalog('noAttributeFamiliesFound')}
+                        toolbarEnd={
+                            <ListPager
+                                currentPage={currentPage}
+                                lastPage={lastPage}
+                                onPageChange={goToPage}
+                                perPage={perPage}
+                                perPageOptions={perPageOptions}
+                                onPerPageChange={handlePerPageChange}
                             />
-
-                            <FlexBox alignItems="Center" wrap="Wrap" style={{ gap: '0.75rem', rowGap: '0.5rem' }}>
-                                <Button icon="filter" onClick={() => setFilterDrawerOpen(true)}>
-                                    {t('filter')}
-                                    {Object.keys(activeFilters).length > 0 && ` (${Object.keys(activeFilters).length})`}
-                                </Button>
-                                <Select
-                                    value={String(perPage)}
-                                    onChange={(e) => handlePerPageChange(Number(e.detail.selectedOption.value))}
-                                    style={{ width: '5rem' }}
-                                >
-                                    {perPageOptions.map((n) => (
-                                        <Option key={n} value={String(n)}>
-                                            {n}
-                                        </Option>
-                                    ))}
-                                </Select>
-                                <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('perPage')}</Text>
-                                <Text>{currentPage}</Text>
-                                <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('pageOf', { lastPage })}</Text>
-
-                                <FlexBox style={{ gap: '0.125rem' }}>
-                                    <Button design="Transparent" icon="sys-first-page" disabled={currentPage <= 1} onClick={() => goToPage(1)} />
-                                    <Button
-                                        design="Transparent"
-                                        icon="slim-arrow-left"
-                                        disabled={currentPage <= 1}
-                                        onClick={() => goToPage(currentPage - 1)}
-                                    />
-                                    <Button
-                                        design="Transparent"
-                                        icon="slim-arrow-right"
-                                        disabled={currentPage >= lastPage}
-                                        onClick={() => goToPage(currentPage + 1)}
-                                    />
-                                    <Button
-                                        design="Transparent"
-                                        icon="sys-last-page"
-                                        disabled={currentPage >= lastPage}
-                                        onClick={() => goToPage(lastPage)}
-                                    />
-                                </FlexBox>
-                            </FlexBox>
-                        </FlexBox>
-
-                        <div style={{ borderTop: '1px solid var(--sapGroup_ContentBorderColor)' }} />
-
-                        {/* ตาราง */}
-                        <FioriResponsiveTable
-                            variant="plain"
-                            columns={columns}
-                            rows={gridData.data}
-                            getRowKey={(row) => row.id}
-                            emptyMessage={tCatalog('noAttributeFamiliesFound')}
-                        />
-                    </div>
+                        }
+                    />
                 )}
-            </div>
+            </ListReportPage>
 
             {/* ไดอะล็อกยืนยันการลบ */}
             <FioriMessageBox
@@ -376,14 +328,6 @@ export default function AttributeFamilyIndex({ gridConfig, gridData, filters, ot
             >
                 {tCatalog('confirmDuplicateAttributeFamilyMessage')}
             </FioriMessageBox>
-            <GridFilterDrawer
-                open={filterDrawerOpen}
-                onClose={() => setFilterDrawerOpen(false)}
-                columns={gridConfig.columns}
-                value={activeFilters}
-                onApply={applyFilters}
-                t={t}
-            />
 
             <BulkGenerateDialog open={bulkGenerateOpen} onClose={() => setBulkGenerateOpen(false)} otherFamilies={otherFamilies} />
         </AppLayout>

@@ -8,6 +8,7 @@ use App\Models\SalesPlatform;
 use App\Models\SalesPlatformShop;
 use App\Models\User;
 use Illuminate\Http\Request;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 
 /**
  * "Marketplace Product Master" — listings of one platform's shops + cached
@@ -79,7 +80,23 @@ test('filters by matching, status, search and shop', function () {
 
     // a shop of another platform is ignored → all shops of this platform
     $other = SalesPlatformShop::where('name', 'PMM Lazada')->value('id');
-    expect(pmmProps($this->user, 'woocommerce', ['shop_id' => $other])['filters']['shop_id'])->toBeNull();
+    expect(pmmProps($this->user, 'woocommerce', ['shop_id' => $other])['filters']['shop_ids'])->toBe([]);
+});
+
+test('every filter takes several values (FilterBar), both values of a two-value filter = no filter', function () {
+    $items = fn (array $q) => collect(pmmProps($this->user, null, $q)['rows']->items())->pluck('item_id')->sort()->values()->all();
+    $lazada = SalesPlatformShop::where('name', 'PMM Lazada')->value('id');
+
+    expect($items(['platforms' => 'woocommerce,lazada']))->toBe(['100', '101', '900'])
+        ->and($items(['shop_ids' => $this->shopA->id.','.$lazada]))->toBe(['100', '101', '900'])
+        ->and($items(['shop_ids' => (string) $lazada]))->toBe(['900'])
+        ->and($items(['platforms' => 'lazada', 'shop_ids' => (string) $this->shopA->id]))->toBe(['900'])
+        ->and($items(['status' => 'active,inactive']))->toBe(['100', '101', '900'])
+        ->and($items(['status' => 'inactive']))->toBe(['101'])
+        ->and($items(['matching' => 'matched,unmatched', 'status' => 'active']))->toBe(['100', '900']);
+
+    expect(pmmProps($this->user, null, ['platforms' => 'lazada,amazon', 'status' => 'active,bogus'])['filters'])
+        ->toMatchArray(['platforms' => ['lazada'], 'status' => ['active']]);
 });
 
 test('all platforms by default, each row carrying its platform; an unknown platform is ignored', function () {
@@ -89,7 +106,7 @@ test('all platforms by default, each row carrying its platform; an unknown platf
     expect($props['stats']['total'])->toBe(3)
         ->and($platforms)->toEqualCanonicalizing(['100' => 'woocommerce', '101' => 'woocommerce', '900' => 'lazada'])
         ->and(collect($props['platforms'])->pluck('value')->sort()->values()->all())->toBe(['lazada', 'woocommerce'])
-        ->and(pmmProps($this->user, 'amazon')['filters']['platform'])->toBeNull();
+        ->and(pmmProps($this->user, 'amazon')['filters']['platforms'])->toBe([]);
 });
 
 test('rows carry the PIM parent ids the Product Mapping ?ids= link needs', function () {
@@ -101,4 +118,26 @@ test('rows carry the PIM parent ids the Product Mapping ?ids= link needs', funct
     expect($rows['i200']['mapping_ids'])->toBe([$parent->id])
         ->and($rows['i100']['mapping_ids'])->toBe([$this->product->id])
         ->and($rows['i101']['mapping_ids'])->toBe([]);
+});
+
+test('sorts by a table column (whitelisted), empty values last', function () {
+    $items = fn (array $q) => collect(pmmProps($this->user, 'woocommerce', $q)['rows']->items())->pluck('item_id')->all();
+
+    // 100 has price 199, 101 has none
+    expect($items(['sort' => 'price', 'dir' => 'desc']))->toBe(['100', '101'])
+        ->and($items(['sort' => 'price', 'dir' => 'asc']))->toBe(['100', '101'])
+        ->and($items(['sort' => 'listing', 'dir' => 'desc']))->toBe(['101', '100'])
+        ->and(pmmProps($this->user, null, ['sort' => 'id; drop table users', 'dir' => 'x'])['filters'])->toMatchArray(['sort' => null, 'dir' => 'asc']);
+});
+
+test('exports every filtered row of the shown columns to Excel', function () {
+    $request = Request::create('/catalog/marketplace/product-master/export', 'GET', ['platforms' => 'woocommerce', 'columns' => 'platform,listing,pim']);
+    $request->setUserResolver(fn () => $this->user);
+    $response = app(MarketplaceProductMasterController::class)->export($request);
+
+    $sheet = IOFactory::load($response->getFile()->getPathname())->getActiveSheet()->toArray();
+
+    expect($sheet[0])->toBe(['Platform', 'ชื่อสินค้า', 'Seller SKU', 'Item ID', 'Variant ID', 'สินค้าใน PIM (SKU)'])
+        ->and(count($sheet))->toBe(3)
+        ->and($sheet[1])->toBe(['WooCommerce', 'Alpha', 'PMM-1', '100', null, 'PMM-1']);
 });

@@ -7,7 +7,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { SmartTable } from '@/components/list-report/smart-table';
 
 import { CountTag, MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, StrongText } from '../master-crud';
 
@@ -179,17 +180,25 @@ export default function BrandIndex({ brands, parentOptions, attributeId, filters
                     intro={t('brandsIntro')}
                     addLabel={t('addNewBrand')}
                     onAdd={canEdit ? () => router.visit('/catalog/brands/create') : undefined}
+                    filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('searchBrands')} />}
                 >
-                    <MasterListToolbar
-                        resultsLabel={tGrid('results', { count: brands.total })}
-                        search={search}
-                        onSearchChange={setSearch}
-                        searchPlaceholder={t('searchBrands')}
+                    <SmartTable
+                        tableId="brands"
+                        title={t('brandsTitle')}
+                        count={brands.total}
+                        columns={columns}
+                        rows={brands.data}
+                        getRowKey={(row) => row.id}
+                        emptyMessage={t('noBrandsFound')}
+                        toolbarEnd={
+                            <MasterPagination
+                                currentPage={currentPage}
+                                lastPage={lastPage}
+                                label={tGrid('pageOf', { lastPage })}
+                                onPageChange={goToPage}
+                            />
+                        }
                     />
-
-                    <FioriResponsiveTable columns={columns} rows={brands.data} getRowKey={(row) => row.id} emptyMessage={t('noBrandsFound')} />
-
-                    <MasterPagination currentPage={currentPage} lastPage={lastPage} label={tGrid('pageOf', { lastPage })} onPageChange={goToPage} />
                 </MasterListPage>
 
                 <FioriMessageBox

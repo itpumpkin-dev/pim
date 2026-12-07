@@ -1,8 +1,12 @@
 import { MasterExportButton } from '@/components/catalog/master-export-button';
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
-import { GridFilterDrawer, type FilterValue, type GridColumn } from '@/components/grid-filter-drawer';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FilterValue, type GridColumn } from '@/components/grid-filter-drawer';
 import { ClickableThumbnail, ImagePreviewProvider } from '@/components/image-preview';
+import { GridFilterBar } from '@/components/list-report/grid-filter-bar';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { DEFAULT_MASTER_THUMBNAIL } from '@/lib/default-thumbnail';
 import { FioriStatus } from '@/lib/fiori-style';
@@ -19,7 +23,7 @@ import '@ui5/webcomponents-icons/dist/sort-ascending.js';
 import '@ui5/webcomponents-icons/dist/sort-descending.js';
 import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
-import { Button, Icon, Input, Link, Option, Select, Text, Title } from '@ui5/webcomponents-react';
+import { Button, Link } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -82,7 +86,6 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
     const [deleteCategoryId, setDeleteCategoryId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [activeFilters, setActiveFilters] = useState<Record<string, FilterValue>>(filters.filters ?? {});
-    const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
     const [sortField, setSortField] = useState(filters.sort ?? '');
     const [sortDir, setSortDir] = useState<'asc' | 'desc'>(filters.dir === 'desc' ? 'desc' : 'asc');
     const firstRender = useRef(true);
@@ -277,33 +280,28 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
             : []),
     ];
 
-    const filterCount = Object.keys(activeFilters).length;
 
     return (
         <ImagePreviewProvider>
             <AppLayout breadcrumbs={breadcrumbs}>
                 <Head title={tNav('categories')} />
-                <div className={styles.page}>
-                    <div className={styles.header}>
-                        <div className={styles.headerText}>
-                            <Title level="H3" wrappingType="Normal">
-                                {parentCategory ? t('subcategoriesOf', { name: parentCategory.name }) : tNav('categories')}
-                            </Title>
-                            <Text className={styles.subtitle}>{tGrid('results', { count: categories.total })}</Text>
-                            {parentCategory && (
-                                <Link
-                                    href="/catalog/categories"
-                                    style={{ marginTop: '0.25rem' }}
-                                    onClick={(e) => {
-                                        e.preventDefault();
-                                        router.visit('/catalog/categories');
-                                    }}
-                                >
-                                    ← {t('backToCategories')}
-                                </Link>
-                            )}
-                        </div>
-                        <div className={styles.actions}>
+                <ListReportPage
+                    title={parentCategory ? t('subcategoriesOf', { name: parentCategory.name }) : tNav('categories')}
+                    description={
+                        parentCategory && (
+                            <Link
+                                href="/catalog/categories"
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    router.visit('/catalog/categories');
+                                }}
+                            >
+                                ← {t('backToCategories')}
+                            </Link>
+                        )
+                    }
+                    actions={
+                        <>
                             <MasterExportButton type="main_categories" />
                             {canCreate && (
                                 <Button
@@ -318,73 +316,40 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
                                     {parentCategory ? t('createSubcategory') : t('createCategory')}
                                 </Button>
                             )}
-                        </div>
-                    </div>
-
-                    <div className={styles.toolbar}>
-                        <Input
-                            className={styles.search}
-                            value={search}
-                            onInput={(event) => setSearch(event.target.value)}
-                            placeholder={t('searchCategories')}
-                            icon={<Icon name="search" />}
-                            showClearIcon
+                        </>
+                    }
+                    filterBar={
+                        <GridFilterBar
+                            columns={filterColumns}
+                            value={activeFilters}
+                            onApply={applyFilters}
+                            search={search}
+                            onSearchChange={setSearch}
+                            searchPlaceholder={t('searchCategories')}
+                            t={t}
                         />
-
-                        <div className={styles.toolbarEnd}>
-                            <Button icon="filter" onClick={() => setFilterDrawerOpen(true)}>
-                                {tGrid('filter')}
-                                {filterCount > 0 && ` (${filterCount})`}
-                            </Button>
-                            <Select
-                                className={styles.perPage}
-                                value={String(perPage)}
-                                accessibleName={tGrid('perPage')}
-                                onChange={(e) => handlePerPageChange(Number(e.detail.selectedOption.value))}
-                            >
-                                {PER_PAGE_OPTIONS.map((n) => (
-                                    <Option key={n} value={String(n)}>
-                                        {n}
-                                    </Option>
-                                ))}
-                            </Select>
-                            <Text className={styles.subtitle}>{tGrid('perPage')}</Text>
-
-                            <span className={styles.pageBox}>{currentPage}</span>
-
-                            <Text className={styles.subtitle}>{tGrid('pageOf', { lastPage })}</Text>
-
-                            <div className={styles.pager}>
-                                <Button design="Transparent" icon="sys-first-page" disabled={currentPage <= 1} onClick={() => goToPage(1)} />
-                                <Button
-                                    design="Transparent"
-                                    icon="slim-arrow-left"
-                                    disabled={currentPage <= 1}
-                                    onClick={() => goToPage(currentPage - 1)}
-                                />
-                                <Button
-                                    design="Transparent"
-                                    icon="slim-arrow-right"
-                                    disabled={currentPage >= lastPage}
-                                    onClick={() => goToPage(currentPage + 1)}
-                                />
-                                <Button
-                                    design="Transparent"
-                                    icon="sys-last-page"
-                                    disabled={currentPage >= lastPage}
-                                    onClick={() => goToPage(lastPage)}
-                                />
-                            </div>
-                        </div>
-                    </div>
-
-                    <FioriResponsiveTable
+                    }
+                >
+                    <SmartTable
+                        tableId="categories"
+                        title={tNav('categories')}
+                        count={categories.total}
                         columns={columns}
                         rows={categories.data}
                         getRowKey={(row) => row.id}
                         emptyMessage={t('noCategoriesFound')}
+                        toolbarEnd={
+                            <ListPager
+                                currentPage={currentPage}
+                                lastPage={lastPage}
+                                onPageChange={goToPage}
+                                perPage={perPage}
+                                perPageOptions={PER_PAGE_OPTIONS}
+                                onPerPageChange={handlePerPageChange}
+                            />
+                        }
                     />
-                </div>
+                </ListReportPage>
 
                 <FioriMessageBox
                     open={deleteCategoryId !== null}
@@ -422,14 +387,6 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
                         );
                     })()}
                 </FioriMessageBox>
-                <GridFilterDrawer
-                    open={filterDrawerOpen}
-                    onClose={() => setFilterDrawerOpen(false)}
-                    columns={filterColumns}
-                    value={activeFilters}
-                    onApply={applyFilters}
-                    t={t}
-                />
             </AppLayout>
         </ImagePreviewProvider>
     );

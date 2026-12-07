@@ -1,6 +1,9 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
-import PagePagination from '@/components/import-export/page-pagination';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
@@ -9,7 +12,7 @@ import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/play.js';
 import '@ui5/webcomponents-icons/dist/search.js';
-import { Button, Icon, Input, Title } from '@ui5/webcomponents-react';
+import { Button } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from '../import-export.module.css';
@@ -155,46 +158,28 @@ export default function ExportIndex({ configs, filters }: Props) {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('exportsTitle')} />
-            <div className={styles.page}>
-                <div className={styles.header}>
-                    <div>
-                        <Title level="H3" size="H3" wrappingType="Normal">
-                            {t('exportsTitle')}
-                        </Title>
-                        <div className={styles.secondaryText} style={{ marginTop: '0.125rem' }}>
-                            {tGrid('results', { count: configs.total })}
-                        </div>
-                    </div>
-                    {canCreate && (
+            <ListReportPage
+                title={t('exportsTitle')}
+                actions={
+                    canCreate && (
                         <Button design="Emphasized" icon="add" onClick={() => router.visit('/import-export/exports/create')}>
                             {t('createExport')}
                         </Button>
-                    )}
-                </div>
-
-                <div className={styles.card}>
-                    <div className={styles.toolbar}>
-                        <Input
-                            value={search}
-                            onInput={(event) => setSearch(event.target.value)}
-                            placeholder={t('searchExports')}
-                            showClearIcon
-                            icon={<Icon name="search" />}
-                            style={{ minWidth: 280, maxWidth: '100%' }}
-                        />
-                    </div>
-
-                    <FioriResponsiveTable
-                        variant="plain"
-                        columns={columns}
-                        rows={configs.data}
-                        getRowKey={(row) => row.id}
-                        emptyMessage={t('noExportsFound')}
-                    />
-                </div>
-
-                {configs.last_page > 1 && <PagePagination count={configs.last_page} page={configs.current_page} onChange={handlePageChange} />}
-            </div>
+                    )
+                }
+                filterBar={<SearchFilterBar search={search} onSearchChange={setSearch} searchPlaceholder={t('searchExports')} />}
+            >
+                <SmartTable
+                    tableId="import-export-exports"
+                    title={t('exportsTitle')}
+                    count={configs.total}
+                    columns={columns}
+                    rows={configs.data}
+                    getRowKey={(row) => row.id}
+                    emptyMessage={t('noExportsFound')}
+                    toolbarEnd={<ListPager currentPage={configs.current_page} lastPage={configs.last_page} onPageChange={handlePageChange} />}
+                />
+            </ListReportPage>
 
             <FioriMessageBox
                 open={deleteId !== null}

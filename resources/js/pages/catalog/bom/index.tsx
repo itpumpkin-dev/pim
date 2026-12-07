@@ -7,7 +7,8 @@ import { useTranslation } from 'react-i18next';
 import { MasterListPage, MasterListToolbar, MasterPagination, masterStyles, RowActions, StrongText } from '../master-crud';
 
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { SmartTable } from '@/components/list-report/smart-table';
 
 interface BomItem {
     id: number;
@@ -104,17 +105,29 @@ export default function BomIndex({ boms, filters }: Props) {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tNav('bom')} />
-            <MasterListPage title={tNav('bom')} addLabel={t('createBom')} onAdd={canEdit ? () => router.visit('/catalog/bom/create') : undefined}>
-                <MasterListToolbar
-                    resultsLabel={tGrid('results', { count: boms.total })}
-                    search={search}
-                    onSearchChange={setSearch}
-                    searchPlaceholder={t('rawMaterialSearchPlaceholder')}
+            <MasterListPage
+                title={tNav('bom')}
+                addLabel={t('createBom')}
+                onAdd={canEdit ? () => router.visit('/catalog/bom/create') : undefined}
+                filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('rawMaterialSearchPlaceholder')} />}
+            >
+                <SmartTable
+                    tableId="bom"
+                    title={tNav('bom')}
+                    count={boms.total}
+                    columns={columns}
+                    rows={boms.data}
+                    getRowKey={(row) => row.id}
+                    emptyMessage={t('noBomFound')}
+                    toolbarEnd={
+                        <MasterPagination
+                            currentPage={currentPage}
+                            lastPage={lastPage}
+                            label={tGrid('pageOf', { lastPage })}
+                            onPageChange={goToPage}
+                        />
+                    }
                 />
-
-                <FioriResponsiveTable columns={columns} rows={boms.data} getRowKey={(row) => row.id} emptyMessage={t('noBomFound')} />
-
-                <MasterPagination currentPage={currentPage} lastPage={lastPage} label={tGrid('pageOf', { lastPage })} onPageChange={goToPage} />
             </MasterListPage>
 
             <FioriMessageBox
