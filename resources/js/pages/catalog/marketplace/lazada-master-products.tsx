@@ -1,15 +1,18 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
-import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/action.js';
 import '@ui5/webcomponents-icons/dist/synchronize.js';
-import { Avatar, Button, Option, Select } from '@ui5/webcomponents-react';
+import { Avatar, Button, FilterGroupItem, Option, Select } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 
-import { Body, Caption, HStack, PageHeader, Pager, SearchField, TONE_TEXT } from './marketplace-ui';
-import styles from './marketplace.module.css';
+import { Body, Caption, HStack, TONE_TEXT } from './marketplace-ui';
 
 interface ShopOption {
     id: number;
@@ -215,78 +218,76 @@ export default function LazadaMasterProducts({ products, shops, filters, totalCa
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="Lazada Master Product List" />
-            <div className={styles.page}>
-                <PageHeader
-                    title={`Master Product List — Lazada (${totalCached})`}
-                    subtitle="สินค้าที่จริงๆ อยู่บน Lazada ทุกร้าน (cache ไว้ดู ไม่ผูกกับสินค้าใน PIM)"
-                    actions={
-                        canSync && (
-                            <Button design="Emphasized" icon="synchronize" disabled={syncing} loading={syncing} loadingDelay={0} onClick={syncNow}>
-                                {syncing ? 'กำลัง Sync...' : 'Sync ทุกร้านตอนนี้'}
-                            </Button>
-                        )
-                    }
-                />
-
-                <div className={styles.card}>
-                    <div className={styles.toolbar}>
-                        <div className={styles.toolbarStart}>
-                            <SearchField value={search} onChange={setSearch} placeholder="ค้นหาตามชื่อสินค้า หรือ SKU..." />
-                            <Select
-                                value={shopId === '' ? '' : String(shopId)}
-                                onChange={(e) => {
-                                    const v = e.detail.selectedOption.value ?? '';
-                                    applyShopFilter(v === '' ? '' : Number(v));
-                                }}
-                                style={{ minWidth: 180 }}
-                                accessibleName="ร้าน"
-                            >
-                                <Option value="">ทุกร้าน</Option>
-                                {shops.map((shop) => (
-                                    <Option key={shop.id} value={String(shop.id)}>
-                                        {shop.name}
-                                    </Option>
-                                ))}
-                            </Select>
-                        </div>
-
-                        <Pager
-                            currentPage={currentPage}
-                            lastPage={lastPage}
-                            perPage={perPage}
-                            perPageLabel="ต่อหน้า"
-                            onPerPageChange={handlePerPageChange}
-                            onGoToPage={goToPage}
-                        />
-                    </div>
-
-                    <div className={styles.divider} />
-
-                    {totalCached === 0 ? (
-                        <div style={{ padding: '2rem' }}>
-                            <FioriMessageStrip severity="information">
-                                {canSync
-                                    ? 'ยังไม่มีข้อมูล Master Product List เลย — กด "Sync ทุกร้านตอนนี้" เพื่อดึงข้อมูลจาก Lazada มาเก็บไว้ครั้งแรก'
-                                    : 'ยังไม่มีข้อมูล Master Product List เลย — ให้ผู้มีสิทธิ์ sync ดึงข้อมูลจาก Lazada มาเก็บไว้ก่อน'}
-                            </FioriMessageStrip>
-                        </div>
-                    ) : (
-                        <FioriResponsiveTable
-                            variant="plain"
-                            columns={columns}
-                            rows={products.data}
-                            getRowKey={(row: MasterProductRow) => row.id}
-                            emptyMessage="ไม่พบสินค้าที่ตรงตามเงื่อนไข"
-                        />
-                    )}
-
-                    <div className={styles.footer} style={{ justifyContent: 'flex-start', padding: '0.75rem 1rem' }}>
-                        <Caption>
-                            แสดง {products.data.length} จาก {products.total} รายการ
-                        </Caption>
-                    </div>
-                </div>
-            </div>
+            <ListReportPage
+                title="Master Product List — Lazada"
+                description={`สินค้าที่จริงๆ อยู่บน Lazada ทุกร้าน (cache ไว้ดู ไม่ผูกกับสินค้าใน PIM) — เก็บไว้ทั้งหมด ${totalCached.toLocaleString('th-TH')} รายการ`}
+                actions={
+                    canSync && (
+                        <Button design="Emphasized" icon="synchronize" disabled={syncing} loading={syncing} loadingDelay={0} onClick={syncNow}>
+                            {syncing ? 'กำลัง Sync...' : 'Sync ทุกร้านตอนนี้'}
+                        </Button>
+                    )
+                }
+                filterBar={
+                    <SearchFilterBar
+                        search={search}
+                        onSearchChange={setSearch}
+                        searchPlaceholder="ค้นหาตามชื่อสินค้า หรือ SKU..."
+                        activeCount={shopId === '' ? 0 : 1}
+                        variantValue={{ shop_id: shopId }}
+                        variantStandard={{ shop_id: '' }}
+                        onApplyVariant={(v) => applyShopFilter(typeof v.shop_id === 'number' ? v.shop_id : '')}
+                        filters={
+                            <FilterGroupItem filterKey="shop_id" label="ร้าน" active={shopId !== ''}>
+                                <Select
+                                    value={shopId === '' ? '' : String(shopId)}
+                                    onChange={(e) => {
+                                        const v = e.detail.selectedOption.value ?? '';
+                                        applyShopFilter(v === '' ? '' : Number(v));
+                                    }}
+                                    accessibleName="ร้าน"
+                                >
+                                    <Option value="">ทุกร้าน</Option>
+                                    {shops.map((shop) => (
+                                        <Option key={shop.id} value={String(shop.id)}>
+                                            {shop.name}
+                                        </Option>
+                                    ))}
+                                </Select>
+                            </FilterGroupItem>
+                        }
+                    />
+                }
+            >
+                {totalCached === 0 ? (
+                    <FioriMessageStrip severity="information">
+                        {canSync
+                            ? 'ยังไม่มีข้อมูล Master Product List เลย — กด "Sync ทุกร้านตอนนี้" เพื่อดึงข้อมูลจาก Lazada มาเก็บไว้ครั้งแรก'
+                            : 'ยังไม่มีข้อมูล Master Product List เลย — ให้ผู้มีสิทธิ์ sync ดึงข้อมูลจาก Lazada มาเก็บไว้ก่อน'}
+                    </FioriMessageStrip>
+                ) : (
+                    <SmartTable
+                        tableId="lazada-master-products"
+                        title="สินค้า"
+                        count={products.total}
+                        columns={columns}
+                        rows={products.data}
+                        getRowKey={(row: MasterProductRow) => row.id}
+                        rowHeight={56}
+                        emptyMessage="ไม่พบสินค้าที่ตรงตามเงื่อนไข"
+                        toolbarEnd={
+                            <ListPager
+                                currentPage={currentPage}
+                                lastPage={lastPage}
+                                onPageChange={goToPage}
+                                perPage={perPage}
+                                perPageOptions={[25, 50, 100]}
+                                onPerPageChange={handlePerPageChange}
+                            />
+                        }
+                    />
+                )}
+            </ListReportPage>
         </AppLayout>
     );
 }

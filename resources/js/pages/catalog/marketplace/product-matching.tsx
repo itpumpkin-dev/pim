@@ -1,6 +1,10 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { useFioriConfirm } from '@/components/fiori-message-box';
 import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
@@ -20,6 +24,7 @@ import {
     Bar,
     Button,
     Dialog,
+    FilterGroupItem,
     Input,
     Label,
     Link,
@@ -28,7 +33,6 @@ import {
     Option,
     OptionGroup,
     Select,
-    Switch,
     Tab,
     TabContainer,
     Tag,
@@ -36,8 +40,7 @@ import {
 } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 
-import { Body, Caption, HStack, PageHeader, Pager, SearchField, TONE_TEXT } from './marketplace-ui';
-import styles from './marketplace.module.css';
+import { Body, Caption, HStack, TONE_TEXT } from './marketplace-ui';
 import { ProductMatchingDetailDialog } from './product-matching-detail-dialog';
 import { ProductMatchingLinkDialog } from './product-matching-link-dialog';
 import pm from './product-matching.module.css';
@@ -659,74 +662,117 @@ export default function ProductMatching({ shopGroups, filters, summary, rows, sy
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="จับคู่สินค้า (Product Matching)" />
-            <div className={styles.page}>
-                <PageHeader
-                    title="จับคู่สินค้า (Product Matching)"
-                    subtitle="Listing จริงบนแต่ละร้าน เทียบกับสินค้าใน PIM — จับคู่อัตโนมัติด้วย SKU ที่ตรงกัน พร้อมคำแนะนำสำหรับแพ็ก / ชุดรวม / SKU ใกล้เคียง (แก้เฉพาะข้อมูลใน PIM ไม่แก้อะไรบนร้าน)"
-                />
-
+            <ListReportPage
+                title="จับคู่สินค้า (Product Matching)"
+                description="Listing จริงบนแต่ละร้าน เทียบกับสินค้าใน PIM — จับคู่อัตโนมัติด้วย SKU ที่ตรงกัน พร้อมคำแนะนำสำหรับแพ็ก / ชุดรวม / SKU ใกล้เคียง (แก้เฉพาะข้อมูลใน PIM ไม่แก้อะไรบนร้าน)"
+                actions={
+                    <>
+                        {shop?.last_run && (
+                            <Tag
+                                design={runTagDesign(shop.last_run.status)}
+                                title={
+                                    shop.last_run.error ??
+                                    `${TRIGGER_LABEL[shop.last_run.trigger]} · เริ่ม ${formatDateTime(shop.last_run.started_at)} · ใช้เวลา ${formatDuration(shop.last_run.duration_ms)}`
+                                }
+                            >
+                                ซิงค์ล่าสุด: {RUN_STATUS_LABEL[shop.last_run.status]} ·{' '}
+                                {formatDateTime(shop.last_run.finished_at ?? shop.last_run.started_at)}
+                                {shop.last_run.duration_ms !== null ? ` · ${formatDuration(shop.last_run.duration_ms)}` : ''}
+                            </Tag>
+                        )}
+                        {shop && (
+                            <Button design="Transparent" icon="history" onClick={() => setHistoryOpen(true)}>
+                                ประวัติการซิงค์
+                            </Button>
+                        )}
+                        {canSync && shop && (
+                            <Button design="Emphasized" icon="synchronize" disabled={syncing} loading={syncing} loadingDelay={0} onClick={syncShop}>
+                                ซิงค์ร้านนี้
+                            </Button>
+                        )}
+                    </>
+                }
+                filterBar={
+                    allShops.length > 0 && (
+                        <SearchFilterBar
+                            id="product-matching"
+                            search={search}
+                            onSearchChange={setSearch}
+                            searchPlaceholder={filters.tab === 'not_listed' ? 'ค้นหา SKU หรือชื่อสินค้า...' : 'ค้นหา SKU, ชื่อ หรือ Item ID...'}
+                            activeCount={(filters.active_only ? 1 : 0) + (filters.min_score ? 1 : 0)}
+                            variantValue={{ shop_id: filters.shop_id ?? null, active_only: filters.active_only, min_score: filters.min_score ?? 0 }}
+                            variantStandard={{ shop_id: filters.shop_id ?? null, active_only: false, min_score: 0 }}
+                            onApplyVariant={(v) =>
+                                visit({
+                                    shop_id: typeof v.shop_id === 'number' ? v.shop_id : filters.shop_id,
+                                    active_only: Boolean(v.active_only),
+                                    min_score: typeof v.min_score === 'number' ? v.min_score : 0,
+                                    page: 1,
+                                })
+                            }
+                            filters={
+                                <>
+                                    <FilterGroupItem filterKey="shop_id" label="ร้าน" required>
+                                        <Select
+                                            value={shop ? String(shop.id) : ''}
+                                            accessibleName="ร้าน"
+                                            onChange={(e) => {
+                                                const v = Number(e.detail.selectedOption.value);
+                                                if (v) visit({ shop_id: v, page: 1 });
+                                            }}
+                                        >
+                                            {shopGroups.map((group) => (
+                                                <OptionGroup key={group.platform} headerText={group.label}>
+                                                    {group.shops.map((s) => (
+                                                        <Option
+                                                            key={s.id}
+                                                            value={String(s.id)}
+                                                            additionalText={s.listing_count ? formatNumber(s.listing_count) : 'ยังไม่ซิงค์'}
+                                                        >
+                                                            {s.name}
+                                                        </Option>
+                                                    ))}
+                                                </OptionGroup>
+                                            ))}
+                                        </Select>
+                                    </FilterGroupItem>
+                                    <FilterGroupItem filterKey="active_only" label="สถานะบนร้าน" active={filters.active_only}>
+                                        <Select
+                                            accessibleName="สถานะบนร้าน"
+                                            disabled={filters.tab === 'not_listed'}
+                                            value={filters.active_only ? '1' : '0'}
+                                            onChange={(e) => visit({ active_only: e.detail.selectedOption.value === '1', page: 1 })}
+                                        >
+                                            <Option value="0">ทั้งหมด</Option>
+                                            <Option value="1">เฉพาะที่เปิดขาย</Option>
+                                        </Select>
+                                    </FilterGroupItem>
+                                    <FilterGroupItem filterKey="min_score" label="คะแนนคำแนะนำขั้นต่ำ" active={Boolean(filters.min_score)}>
+                                        <Select
+                                            accessibleName="เฉพาะคำแนะนำจากชื่อ/แบรนด์ที่คะแนนอย่างน้อย"
+                                            disabled={filters.tab !== 'unmatched' && filters.tab !== 'suggested'}
+                                            value={String(filters.min_score ?? 0)}
+                                            onChange={(e) => visit({ min_score: Number(e.detail.selectedOption.value) || 0, page: 1 })}
+                                        >
+                                            {MIN_SCORES.map((n) => (
+                                                <Option key={n} value={String(n)}>
+                                                    {n === 0 ? 'ทั้งหมด' : `≥ ${n}`}
+                                                </Option>
+                                            ))}
+                                        </Select>
+                                    </FilterGroupItem>
+                                </>
+                            }
+                        />
+                    )
+                }
+            >
                 {allShops.length === 0 ? (
                     <FioriMessageStrip severity="information">ไม่มีร้านที่คุณมีสิทธิ์เข้าถึง</FioriMessageStrip>
                 ) : (
                     <>
-                        <div className={pm.shopBar}>
-                            <Select
-                                className={pm.shopSelect}
-                                value={shop ? String(shop.id) : ''}
-                                accessibleName="ร้าน"
-                                onChange={(e) => {
-                                    const v = Number(e.detail.selectedOption.value);
-                                    if (v) visit({ shop_id: v, page: 1 });
-                                }}
-                            >
-                                {shopGroups.map((group) => (
-                                    <OptionGroup key={group.platform} headerText={group.label}>
-                                        {group.shops.map((s) => (
-                                            <Option
-                                                key={s.id}
-                                                value={String(s.id)}
-                                                additionalText={s.listing_count ? formatNumber(s.listing_count) : 'ยังไม่ซิงค์'}
-                                            >
-                                                {s.name}
-                                            </Option>
-                                        ))}
-                                    </OptionGroup>
-                                ))}
-                            </Select>
-                            {canSync && shop && (
-                                <Button
-                                    design="Emphasized"
-                                    icon="synchronize"
-                                    disabled={syncing}
-                                    loading={syncing}
-                                    loadingDelay={0}
-                                    onClick={syncShop}
-                                >
-                                    ซิงค์ร้านนี้
-                                </Button>
-                            )}
-                            {shop?.last_run && (
-                                <Tag
-                                    design={runTagDesign(shop.last_run.status)}
-                                    title={
-                                        shop.last_run.error ??
-                                        `${TRIGGER_LABEL[shop.last_run.trigger]} · เริ่ม ${formatDateTime(shop.last_run.started_at)} · ใช้เวลา ${formatDuration(shop.last_run.duration_ms)}`
-                                    }
-                                >
-                                    ซิงค์ล่าสุด: {RUN_STATUS_LABEL[shop.last_run.status]} ·{' '}
-                                    {formatDateTime(shop.last_run.finished_at ?? shop.last_run.started_at)}
-                                    {shop.last_run.duration_ms !== null ? ` · ${formatDuration(shop.last_run.duration_ms)}` : ''}
-                                </Tag>
-                            )}
-                            {shop && (
-                                <Button design="Transparent" icon="history" onClick={() => setHistoryOpen(true)}>
-                                    ประวัติการซิงค์
-                                </Button>
-                            )}
-                        </div>
-
                         {filters.ids && filters.ids.length > 0 && (
-                            <FioriMessageStrip severity="information" style={{ marginBottom: '1rem' }}>
+                            <FioriMessageStrip severity="information">
                                 แสดงเฉพาะสินค้าที่เลือกมาจาก Marketplace Product Master — ร้านนี้ {selection[String(shop?.id)] ?? 0} จาก{' '}
                                 {filters.ids.length} รายการ
                                 {Object.entries(selection)
@@ -738,11 +784,17 @@ export default function ProductMatching({ shopGroups, filters, summary, rows, sy
                             </FioriMessageStrip>
                         )}
                         {shop?.last_run?.status === 'failed' && shop.last_run.error && (
-                            <FioriMessageStrip severity="error" style={{ marginBottom: '1rem' }}>
+                            <FioriMessageStrip severity="error">
                                 ซิงค์ล่าสุดล้มเหลว ({formatDateTime(shop.last_run.started_at)}): {shop.last_run.error}
                             </FioriMessageStrip>
                         )}
-
+                        {shop && shop.listing_count === 0 && (
+                            <FioriMessageStrip severity="information">
+                                {canSync
+                                    ? 'ร้านนี้ยังไม่มีข้อมูล listing — กด "ซิงค์ร้านนี้" เพื่อดึงข้อมูลจากแพลตฟอร์ม (อ่านอย่างเดียว ไม่แก้ไขอะไรบนร้าน)'
+                                    : 'ร้านนี้ยังไม่มีข้อมูล listing — ให้ผู้มีสิทธิ์ซิงค์ดึงข้อมูลจากแพลตฟอร์มก่อน'}
+                            </FioriMessageStrip>
+                        )}
                         <div className={pm.kpiGrid}>
                             {kpis.map((kpi) => (
                                 <div key={kpi.label} className={pm.kpi}>
@@ -757,64 +809,44 @@ export default function ProductMatching({ shopGroups, filters, summary, rows, sy
                                 </div>
                             ))}
                         </div>
-
-                        {shop && shop.listing_count === 0 && (
-                            <FioriMessageStrip severity="information" style={{ marginBottom: '1rem' }}>
-                                {canSync
-                                    ? 'ร้านนี้ยังไม่มีข้อมูล listing — กด "ซิงค์ร้านนี้" เพื่อดึงข้อมูลจากแพลตฟอร์ม (อ่านอย่างเดียว ไม่แก้ไขอะไรบนร้าน)'
-                                    : 'ร้านนี้ยังไม่มีข้อมูล listing — ให้ผู้มีสิทธิ์ซิงค์ดึงข้อมูลจากแพลตฟอร์มก่อน'}
-                            </FioriMessageStrip>
-                        )}
-
-                        <div className={styles.card}>
-                            <TabContainer
-                                collapsed
-                                className={pm.tabs}
-                                onTabSelect={(e) => {
-                                    const tab = TABS[e.detail.tabIndex];
-                                    if (tab && tab !== filters.tab) visit({ tab, page: 1 });
-                                }}
-                            >
-                                {TABS.map((tab) => (
-                                    <Tab key={tab} text={TAB_LABEL[tab]} additionalText={formatNumber(summary[tab])} selected={tab === filters.tab} />
-                                ))}
-                            </TabContainer>
-
-                            <div className={styles.toolbar}>
-                                <div className={pm.filterRow}>
-                                    <SearchField
-                                        value={search}
-                                        onChange={setSearch}
-                                        placeholder={filters.tab === 'not_listed' ? 'ค้นหา SKU หรือชื่อสินค้า...' : 'ค้นหา SKU, ชื่อ หรือ Item ID...'}
-                                    />
-                                    {filters.tab !== 'not_listed' && (
-                                        <HStack gap="0.5rem">
-                                            <Switch
-                                                checked={filters.active_only}
-                                                accessibleName="เฉพาะที่เปิดขาย"
-                                                onChange={(e) => visit({ active_only: e.target.checked, page: 1 })}
+                        {rows && (
+                            <SmartTable<ListingRow | NotListedRow>
+                                key={filters.tab === 'not_listed' ? 'not-listed' : 'listings'}
+                                tableId={filters.tab === 'not_listed' ? 'product-matching-not-listed' : 'product-matching-listings'}
+                                title={TAB_LABEL[filters.tab]}
+                                count={rows.total}
+                                header={
+                                    <TabContainer
+                                        collapsed
+                                        className={pm.tabs}
+                                        onTabSelect={(e) => {
+                                            const tab = TABS[e.detail.tabIndex];
+                                            if (tab && tab !== filters.tab) visit({ tab, page: 1 });
+                                        }}
+                                    >
+                                        {TABS.map((tab) => (
+                                            <Tab
+                                                key={tab}
+                                                text={TAB_LABEL[tab]}
+                                                additionalText={formatNumber(summary[tab])}
+                                                selected={tab === filters.tab}
                                             />
-                                            <Body>เฉพาะที่เปิดขาย</Body>
-                                        </HStack>
-                                    )}
-                                    {(filters.tab === 'unmatched' || filters.tab === 'suggested') && (
-                                        <HStack gap="0.5rem">
-                                            <Body>คะแนนขั้นต่ำ</Body>
-                                            <Select
-                                                accessibleName="เฉพาะคำแนะนำจากชื่อ/แบรนด์ที่คะแนนอย่างน้อย"
-                                                style={{ width: '8rem' }}
-                                                value={String(filters.min_score ?? 0)}
-                                                onChange={(e) => visit({ min_score: Number(e.detail.selectedOption.value) || 0, page: 1 })}
-                                            >
-                                                {MIN_SCORES.map((n) => (
-                                                    <Option key={n} value={String(n)}>
-                                                        {n === 0 ? 'ทั้งหมด' : `≥ ${n}`}
-                                                    </Option>
-                                                ))}
-                                            </Select>
-                                        </HStack>
-                                    )}
-                                    {selectable && (
+                                        ))}
+                                    </TabContainer>
+                                }
+                                columns={
+                                    (filters.tab === 'not_listed' ? notListedColumns : listingColumns) as SmartTableColumn<
+                                        ListingRow | NotListedRow
+                                    >[]
+                                }
+                                rows={rows.data as (ListingRow | NotListedRow)[]}
+                                getRowKey={(row) => row.id}
+                                rowHeight={64}
+                                emptyMessage={filters.tab === 'not_listed' ? 'ไม่พบสินค้าที่ตรงตามเงื่อนไข' : 'ไม่พบ listing ที่ตรงตามเงื่อนไข'}
+                                selectedKeys={selectable ? selected : undefined}
+                                onSelectionChange={selectable ? setSelected : undefined}
+                                actions={
+                                    selectable && (
                                         <Button
                                             design="Emphasized"
                                             icon="accept"
@@ -826,51 +858,23 @@ export default function ProductMatching({ shopGroups, filters, summary, rows, sy
                                         >
                                             ยืนยันคำแนะนำที่เลือก{selected.length > 0 ? ` (${selected.length})` : ''}
                                         </Button>
-                                    )}
-                                </div>
-
-                                <Pager
-                                    currentPage={currentPage}
-                                    lastPage={lastPage}
-                                    perPage={filters.per_page}
-                                    perPageLabel="ต่อหน้า"
-                                    onPerPageChange={(value) => visit({ per_page: [25, 50, 100].includes(value) ? value : 25, page: 1 })}
-                                    onGoToPage={(page) => visit({ page })}
-                                />
-                            </div>
-
-                            <div className={styles.divider} />
-
-                            {rows &&
-                                (filters.tab === 'not_listed' ? (
-                                    <FioriResponsiveTable
-                                        variant="plain"
-                                        columns={notListedColumns}
-                                        rows={rows.data as NotListedRow[]}
-                                        getRowKey={(row: NotListedRow) => row.id}
-                                        emptyMessage="ไม่พบสินค้าที่ตรงตามเงื่อนไข"
+                                    )
+                                }
+                                toolbarEnd={
+                                    <ListPager
+                                        currentPage={currentPage}
+                                        lastPage={lastPage}
+                                        onPageChange={(page) => visit({ page })}
+                                        perPage={filters.per_page}
+                                        perPageOptions={[25, 50, 100]}
+                                        onPerPageChange={(value) => visit({ per_page: [25, 50, 100].includes(value) ? value : 25, page: 1 })}
                                     />
-                                ) : (
-                                    <FioriResponsiveTable
-                                        variant="plain"
-                                        columns={listingColumns}
-                                        rows={rows.data as ListingRow[]}
-                                        getRowKey={(row: ListingRow) => row.id}
-                                        emptyMessage="ไม่พบ listing ที่ตรงตามเงื่อนไข"
-                                        selectedKeys={selectable ? selected : undefined}
-                                        onSelectionChange={selectable ? setSelected : undefined}
-                                    />
-                                ))}
-
-                            <div className={styles.footer} style={{ justifyContent: 'flex-start', padding: '0.75rem 1rem' }}>
-                                <Caption>
-                                    แสดง {rows?.data.length ?? 0} จาก {formatNumber(rows?.total ?? 0)} รายการ
-                                </Caption>
-                            </div>
-                        </div>
+                                }
+                            />
+                        )}
                     </>
                 )}
-            </div>
+            </ListReportPage>
 
             {/* เมนู "เพิ่มเติม" (⋯) ท้ายแถวของแท็บ "ผูกแล้ว" — ดู matchedRowActions() */}
             <Menu

@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { SmartTable } from '@/components/list-report/smart-table';
 import { FioriStatus } from '@/lib/fiori-style';
 import { formatDateRange } from '@/lib/format';
 
@@ -163,22 +164,25 @@ export default function CommissionGroupIndex({ commissionGroups, filters }: Prop
                 title={tNav('commissionGroups')}
                 addLabel={t('createCommissionGroup')}
                 onAdd={canEdit ? () => router.visit('/catalog/commission-groups/create') : undefined}
+                filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('searchCommissionGroups')} />}
             >
-                <MasterListToolbar
-                    resultsLabel={tGrid('results', { count: commissionGroups.total })}
-                    search={search}
-                    onSearchChange={setSearch}
-                    searchPlaceholder={t('searchCommissionGroups')}
-                />
-
-                <FioriResponsiveTable
+                <SmartTable
+                    tableId="commission-groups"
+                    title={tNav('commissionGroups')}
+                    count={commissionGroups.total}
                     columns={columns}
                     rows={commissionGroups.data}
                     getRowKey={(row) => row.id}
                     emptyMessage={t('noCommissionGroupsFound')}
+                    toolbarEnd={
+                        <MasterPagination
+                            currentPage={currentPage}
+                            lastPage={lastPage}
+                            label={tGrid('pageOf', { lastPage })}
+                            onPageChange={goToPage}
+                        />
+                    }
                 />
-
-                <MasterPagination currentPage={currentPage} lastPage={lastPage} label={tGrid('pageOf', { lastPage })} onPageChange={goToPage} />
             </MasterListPage>
 
             <FioriMessageBox

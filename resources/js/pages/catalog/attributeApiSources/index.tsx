@@ -1,6 +1,11 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
+import { useGridQuery } from '@/components/list-report/use-grid-query';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -10,8 +15,8 @@ import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/search.js';
 import '@ui5/webcomponents-icons/dist/synchronize.js';
-import { BusyIndicator, Button, FlexBox, Icon, Input, Text, Title } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { BusyIndicator, Button, FlexBox } from '@ui5/webcomponents-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface ApiSourceRow {
@@ -27,6 +32,7 @@ interface GridData {
     total: number;
     current_page?: number;
     last_page?: number;
+    per_page?: number;
 }
 interface Props {
     gridData: GridData;
@@ -49,28 +55,17 @@ export default function AttributeApiSourceIndex({ gridData, filters }: Props) {
     const canEdit = permissions.includes('attribute_api_sources.edit_attribute_api_sources');
     const canDelete = permissions.includes('attribute_api_sources.delete_attribute_api_sources');
 
-    const [search, setSearch] = useState(filters.search ?? '');
+    const { search, setSearch, goToPage, setPerPage } = useGridQuery({
+        url: '/catalog/attributes/api-sources',
+        filters,
+        perPage: gridData.per_page,
+        sortable: () => false,
+    });
     const [deleteId, setDeleteId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [testingId, setTestingId] = useState<number | null>(null);
     const [testMessage, setTestMessage] = useState<{ id: number; ok: boolean; text: string } | null>(null);
-    const firstRender = useRef(true);
 
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-
-        const timeout = setTimeout(() => {
-            router.get('/catalog/attributes/api-sources', { search }, { preserveState: true, replace: true });
-        }, 300);
-
-        return () => clearTimeout(timeout);
-    }, [search]);
-
-    const currentPage = gridData.current_page ?? 1;
-    const lastPage = gridData.last_page ?? 1;
 
     const runTest = (row: ApiSourceRow) => {
         setTestingId(row.id);
@@ -162,59 +157,38 @@ export default function AttributeApiSourceIndex({ gridData, filters }: Props) {
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tCatalog('attributeApiSourcesTitle')} />
-            <div style={{ padding: 'clamp(1rem, 3vw, 2rem)', background: 'var(--sapBackgroundColor)', minHeight: '100%', boxSizing: 'border-box' }}>
-                <FlexBox justifyContent="SpaceBetween" alignItems="Center" wrap="Wrap" style={{ gap: '0.75rem', marginBottom: '1.5rem' }}>
-                    <div>
-                        <Title level="H3">{tCatalog('attributeApiSourcesTitle')}</Title>
-                        <Text style={{ color: 'var(--sapContent_LabelColor)', marginTop: '0.125rem', display: 'block' }}>
-                            {t('results', { count: gridData.total })}
-                        </Text>
-                    </div>
-                    {canCreate && (
+            <ListReportPage
+                title={tCatalog('attributeApiSourcesTitle')}
+                actions={
+                    canCreate && (
                         <Button design="Emphasized" icon="add" onClick={() => router.visit('/catalog/attributes/api-sources/create')}>
                             {tCatalog('createAttributeApiSource')}
                         </Button>
-                    )}
-                </FlexBox>
-
-                {testMessage && (
-                    <FioriMessageStrip severity={testMessage.ok ? 'success' : 'error'} style={{ marginBottom: '1rem' }}>
-                        {testMessage.text}
-                    </FioriMessageStrip>
-                )}
-
-                <div
-                    style={{
-                        background: 'var(--sapGroup_ContentBackground)',
-                        border: '1px solid var(--sapGroup_ContentBorderColor)',
-                        borderRadius: 'var(--sapElement_BorderCornerRadius)',
-                        overflow: 'hidden',
-                    }}
-                >
-                    <FlexBox justifyContent="SpaceBetween" alignItems="Center" wrap="Wrap" style={{ gap: '1rem', padding: '1rem' }}>
-                        <Input
-                            value={search}
-                            onInput={(event) => setSearch(event.target.value)}
-                            placeholder={tCatalog('searchAttributeApiSources')}
-                            icon={<Icon name="search" />}
-                            style={{ minWidth: 240 }}
+                    )
+                }
+                filterBar={<SearchFilterBar search={search} onSearchChange={setSearch} searchPlaceholder={tCatalog('searchAttributeApiSources')} />}
+                before={testMessage && <FioriMessageStrip severity={testMessage.ok ? 'success' : 'error'}>{testMessage.text}</FioriMessageStrip>}
+            >
+                <SmartTable
+                    tableId="attribute-api-sources"
+                    title={tCatalog('attributeApiSourcesTitle')}
+                    count={gridData.total}
+                    columns={columns}
+                    rows={gridData.data}
+                    getRowKey={(row) => row.id}
+                    emptyMessage={tCatalog('noAttributeApiSourcesFound')}
+                    toolbarEnd={
+                        <ListPager
+                            currentPage={gridData.current_page ?? 1}
+                            lastPage={gridData.last_page ?? 1}
+                            onPageChange={goToPage}
+                            perPage={gridData.per_page}
+                            perPageOptions={[10, 25, 50]}
+                            onPerPageChange={setPerPage}
                         />
-                        <Text style={{ color: 'var(--sapContent_LabelColor)' }}>
-                            {t('pageOf', { lastPage })} ({currentPage})
-                        </Text>
-                    </FlexBox>
-
-                    <div style={{ borderTop: '1px solid var(--sapGroup_ContentBorderColor)' }} />
-
-                    <FioriResponsiveTable
-                        variant="plain"
-                        columns={columns}
-                        rows={gridData.data}
-                        getRowKey={(row) => row.id}
-                        emptyMessage={tCatalog('noAttributeApiSourcesFound')}
-                    />
-                </div>
-            </div>
+                    }
+                />
+            </ListReportPage>
 
             <FioriMessageBox
                 open={deleteId !== null}

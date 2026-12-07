@@ -1,4 +1,8 @@
 import { MasterExportButton } from '@/components/catalog/master-export-button';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { DEFAULT_MASTER_THUMBNAIL } from '@/lib/default-thumbnail';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -10,11 +14,11 @@ import '@ui5/webcomponents-icons/dist/slim-arrow-left.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
-import { Button, Icon, Input, Link, Option, Select, Text, Title } from '@ui5/webcomponents-react';
+import { Button, FilterGroupItem, Link, Option, Select } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ClickableThumbnail, ImagePreviewProvider } from '@/components/image-preview';
 import { FioriStatus } from '@/lib/fiori-style';
 
@@ -182,92 +186,66 @@ export default function SubcategoryIndex({ subcategories, categories, filters }:
         <ImagePreviewProvider>
             <AppLayout breadcrumbs={breadcrumbs}>
                 <Head title={tNav('subCategories')} />
-                <div className={styles.page}>
-                    <div className={styles.header}>
-                        <div className={styles.headerText}>
-                            <Title level="H3" wrappingType="Normal">
-                                {tNav('subCategories')}
-                            </Title>
-                            <Text className={styles.subtitle}>{tGrid('results', { count: subcategories.total })}</Text>
-                        </div>
-                        <div className={styles.actions}>
+                <ListReportPage
+                    title={tNav('subCategories')}
+                    actions={
+                        <>
                             <MasterExportButton type="subcategories" />
                             {canCreate && (
                                 <Button design="Emphasized" icon="add" onClick={() => router.visit('/catalog/subcategories/create')}>
                                     {t('createSubcategory')}
                                 </Button>
                             )}
-                        </div>
-                    </div>
-
-                    <div className={styles.toolbar}>
-                        <Input
-                            className={styles.search}
-                            value={search}
-                            onInput={(e) => setSearch(e.target.value)}
-                            placeholder={t('searchSubcategories')}
-                            icon={<Icon name="search" />}
-                            showClearIcon
+                        </>
+                    }
+                    filterBar={
+                        <SearchFilterBar
+                            search={search}
+                            onSearchChange={setSearch}
+                            searchPlaceholder={t('searchSubcategories')}
+                            activeCount={category ? 1 : 0}
+                            variantValue={{ category }}
+                            variantStandard={{ category: '' }}
+                            onApplyVariant={(v) => applyCategory(typeof v.category === 'string' ? v.category : '')}
+                            filters={
+                                <FilterGroupItem filterKey="category" label={t('category')} active={category !== ''}>
+                                    <Select
+                                        value={category}
+                                        accessibleName={t('category')}
+                                        onChange={(e) => applyCategory(e.detail.selectedOption.value ?? '')}
+                                    >
+                                        <Option value="">{t('allCategories')}</Option>
+                                        {categories.map((c) => (
+                                            <Option key={c.id} value={String(c.id)}>
+                                                {c.name}
+                                            </Option>
+                                        ))}
+                                    </Select>
+                                </FilterGroupItem>
+                            }
                         />
-                        <div className={styles.toolbarEnd}>
-                            <Select
-                                className={styles.categorySelect}
-                                value={category}
-                                accessibleName={t('category')}
-                                onChange={(e) => applyCategory(e.detail.selectedOption.value ?? '')}
-                            >
-                                <Option value="">{t('allCategories')}</Option>
-                                {categories.map((c) => (
-                                    <Option key={c.id} value={String(c.id)}>
-                                        {c.name}
-                                    </Option>
-                                ))}
-                            </Select>
-                            <Select
-                                className={styles.perPage}
-                                value={String(perPage)}
-                                accessibleName={tGrid('perPage')}
-                                onChange={(e) => handlePerPageChange(Number(e.detail.selectedOption.value))}
-                            >
-                                {PER_PAGE_OPTIONS.map((n) => (
-                                    <Option key={n} value={String(n)}>
-                                        {n}
-                                    </Option>
-                                ))}
-                            </Select>
-                            <span className={styles.pageBox}>{currentPage}</span>
-                            <Text className={styles.subtitle}>{tGrid('pageOf', { lastPage })}</Text>
-                            <div className={styles.pager}>
-                                <Button design="Transparent" icon="sys-first-page" disabled={currentPage <= 1} onClick={() => goToPage(1)} />
-                                <Button
-                                    design="Transparent"
-                                    icon="slim-arrow-left"
-                                    disabled={currentPage <= 1}
-                                    onClick={() => goToPage(currentPage - 1)}
-                                />
-                                <Button
-                                    design="Transparent"
-                                    icon="slim-arrow-right"
-                                    disabled={currentPage >= lastPage}
-                                    onClick={() => goToPage(currentPage + 1)}
-                                />
-                                <Button
-                                    design="Transparent"
-                                    icon="sys-last-page"
-                                    disabled={currentPage >= lastPage}
-                                    onClick={() => goToPage(lastPage)}
-                                />
-                            </div>
-                        </div>
-                    </div>
-
-                    <FioriResponsiveTable
+                    }
+                >
+                    <SmartTable
+                        tableId="subcategories"
+                        title={tNav('subCategories')}
+                        count={subcategories.total}
                         columns={columns}
                         rows={subcategories.data}
                         getRowKey={(row) => row.id}
                         emptyMessage={t('noSubcategoriesFound')}
+                        toolbarEnd={
+                            <ListPager
+                                currentPage={currentPage}
+                                lastPage={lastPage}
+                                onPageChange={goToPage}
+                                perPage={perPage}
+                                perPageOptions={PER_PAGE_OPTIONS}
+                                onPerPageChange={handlePerPageChange}
+                            />
+                        }
                     />
-                </div>
+                </ListReportPage>
             </AppLayout>
         </ImagePreviewProvider>
     );

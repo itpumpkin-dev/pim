@@ -1,0 +1,131 @@
+/* Marketplace Product Master — List Report layout (DynamicPage + FilterBar + table). Looks come from UI5. */
+
+/* DynamicPage scrolls itself — fill what's left under <main>'s breadcrumb bar (flex column) */
+.dynamicPage {
+    flex: 1;
+    min-height: 0;
+}
+
+.heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1rem;
+    min-width: 0;
+}
+
+/* the saved-view picker sits next to the page title, set off by a divider */
+.variantSlot {
+    display: inline-flex;
+    align-items: center;
+    padding-left: 1rem;
+    border-left: 1px solid var(--sapGroup_ContentBorderColor);
+}
+
+.subheading {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.content {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding-block: 0 0.5rem;
+}
+
+.kpis {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--sapGroup_ContentBorderColor);
+}
+
+.kpi {
+    display: flex;
+    flex-direction: column;
+}
+
+.tableToolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+}
+
+.tableToolbarEnd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+/* SAP List Report: filters changed but not applied yet → the table is covered until "Go" */
+/* card = KPIs + toolbar + table + footer, as tall as the screen allows (height set from JS) */
+.fillCard {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.fillCard > * {
+    flex-shrink: 0;
+}
+
+/* the table takes whatever height is left and scrolls inside itself */
+.fillCard > .tableArea {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.tableArea {
+    position: relative;
+}
+
+.staleOverlay {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding-top: 3rem;
+    background: color-mix(in srgb, var(--sapBackgroundColor) 75%, transparent);
+    backdrop-filter: blur(1px);
+}
+
+.staleMessage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 1rem 1.5rem;
+    background: var(--sapGroup_ContentBackground);
+    border: 1px solid var(--sapGroup_ContentBorderColor);
+    border-radius: var(--sapElement_BorderCornerRadius);
+    box-shadow: var(--sapContent_Shadow1);
+    text-align: center;
+}
+
+.footerNote {
+    padding: 0.75rem 1.25rem;
+}
+
+/* Responsive Table mode: same filled card, the table scrolls inside it */
+.responsiveScroll {
+    height: 100%;
+    overflow: auto;
+}
+
+/* criticality bar at the row start (Responsive Table mode; the grid table has its own row highlight) */
+.rowNegative {
+    box-shadow: inset 4px 0 0 var(--sapNegativeColor);
+}
+
+.rowCritical {
+    box-shadow: inset 4px 0 0 var(--sapCriticalColor);
+}

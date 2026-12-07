@@ -2,12 +2,16 @@ import { AssignPimCategoryPanel } from '@/components/catalog/assign-pim-category
 import { PimAttributePicker, type PimAttributeOption } from '@/components/catalog/pim-attribute-picker';
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { useFioriConfirm } from '@/components/fiori-message-box';
-import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
 import { MarketplaceCategoryPicker } from '@/components/marketplace-category-picker';
 import { TimelinePanel } from '@/components/timeline-panel';
 import AppLayout from '@/layouts/app-layout';
 import { xsrfToken } from '@/lib/csrf';
-import { FioriBusyIndicator, FioriStatus, useFioriBusy } from '@/lib/fiori-style';
+import { FioriStatus, useFioriBusy } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/accept.js';
@@ -16,7 +20,7 @@ import '@ui5/webcomponents-icons/dist/decline.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/nav-back.js';
 import '@ui5/webcomponents-icons/dist/synchronize.js';
-import { Button, CheckBox, Link, SegmentedButton, SegmentedButtonItem, Tab, TabContainer, Title } from '@ui5/webcomponents-react';
+import { Button, CheckBox, FilterGroupItem, Link, Option, Select, Tab, TabContainer, Title } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -29,17 +33,14 @@ import {
     LockedNotice,
     MappingCell,
     MappingFieldLabel,
+    MappingPlatformSwitch,
     MappingRow,
     MappingTable,
-    PageHeader,
-    Pager,
-    SearchField,
     SectionCard,
     SectionHeading,
     Spinner,
     TONE_TEXT,
     VStack,
-    MappingPlatformSwitch,
 } from './marketplace-ui';
 import styles from './marketplace.module.css';
 import { MatchedListingCell, type ProductMatching } from './matched-listing-cell';
@@ -264,6 +265,17 @@ export default function WooCommerceProductsMapping({ products, stats, filters }:
         router.get(
             '/catalog/marketplace/woocommerce/products',
             { search, ids: idsParam, matching: value, filter, per_page: perPage },
+            { preserveState: true, ...navEvents },
+        );
+    };
+
+    // a saved view (SmartFilterBar) sets both filters at once
+    const applyFilters = (nextFilter: ProductFilter, nextMatching: MatchingFilter) => {
+        setFilter(nextFilter);
+        setMatching(nextMatching);
+        router.get(
+            '/catalog/marketplace/woocommerce/products',
+            { search, ids: idsParam, matching: nextMatching, filter: nextFilter, per_page: perPage },
             { preserveState: true, ...navEvents },
         );
     };
@@ -1225,26 +1237,60 @@ export default function WooCommerceProductsMapping({ products, stats, filters }:
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="แมปสินค้า WooCommerce" />
-            <div className={styles.page}>
-                {/* ──── Page Header ──── */}
-                <PageHeader
-                    title={`สินค้า (${products.total})`}
-                    subtitle="จัดการการแมปหมวดหมู่และ Attributes ของ WooCommerce ตั้งแต่ระดับสินค้า"
-                    actions={
-                        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                            <MappingPlatformSwitch current="woocommerce" />
-                            <Button
-                                design="Transparent"
-                                icon="nav-back"
-                                onClick={() => router.visit('/catalog/marketplace/product-master?platform=woocommerce')}
-                            >
-                                WooCommerce Hub
-                            </Button>
-                        </div>
-                    }
-                />
-
-                {/* ──── Stat KPI Tiles ──── */}
+            <ListReportPage
+                title="สินค้า (Product Mapping) — WooCommerce"
+                description="จัดการการแมปหมวดหมู่และ Attributes ของ WooCommerce ตั้งแต่ระดับสินค้า"
+                actions={
+                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <MappingPlatformSwitch current="woocommerce" />
+                        <Button
+                            design="Transparent"
+                            icon="nav-back"
+                            onClick={() => router.visit('/catalog/marketplace/product-master?platform=woocommerce')}
+                        >
+                            WooCommerce Hub
+                        </Button>
+                    </div>
+                }
+                filterBar={
+                    <SearchFilterBar
+                        id="woocommerce-products"
+                        search={search}
+                        onSearchChange={setSearch}
+                        searchPlaceholder="ค้นหาตามชื่อสินค้า หรือ SKU..."
+                        activeCount={(filter !== 'all' ? 1 : 0) + (matching !== 'all' ? 1 : 0)}
+                        variantValue={{ filter, matching }}
+                        variantStandard={{ filter: 'all', matching: 'all' }}
+                        onApplyVariant={(v) => applyFilters((v.filter as ProductFilter) ?? 'all', (v.matching as MatchingFilter) ?? 'all')}
+                        filters={
+                            <>
+                                <FilterGroupItem filterKey="filter" label="การแมป Category" active={filter !== 'all'}>
+                                    <Select
+                                        accessibleName="การแมป Category"
+                                        value={filter}
+                                        onChange={(e) => applyFilter((e.detail.selectedOption.value ?? 'all') as ProductFilter)}
+                                    >
+                                        <Option value="all">ทั้งหมด ({stats.total})</Option>
+                                        <Option value="mapped">แมปแล้ว ({stats.mapped})</Option>
+                                        <Option value="unmapped">ยังไม่ได้แมป ({stats.unmapped})</Option>
+                                    </Select>
+                                </FilterGroupItem>
+                                <FilterGroupItem filterKey="matching" label="Product Matching" active={matching !== 'all'}>
+                                    <Select
+                                        accessibleName="Product Matching"
+                                        value={matching}
+                                        onChange={(e) => applyMatching((e.detail.selectedOption.value ?? 'all') as MatchingFilter)}
+                                    >
+                                        <Option value="all">ทั้งหมด</Option>
+                                        <Option value="matched">จับคู่แล้ว ({stats.matched})</Option>
+                                        <Option value="unmatched">ยังไม่จับคู่ ({stats.not_matched})</Option>
+                                    </Select>
+                                </FilterGroupItem>
+                            </>
+                        }
+                    />
+                }
+            >
                 <KpiTiles<ProductFilter>
                     tiles={[
                         { label: 'สินค้าทั้งหมด', value: stats.total, filterValue: 'all' },
@@ -1254,104 +1300,46 @@ export default function WooCommerceProductsMapping({ products, stats, filters }:
                     active={filter}
                     onSelect={applyFilter}
                 />
-
-                {/* ──── Table Card (Toolbar + Data + Pagination) ──── */}
-                <div className={styles.card}>
-                    {/* Toolbar */}
-                    <div className={styles.toolbar}>
-                        <div className={styles.toolbarStart}>
-                            <SearchField value={search} onChange={setSearch} placeholder="ค้นหาตามชื่อสินค้า หรือ SKU..." />
-                            <SegmentedButton
-                                accessibleName="Filter"
-                                onSelectionChange={(e) => {
-                                    const val = (e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.filter as ProductFilter | undefined;
-                                    if (val) applyFilter(val);
-                                }}
-                            >
-                                <SegmentedButtonItem data-filter="all" selected={filter === 'all'}>
-                                    ทั้งหมด ({stats.total})
-                                </SegmentedButtonItem>
-                                <SegmentedButtonItem data-filter="mapped" selected={filter === 'mapped'}>
-                                    แมปแล้ว ({stats.mapped})
-                                </SegmentedButtonItem>
-                                <SegmentedButtonItem data-filter="unmapped" selected={filter === 'unmapped'}>
-                                    ยังไม่ได้แมป ({stats.unmapped})
-                                </SegmentedButtonItem>
-                            </SegmentedButton>
-                            <SegmentedButton
-                                accessibleName="Matching"
-                                onSelectionChange={(e) => {
-                                    const val = (e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.matching as
-                                        | MatchingFilter
-                                        | undefined;
-                                    if (val) applyMatching(val);
-                                }}
-                            >
-                                <SegmentedButtonItem data-matching="all" selected={matching === 'all'} tooltip="Product Matching: ทั้งหมด">
-                                    Matching: ทั้งหมด
-                                </SegmentedButtonItem>
-                                <SegmentedButtonItem data-matching="matched" selected={matching === 'matched'}>
-                                    จับคู่แล้ว ({stats.matched})
-                                </SegmentedButtonItem>
-                                <SegmentedButtonItem data-matching="unmatched" selected={matching === 'unmatched'}>
-                                    ยังไม่จับคู่ ({stats.not_matched})
-                                </SegmentedButtonItem>
-                            </SegmentedButton>
-                        </div>
-
-                        {/* Pagination controls — same pattern as products/index.tsx */}
-                        <Pager
+                {idsParam && (
+                    <FioriMessageStrip severity="information">
+                        แสดงเฉพาะ {filters.ids?.length} สินค้าที่เลือกมาจาก Marketplace Product Master{' '}
+                        <Link
+                            onClick={() =>
+                                router.get(
+                                    '/catalog/marketplace/woocommerce/products',
+                                    { search, matching, filter, per_page: perPage },
+                                    { preserveState: true, ...navEvents },
+                                )
+                            }
+                        >
+                            แสดงทั้งหมด
+                        </Link>
+                    </FioriMessageStrip>
+                )}
+                <SmartTable
+                    tableId="woocommerce-products"
+                    title="สินค้า"
+                    count={products.total}
+                    columns={columns}
+                    rows={products.data}
+                    getRowKey={(row: ProductRow) => row.id}
+                    rowHeight={64}
+                    loading={showNavBusy}
+                    rowHighlight={(row: ProductRow) => (selectedRows.includes(row.id) ? 'Information' : 'None')}
+                    emptyMessage="ไม่พบสินค้าที่ตรงตามเงื่อนไข"
+                    footer={<Caption>{tGrid('totalCount', { count: products.total })}</Caption>}
+                    toolbarEnd={
+                        <ListPager
                             currentPage={currentPage}
                             lastPage={lastPage}
+                            onPageChange={goToPage}
                             perPage={perPage}
-                            perPageLabel={tGrid('perPage') || 'ต่อหน้า'}
+                            perPageOptions={[10, 25, 50, 100]}
                             onPerPageChange={handlePerPageChange}
-                            onGoToPage={goToPage}
                         />
-                    </div>
-
-                    <div className={styles.divider} />
-
-                    {idsParam && (
-                        <FioriMessageStrip severity="information" style={{ margin: '0.75rem 1.25rem 0' }}>
-                            แสดงเฉพาะ {filters.ids?.length} สินค้าที่เลือกมาจาก Marketplace Product Master{' '}
-                            <Link
-                                onClick={() =>
-                                    router.get(
-                                        '/catalog/marketplace/woocommerce/products',
-                                        { search, matching, filter, per_page: perPage },
-                                        { preserveState: true, ...navEvents },
-                                    )
-                                }
-                            >
-                                แสดงทั้งหมด
-                            </Link>
-                        </FioriMessageStrip>
-                    )}
-
-                    {/* Data Table — busy layer ทับระหว่างโหลดแบบ in-place */}
-                    <div className={styles.busyArea} aria-busy={navigating}>
-                        {showNavBusy && (
-                            <div className={styles.busyLayer}>
-                                <FioriBusyIndicator size="M" />
-                            </div>
-                        )}
-                        <FioriResponsiveTable
-                            variant="plain"
-                            columns={columns}
-                            rows={products.data}
-                            getRowKey={(row: ProductRow) => row.id}
-                            rowClassName={(row: ProductRow) => (selectedRows.includes(row.id) ? styles.selectedRow : undefined)}
-                            emptyMessage="ไม่พบสินค้าที่ตรงตามเงื่อนไข"
-                        />
-                    </div>
-
-                    {/* Footer info */}
-                    <div className={styles.footer}>
-                        <Caption>{tGrid('totalCount', { count: products.total })}</Caption>
-                    </div>
-                </div>
-            </div>
+                    }
+                />
+            </ListReportPage>
         </AppLayout>
     );
 }

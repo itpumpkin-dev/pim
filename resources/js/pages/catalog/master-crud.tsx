@@ -11,12 +11,14 @@ import '@ui5/webcomponents-icons/dist/sort-ascending.js';
 import '@ui5/webcomponents-icons/dist/sort-descending.js';
 import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
-import { Button, Icon, Input, Tag, Title } from '@ui5/webcomponents-react';
+import { Button, Tag, Title } from '@ui5/webcomponents-react';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { MasterExportButton } from '@/components/catalog/master-export-button';
 import { FioriFormErrorSummary } from '@/components/fiori-form';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
 
 import styles from './master-crud.module.css';
 
@@ -25,8 +27,8 @@ import styles from './master-crud.module.css';
  * (brands, base units, currencies, vendors, …) so every index / create / edit
  * screen has the same Fiori layout:
  *
- *  - <MasterListPage>     page shell for an index: title + intro + "Add" button
- *  - <MasterListToolbar>  results count (left) + search field / extra filters (right)
+ *  - <MasterListPage>     index page = Fiori List Report: title + intro + "Add" button, FilterBar header
+ *  - <MasterListToolbar>  the FilterBar: search field + extra FilterGroupItem filters
  *  - <MasterPagination>   first / prev / current / next / last page buttons
  *  - <RowActions>         the right-aligned edit / delete icon buttons in a row
  *  - <CountTag>           interactive count tag (e.g. "products using this")
@@ -48,25 +50,44 @@ interface MasterListPageProps {
     actions?: ReactNode;
     /** import/export type — adds the CSV / XLSX "Download" button (MasterExportButton) */
     exportType?: string;
-    /** rendered above the title (e.g. a section tab strip) */
+    /** rendered above the content (e.g. a section tab strip) */
     before?: ReactNode;
+    /** the FilterBar (usually <MasterListToolbar>) — the collapsible page header */
+    filterBar?: ReactNode;
+    /** filter summary under the title, e.g. "ใช้ตัวกรอง 2 รายการ" */
+    summary?: ReactNode;
     children: ReactNode;
     style?: CSSProperties;
 }
 
-export function MasterListPage({ title, intro, addLabel, onAdd, actions, exportType, before, children, style }: MasterListPageProps) {
+/**
+ * Index page shell = SAP Fiori List Report (ListReportPage): DynamicPage with the
+ * title, intro and header buttons (Download / extra actions / Add), the FilterBar
+ * as its collapsible header and the SmartTable as content.
+ */
+export function MasterListPage({
+    title,
+    intro,
+    addLabel,
+    onAdd,
+    actions,
+    exportType,
+    before,
+    filterBar,
+    summary,
+    children,
+    style,
+}: MasterListPageProps) {
     return (
-        <div className={styles.page} style={style}>
-            {before}
-            <div className={styles.header}>
-                <div className={styles.headerText}>
-                    <Title level="H2" size="H3" wrappingType="Normal">
-                        {title}
-                    </Title>
-                    {intro && <span className={styles.intro}>{intro}</span>}
-                </div>
-                {(actions || onAdd || exportType) && (
-                    <div className={styles.headerActions}>
+        <ListReportPage
+            title={title}
+            description={intro}
+            summary={summary}
+            filterBar={filterBar}
+            before={before}
+            actions={
+                actions || onAdd || exportType ? (
+                    <>
                         {exportType && <MasterExportButton type={exportType} />}
                         {actions}
                         {onAdd && (
@@ -74,50 +95,17 @@ export function MasterListPage({ title, intro, addLabel, onAdd, actions, exportT
                                 {addLabel}
                             </Button>
                         )}
-                    </div>
-                )}
-            </div>
-            {children}
-        </div>
+                    </>
+                ) : undefined
+            }
+        >
+            {style ? <div style={style}>{children}</div> : children}
+        </ListReportPage>
     );
 }
 
-interface MasterListToolbarProps {
-    /** e.g. tGrid('results', { count }) */
-    resultsLabel?: ReactNode;
-    search?: string;
-    onSearchChange?: (value: string) => void;
-    searchPlaceholder?: string;
-    /** extra controls (filters) rendered after the results label */
-    start?: ReactNode;
-    /** extra controls rendered before the search field */
-    end?: ReactNode;
-}
-
-export function MasterListToolbar({ resultsLabel, search, onSearchChange, searchPlaceholder, start, end }: MasterListToolbarProps) {
-    return (
-        <div className={styles.toolbar}>
-            <div className={styles.toolbarStart}>
-                {resultsLabel !== undefined && <span className={styles.muted}>{resultsLabel}</span>}
-                {start}
-            </div>
-            <div className={styles.toolbarEnd}>
-                {end}
-                {onSearchChange && (
-                    <Input
-                        className={styles.search}
-                        value={search ?? ''}
-                        placeholder={searchPlaceholder}
-                        accessibleName={searchPlaceholder}
-                        showClearIcon
-                        icon={<Icon name="search" />}
-                        onInput={(e) => onSearchChange(e.target.value)}
-                    />
-                )}
-            </div>
-        </div>
-    );
-}
+/** The List Report FilterBar of a master index page — see SearchFilterBar. */
+export const MasterListToolbar = SearchFilterBar;
 
 interface MasterPaginationProps {
     currentPage: number;

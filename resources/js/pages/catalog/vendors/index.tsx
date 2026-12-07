@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { SmartTable } from '@/components/list-report/smart-table';
 import { FioriStatus } from '@/lib/fiori-style';
 
 import { MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, StrongText } from '../master-crud';
@@ -162,17 +163,25 @@ export default function VendorIndex({ vendors, filters }: Props) {
                 title={tNav('vendors')}
                 addLabel={t('createVendor')}
                 onAdd={canEdit ? () => router.visit('/catalog/vendors/create') : undefined}
+                filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('searchVendors')} />}
             >
-                <MasterListToolbar
-                    resultsLabel={tGrid('results', { count: vendors.total })}
-                    search={search}
-                    onSearchChange={setSearch}
-                    searchPlaceholder={t('searchVendors')}
+                <SmartTable
+                    tableId="vendors"
+                    title={tNav('vendors')}
+                    count={vendors.total}
+                    columns={columns}
+                    rows={vendors.data}
+                    getRowKey={(row) => row.id}
+                    emptyMessage={t('noVendorsFound')}
+                    toolbarEnd={
+                        <MasterPagination
+                            currentPage={currentPage}
+                            lastPage={lastPage}
+                            label={tGrid('pageOf', { lastPage })}
+                            onPageChange={goToPage}
+                        />
+                    }
                 />
-
-                <FioriResponsiveTable columns={columns} rows={vendors.data} getRowKey={(row) => row.id} emptyMessage={t('noVendorsFound')} />
-
-                <MasterPagination currentPage={currentPage} lastPage={lastPage} label={tGrid('pageOf', { lastPage })} onPageChange={goToPage} />
             </MasterListPage>
 
             <FioriMessageBox

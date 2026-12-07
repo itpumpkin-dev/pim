@@ -7,7 +7,8 @@ import { useTranslation } from 'react-i18next';
 import { MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, StrongText } from '../master-crud';
 
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { SmartTable } from '@/components/list-report/smart-table';
 import { FioriStatus } from '@/lib/fiori-style';
 import { formatDateRange } from '@/lib/format';
 
@@ -145,17 +146,25 @@ export default function PointIndex({ points, filters }: Props) {
                 title={tNav('points')}
                 addLabel={t('createPoint')}
                 onAdd={canEdit ? () => router.visit('/catalog/points/create') : undefined}
+                filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('searchPoints')} />}
             >
-                <MasterListToolbar
-                    resultsLabel={tGrid('results', { count: points.total })}
-                    search={search}
-                    onSearchChange={setSearch}
-                    searchPlaceholder={t('searchPoints')}
+                <SmartTable
+                    tableId="points"
+                    title={tNav('points')}
+                    count={points.total}
+                    columns={columns}
+                    rows={points.data}
+                    getRowKey={(row) => row.id}
+                    emptyMessage={t('noPointsFound')}
+                    toolbarEnd={
+                        <MasterPagination
+                            currentPage={currentPage}
+                            lastPage={lastPage}
+                            label={tGrid('pageOf', { lastPage })}
+                            onPageChange={goToPage}
+                        />
+                    }
                 />
-
-                <FioriResponsiveTable columns={columns} rows={points.data} getRowKey={(row) => row.id} emptyMessage={t('noPointsFound')} />
-
-                <MasterPagination currentPage={currentPage} lastPage={lastPage} label={tGrid('pageOf', { lastPage })} onPageChange={goToPage} />
             </MasterListPage>
 
             <FioriMessageBox

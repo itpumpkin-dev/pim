@@ -1,16 +1,17 @@
 import { SalesChannelSectionTabs } from '@/components/catalog/sales-channel-section-tabs';
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
-import { GridFilterDrawer, type FilterValue, type GridColumn } from '@/components/grid-filter-drawer';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FilterValue, type GridColumn } from '@/components/grid-filter-drawer';
+import { GridFilterBar } from '@/components/list-report/grid-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
-import '@ui5/webcomponents-icons/dist/filter.js';
-import { Button, Label, Text } from '@ui5/webcomponents-react';
+import { Label, Text } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { MasterListPage, MasterListToolbar, MasterPagination, RowActions, StrongText } from '../master-crud';
+import { MasterListPage, MasterPagination, RowActions, StrongText } from '../master-crud';
 
 interface ChannelItem {
     id: number;
@@ -54,7 +55,6 @@ export default function ChannelIndex({ channels, filters, filterColumns }: Props
     const [deleteChannelId, setDeleteChannelId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [activeFilters, setActiveFilters] = useState<Record<string, FilterValue>>(filters.filters ?? {});
-    const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
     const firstRender = useRef(true);
 
     useEffect(() => {
@@ -141,30 +141,37 @@ export default function ChannelIndex({ channels, filters, filterColumns }: Props
                 title={tNav('channels')}
                 addLabel={t('createChannel')}
                 onAdd={canCreate ? () => router.visit('/catalog/channels/create') : undefined}
+                filterBar={
+                    <GridFilterBar
+                        columns={filterColumns}
+                        value={activeFilters}
+                        onApply={applyFilters}
+                        search={search}
+                        onSearchChange={setSearch}
+                        searchPlaceholder={t('searchChannels')}
+                        t={t}
+                    />
+                }
             >
-                <MasterListToolbar
-                    resultsLabel={tGrid('results', { count: channels.total })}
-                    search={search}
-                    onSearchChange={setSearch}
-                    searchPlaceholder={t('searchChannels')}
-                    end={
-                        <Button icon="filter" onClick={() => setFilterDrawerOpen(true)}>
-                            {tGrid('filter')}
-                            {Object.keys(activeFilters).length > 0 && ` (${Object.keys(activeFilters).length})`}
-                        </Button>
+                <SmartTable
+                    tableId="channels"
+                    title={tNav('channels')}
+                    count={channels.total}
+                    columns={columns}
+                    rows={channels.data}
+                    getRowKey={(row) => row.id}
+                    emptyMessage={t('noChannelsFound')}
+                    toolbarEnd={
+                        channels.last_page > 1 && (
+                            <MasterPagination
+                                currentPage={channels.current_page}
+                                lastPage={channels.last_page}
+                                label={tGrid('pageOf', { lastPage: channels.last_page })}
+                                onPageChange={handlePageChange}
+                            />
+                        )
                     }
                 />
-
-                <FioriResponsiveTable columns={columns} rows={channels.data} getRowKey={(row) => row.id} emptyMessage={t('noChannelsFound')} />
-
-                {channels.last_page > 1 && (
-                    <MasterPagination
-                        currentPage={channels.current_page}
-                        lastPage={channels.last_page}
-                        label={tGrid('pageOf', { lastPage: channels.last_page })}
-                        onPageChange={handlePageChange}
-                    />
-                )}
             </MasterListPage>
 
             <FioriMessageBox
@@ -188,14 +195,6 @@ export default function ChannelIndex({ channels, filters, filterColumns }: Props
             >
                 {t('confirmDeleteChannel')}
             </FioriMessageBox>
-            <GridFilterDrawer
-                open={filterDrawerOpen}
-                onClose={() => setFilterDrawerOpen(false)}
-                columns={filterColumns}
-                value={activeFilters}
-                onApply={applyFilters}
-                t={t}
-            />
         </AppLayout>
     );
 }

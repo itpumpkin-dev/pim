@@ -7,7 +7,8 @@ import { useTranslation } from 'react-i18next';
 import { MasterListPage, MasterListToolbar, MasterPagination, masterStyles, RowActions, SecondaryText, StrongText } from '../master-crud';
 
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { SmartTable } from '@/components/list-report/smart-table';
 import { FioriStatus } from '@/lib/fiori-style';
 
 interface ProductGradeItem {
@@ -152,22 +153,25 @@ export default function ProductGradeIndex({ productGrades, filters }: Props) {
                 title={tNav('productGrades')}
                 addLabel={t('createProductGrade')}
                 onAdd={canEdit ? () => router.visit('/catalog/product-grades/create') : undefined}
+                filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('searchProductGrades')} />}
             >
-                <MasterListToolbar
-                    resultsLabel={tGrid('results', { count: productGrades.total })}
-                    search={search}
-                    onSearchChange={setSearch}
-                    searchPlaceholder={t('searchProductGrades')}
-                />
-
-                <FioriResponsiveTable
+                <SmartTable
+                    tableId="product-grades"
+                    title={tNav('productGrades')}
+                    count={productGrades.total}
                     columns={columns}
                     rows={productGrades.data}
                     getRowKey={(row) => row.id}
                     emptyMessage={t('noProductGradesFound')}
+                    toolbarEnd={
+                        <MasterPagination
+                            currentPage={currentPage}
+                            lastPage={lastPage}
+                            label={tGrid('pageOf', { lastPage })}
+                            onPageChange={goToPage}
+                        />
+                    }
                 />
-
-                <MasterPagination currentPage={currentPage} lastPage={lastPage} label={tGrid('pageOf', { lastPage })} onPageChange={goToPage} />
             </MasterListPage>
 
             <FioriMessageBox

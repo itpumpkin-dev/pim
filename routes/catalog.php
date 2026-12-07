@@ -233,6 +233,7 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // platform (อ่านอย่างเดียว) — ดู MarketplaceProductMasterController
     Route::get('marketplace', fn () => Inertia::render('catalog/marketplace/marketplace-hub'))->name('marketplace.hub')->middleware('permission:products,list_products');
     Route::get('marketplace/product-master', [MarketplaceProductMasterController::class, 'index'])->name('marketplace.productMaster')->middleware('permission:products,list_products');
+    Route::get('marketplace/product-master/export', [MarketplaceProductMasterController::class, 'export'])->name('marketplace.productMaster.export')->middleware('permission:products,list_products');
     Route::get('marketplace/product-matching', [ProductMatchingController::class, 'index'])->name('marketplace.productMatching')->middleware('permission:products,list_products');
     Route::post('marketplace/product-matching/sync', [ProductMatchingController::class, 'sync'])->name('marketplace.productMatching.sync')->middleware('permission:products,edit_products');
     // phase 2 — ผูก/ชุดรวม/ยืนยันคำแนะนำ/ยกเลิกการผูก/ซ่อน (แก้แค่ DB ไม่ยิง API

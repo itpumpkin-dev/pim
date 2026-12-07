@@ -1,12 +1,13 @@
-import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SmartFilterBar } from '@/components/list-report/smart-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus, type FioriTone } from '@/lib/fiori-style';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
-import '@ui5/webcomponents-icons/dist/slim-arrow-left.js';
-import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
-import { Button, DatePicker, FlexBox, Label, Option, Select, Text, Title } from '@ui5/webcomponents-react';
-import type { ReactNode } from 'react';
+import { DatePicker, FilterGroupItem, Option, Select, Text } from '@ui5/webcomponents-react';
 import { useTranslation } from 'react-i18next';
 
 interface Activity {
@@ -46,26 +47,6 @@ const EVENT_TONE: Record<string, FioriTone> = {
     deleted: 'error',
     login: 'neutral',
 };
-
-const cardStyle = {
-    background: 'var(--sapGroup_ContentBackground)',
-    border: '1px solid var(--sapGroup_ContentBorderColor)',
-    borderRadius: 'var(--sapElement_BorderCornerRadius)',
-} as const;
-
-const secondaryText = { color: 'var(--sapContent_LabelColor)' } as const;
-
-/** Page numbers to show: first, last, current ±1, with `null` gaps for "…". */
-function pageWindow(current: number, last: number): Array<number | null> {
-    const pages = new Set([1, last, current - 1, current, current + 1].filter((p) => p >= 1 && p <= last));
-    const sorted = [...pages].sort((a, b) => a - b);
-    const out: Array<number | null> = [];
-    sorted.forEach((p, i) => {
-        if (i > 0 && p - sorted[i - 1] > 1) out.push(null);
-        out.push(p);
-    });
-    return out;
-}
 
 export default function ActivityLogIndex({
     activities,
@@ -129,7 +110,7 @@ export default function ActivityLogIndex({
             key: 'auditable_type',
             header: t('targetResource'),
             priority: 'medium',
-            render: (activity: Activity) => <Text style={secondaryText}>{activity.auditable_type || '-'}</Text>,
+            render: (activity: Activity) => <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{activity.auditable_type || '-'}</Text>,
         },
         {
             key: 'auditable_id',
@@ -141,35 +122,29 @@ export default function ActivityLogIndex({
             key: 'created_at',
             header: t('time'),
             priority: 'high',
-            render: (activity: Activity) => <Text style={secondaryText}>{new Date(activity.created_at).toLocaleString()}</Text>,
+            render: (activity: Activity) => (
+                <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{new Date(activity.created_at).toLocaleString()}</Text>
+            ),
         },
     ];
-
-    const filterField = (id: string, label: string, control: ReactNode) => (
-        <FlexBox direction="Column" style={{ gap: '0.25rem' }}>
-            <Label for={id} showColon={false}>
-                {label}
-            </Label>
-            {control}
-        </FlexBox>
-    );
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('activityLogsTitle', { count: activities.total })} />
-            <div style={{ padding: '2rem', background: 'var(--sapBackgroundColor)', minHeight: '100%', boxSizing: 'border-box' }}>
-                <Title level="H3" wrappingType="Normal" style={{ marginBottom: '1.5rem' }}>
-                    {t('activityLogsTitle', { count: activities.total })}
-                </Title>
-
-                <div style={{ ...cardStyle, marginBottom: '1.5rem', padding: '1rem' }}>
-                    <FlexBox wrap="Wrap" alignItems="End" style={{ gap: '1rem' }}>
-                        {filterField(
-                            'activity-log-event',
-                            t('filterByEvent'),
+            <ListReportPage
+                title={tNav('activityLogs')}
+                filterBar={
+                    <SmartFilterBar<ActivityLogFilters>
+                        id="system-activity-logs"
+                        value={{ ...EMPTY_FILTERS, ...filters }}
+                        standardValue={EMPTY_FILTERS}
+                        onApplyVariant={(v) => applyFilters(v)}
+                        activeCount={[filters.event, filters.user_id, filters.date_from, filters.date_to].filter(Boolean).length}
+                        onClear={hasActiveFilters ? clearFilters : undefined}
+                    >
+                        <FilterGroupItem filterKey="event" label={t('filterByEvent')} active={Boolean(filters.event)}>
                             <Select
-                                id="activity-log-event"
-                                style={{ minWidth: 180 }}
+                                accessibleName={t('filterByEvent')}
                                 value={filters.event ?? ''}
                                 onChange={(e) => applyFilters({ event: e.detail.selectedOption.value || null })}
                             >
@@ -179,15 +154,11 @@ export default function ActivityLogIndex({
                                         {t(event, { defaultValue: event })}
                                     </Option>
                                 ))}
-                            </Select>,
-                        )}
-
-                        {filterField(
-                            'activity-log-user',
-                            t('filterByUser'),
+                            </Select>
+                        </FilterGroupItem>
+                        <FilterGroupItem filterKey="user_id" label={t('filterByUser')} active={filters.user_id != null}>
                             <Select
-                                id="activity-log-user"
-                                style={{ minWidth: 200 }}
+                                accessibleName={t('filterByUser')}
                                 value={filters.user_id != null ? String(filters.user_id) : ''}
                                 onChange={(e) => {
                                     const value = e.detail.selectedOption.value ?? '';
@@ -200,79 +171,38 @@ export default function ActivityLogIndex({
                                         {user.name}
                                     </Option>
                                 ))}
-                            </Select>,
-                        )}
-
-                        {filterField(
-                            'activity-log-date-from',
-                            t('dateFrom'),
+                            </Select>
+                        </FilterGroupItem>
+                        <FilterGroupItem filterKey="date_from" label={t('dateFrom')} active={Boolean(filters.date_from)}>
                             <DatePicker
-                                id="activity-log-date-from"
+                                accessibleName={t('dateFrom')}
                                 valueFormat="yyyy-MM-dd"
                                 value={filters.date_from ?? ''}
                                 onChange={(e) => applyFilters({ date_from: e.detail.value || null })}
-                            />,
-                        )}
-                        {filterField(
-                            'activity-log-date-to',
-                            t('dateTo'),
+                            />
+                        </FilterGroupItem>
+                        <FilterGroupItem filterKey="date_to" label={t('dateTo')} active={Boolean(filters.date_to)}>
                             <DatePicker
-                                id="activity-log-date-to"
+                                accessibleName={t('dateTo')}
                                 valueFormat="yyyy-MM-dd"
                                 value={filters.date_to ?? ''}
                                 onChange={(e) => applyFilters({ date_to: e.detail.value || null })}
-                            />,
-                        )}
-
-                        {hasActiveFilters && (
-                            <Button design="Transparent" onClick={clearFilters}>
-                                {t('clearFilters')}
-                            </Button>
-                        )}
-                    </FlexBox>
-                </div>
-
-                <FioriResponsiveTable
+                            />
+                        </FilterGroupItem>
+                    </SmartFilterBar>
+                }
+            >
+                <SmartTable
+                    tableId="system-activity-logs"
+                    title={tNav('activityLogs')}
+                    count={activities.total}
                     columns={columns}
                     rows={activities.data}
                     getRowKey={(activity) => activity.id}
                     emptyMessage={t('noActivities')}
+                    toolbarEnd={<ListPager currentPage={activities.current_page} lastPage={activities.last_page} onPageChange={goToPage} />}
                 />
-
-                {activities.last_page > 1 && (
-                    <FlexBox justifyContent="Center" alignItems="Center" wrap="Wrap" style={{ gap: '0.25rem', marginTop: '1.5rem' }}>
-                        <Button
-                            design="Transparent"
-                            icon="slim-arrow-left"
-                            accessibleName="Previous page"
-                            disabled={activities.current_page <= 1}
-                            onClick={() => goToPage(activities.current_page - 1)}
-                        />
-                        {pageWindow(activities.current_page, activities.last_page).map((page, index) =>
-                            page === null ? (
-                                <Text key={`gap-${index}`} style={secondaryText}>
-                                    …
-                                </Text>
-                            ) : (
-                                <Button
-                                    key={page}
-                                    design={page === activities.current_page ? 'Emphasized' : 'Transparent'}
-                                    onClick={() => page !== activities.current_page && goToPage(page)}
-                                >
-                                    {String(page)}
-                                </Button>
-                            ),
-                        )}
-                        <Button
-                            design="Transparent"
-                            icon="slim-arrow-right"
-                            accessibleName="Next page"
-                            disabled={activities.current_page >= activities.last_page}
-                            onClick={() => goToPage(activities.current_page + 1)}
-                        />
-                    </FlexBox>
-                )}
-            </div>
+            </ListReportPage>
         </AppLayout>
     );
 }

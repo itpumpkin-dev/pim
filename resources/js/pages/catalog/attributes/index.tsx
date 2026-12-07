@@ -1,9 +1,13 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
-import { GridFilterDrawer, type FilterValue, type GridColumn as FilterableGridColumn } from '@/components/grid-filter-drawer';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FilterValue, type GridColumn as FilterableGridColumn } from '@/components/grid-filter-drawer';
+import { GridFilterBar } from '@/components/list-report/grid-filter-bar';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SmartTable } from '@/components/list-report/smart-table';
 import { useLocale } from '@/hooks/use-locale';
 import AppLayout from '@/layouts/app-layout';
-import { FioriBusyOverlay, FioriStatus } from '@/lib/fiori-style';
+import { FioriStatus } from '@/lib/fiori-style';
 import { encodeQueryParams } from '@/lib/query-string';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
@@ -18,7 +22,7 @@ import '@ui5/webcomponents-icons/dist/slim-arrow-left.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
-import { Button, FlexBox, Icon, Input, Menu, MenuItem, Option, Select, Text, Title } from '@ui5/webcomponents-react';
+import { Button, FlexBox, Menu, MenuItem } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -71,7 +75,6 @@ export default function AttributeIndex({ gridConfig, gridData, filters }: Props)
     const [deleteAttributeId, setDeleteAttributeId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [activeFilters, setActiveFilters] = useState<Record<string, FilterValue>>(filters.filters ?? {});
-    const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
     const [exportOpen, setExportOpen] = useState(false);
     // ตัวนี้ควบคุม Busy State ของตาราง (FioriBusyOverlay) ระหว่างที่มี request
     // ค้นหา/เรียงลำดับ/กรอง/เปลี่ยนหน้า กำลังทำงานอยู่ — เพราะ request พวกนี้เป็น visit
@@ -185,20 +188,10 @@ export default function AttributeIndex({ gridConfig, gridData, filters }: Props)
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tCatalog('attributesTitle')} />
-            <div style={{ padding: 'clamp(1rem, 3vw, 2rem)', background: 'var(--sapBackgroundColor)', minHeight: '100%', boxSizing: 'border-box' }}>
-                <FlexBox justifyContent="SpaceBetween" alignItems="Center" wrap="Wrap" style={{ gap: '0.75rem', marginBottom: '1.5rem' }}>
-                    <div>
-                        <Title level="H3">{tCatalog('attributesTitle')}</Title>
-                        <Text style={{ color: 'var(--sapContent_LabelColor)', marginTop: '0.125rem', display: 'block' }}>
-                            {t('results', { count: gridData.total })}
-                        </Text>
-                    </div>
-                    <FlexBox wrap="Wrap" style={{ gap: '0.75rem', rowGap: '0.5rem' }}>
-                        {/* {canEdit && (
-                            <Button onClick={() => router.visit('/catalog/attributes/woocommerce-mapping')}>
-                                {tCatalog('woocommerceContentMapping')}
-                            </Button>
-                        )} */}
+            <ListReportPage
+                title={tCatalog('attributesTitle')}
+                actions={
+                    <>
                         <Button id="attributes-export-btn" icon="download" endIcon="navigation-down-arrow" onClick={() => setExportOpen(true)}>
                             {tCatalog('quickExport')}
                         </Button>
@@ -211,83 +204,41 @@ export default function AttributeIndex({ gridConfig, gridData, filters }: Props)
                                 {tCatalog('createAttribute')}
                             </Button>
                         )}
-                    </FlexBox>
-                </FlexBox>
-
-                {/* การ์ดตาราง: รวม toolbar + หัวตาราง + แถวข้อมูล ไว้บนพื้นผิว "Table" แบบ Fiori เดียวกัน */}
-                <div
-                    style={{
-                        background: 'var(--sapGroup_ContentBackground)',
-                        border: '1px solid var(--sapGroup_ContentBorderColor)',
-                        borderRadius: 'var(--sapElement_BorderCornerRadius)',
-                        overflow: 'hidden',
-                    }}
-                >
-                    {/* แถบเครื่องมือ */}
-                    <FlexBox justifyContent="SpaceBetween" alignItems="Center" wrap="Wrap" style={{ gap: '1rem', padding: '1rem' }}>
-                        <Input
-                            value={search}
-                            onInput={(event) => setSearch(event.target.value)}
-                            placeholder={tCatalog('searchAttributes')}
-                            icon={<Icon name="search" />}
-                            style={{ minWidth: 280 }}
+                    </>
+                }
+                filterBar={
+                    <GridFilterBar
+                        columns={gridConfig.columns as Record<string, FilterableGridColumn>}
+                        value={activeFilters}
+                        onApply={applyFilters}
+                        search={search}
+                        onSearchChange={setSearch}
+                        searchPlaceholder={tCatalog('searchAttributes')}
+                        t={t}
+                    />
+                }
+            >
+                <SmartTable
+                    tableId="attributes"
+                    title={tCatalog('attributesTitle')}
+                    count={gridData.total}
+                    columns={columns}
+                    rows={gridData.data}
+                    getRowKey={(row) => row.id}
+                    loading={isFetching}
+                    emptyMessage={tCatalog('noAttributesFound')}
+                    toolbarEnd={
+                        <ListPager
+                            currentPage={currentPage}
+                            lastPage={lastPage}
+                            onPageChange={goToPage}
+                            perPage={perPage}
+                            perPageOptions={[10, 25, 50]}
+                            onPerPageChange={handlePerPageChange}
                         />
-
-                        <FlexBox alignItems="Center" wrap="Wrap" style={{ gap: '0.75rem', rowGap: '0.5rem' }}>
-                            <Button icon="filter" onClick={() => setFilterDrawerOpen(true)}>
-                                {t('filter')}
-                                {Object.keys(activeFilters).length > 0 && ` (${Object.keys(activeFilters).length})`}
-                            </Button>
-                            <Select
-                                value={String(perPage)}
-                                onChange={(e) => handlePerPageChange(Number(e.detail.selectedOption.value))}
-                                style={{ width: '5rem' }}
-                            >
-                                <Option value="10">10</Option>
-                                <Option value="25">25</Option>
-                                <Option value="50">50</Option>
-                            </Select>
-                            <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('perPage')}</Text>
-                            <Text>{currentPage}</Text>
-                            <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('pageOf', { lastPage })}</Text>
-
-                            <FlexBox style={{ gap: '0.125rem' }}>
-                                <Button design="Transparent" icon="sys-first-page" disabled={currentPage <= 1} onClick={() => goToPage(1)} />
-                                <Button
-                                    design="Transparent"
-                                    icon="slim-arrow-left"
-                                    disabled={currentPage <= 1}
-                                    onClick={() => goToPage(currentPage - 1)}
-                                />
-                                <Button
-                                    design="Transparent"
-                                    icon="slim-arrow-right"
-                                    disabled={currentPage >= lastPage}
-                                    onClick={() => goToPage(currentPage + 1)}
-                                />
-                                <Button
-                                    design="Transparent"
-                                    icon="sys-last-page"
-                                    disabled={currentPage >= lastPage}
-                                    onClick={() => goToPage(lastPage)}
-                                />
-                            </FlexBox>
-                        </FlexBox>
-                    </FlexBox>
-
-                    <div style={{ borderTop: '1px solid var(--sapGroup_ContentBorderColor)' }} />
-
-                    <FioriBusyOverlay busy={isFetching}>
-                        <FioriResponsiveTable
-                            variant="plain"
-                            columns={columns}
-                            rows={gridData.data}
-                            getRowKey={(row) => row.id}
-                            emptyMessage={tCatalog('noAttributesFound')}
-                        />
-                    </FioriBusyOverlay>
-                </div>
-            </div>
+                    }
+                />
+            </ListReportPage>
             <FioriMessageBox
                 open={deleteAttributeId !== null}
                 onCancel={() => setDeleteAttributeId(null)}
@@ -309,14 +260,6 @@ export default function AttributeIndex({ gridConfig, gridData, filters }: Props)
             >
                 {tCatalog('confirmDeleteAttributeMessage')}
             </FioriMessageBox>
-            <GridFilterDrawer
-                open={filterDrawerOpen}
-                onClose={() => setFilterDrawerOpen(false)}
-                columns={gridConfig.columns}
-                value={activeFilters}
-                onApply={applyFilters}
-                t={t}
-            />
         </AppLayout>
     );
 }
