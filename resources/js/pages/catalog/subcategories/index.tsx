@@ -1,4 +1,4 @@
-import { MasterExportButton } from '@/components/catalog/master-export-button';
+import { masterTableExport } from '@/components/catalog/master-export-button';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
@@ -190,7 +190,6 @@ export default function SubcategoryIndex({ subcategories, categories, filters }:
                     title={tNav('subCategories')}
                     actions={
                         <>
-                            <MasterExportButton type="subcategories" />
                             {canCreate && (
                                 <Button design="Emphasized" icon="add" onClick={() => router.visit('/catalog/subcategories/create')}>
                                     {t('createSubcategory')}
@@ -228,6 +227,7 @@ export default function SubcategoryIndex({ subcategories, categories, filters }:
                 >
                     <SmartTable
                         tableId="subcategories"
+                        export={masterTableExport('subcategories')}
                         title={tNav('subCategories')}
                         count={subcategories.total}
                         columns={columns}

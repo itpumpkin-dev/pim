@@ -17,13 +17,12 @@ import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/download.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/filter.js';
-import '@ui5/webcomponents-icons/dist/navigation-down-arrow.js';
 import '@ui5/webcomponents-icons/dist/search.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-left.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
-import { Button, FlexBox, Menu, MenuItem } from '@ui5/webcomponents-react';
+import { Button, FlexBox } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -76,7 +75,6 @@ export default function AttributeIndex({ gridConfig, gridData, filters }: Props)
     const [deleteAttributeId, setDeleteAttributeId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [activeFilters, setActiveFilters] = useState<Record<string, FilterValue>>(filters.filters ?? {});
-    const [exportOpen, setExportOpen] = useState(false);
     // ตัวนี้ควบคุม Busy State ของตาราง (FioriBusyOverlay) ระหว่างที่มี request
     // ค้นหา/เรียงลำดับ/กรอง/เปลี่ยนหน้า กำลังทำงานอยู่ — เพราะ request พวกนี้เป็น visit
     // แบบ `preserveState` ซึ่ง RouteLoadingSkeleton (loading placeholder เต็มหน้าจอของแอป)
@@ -93,7 +91,6 @@ export default function AttributeIndex({ gridConfig, gridData, filters }: Props)
         // locale เริ่มต้นของแอปแทน ซึ่งไม่ตรงกับที่ผู้ใช้เห็นอยู่บนจอ
         const params = encodeQueryParams({ format, search, filters: activeFilters, locale });
         downloadFile(`/catalog/attributes/export?${params.join('&')}`);
-        setExportOpen(false);
     };
 
     const visibleActions = Object.entries(gridConfig.actions ?? {}).filter(([actionKey]) => {
@@ -193,13 +190,6 @@ export default function AttributeIndex({ gridConfig, gridData, filters }: Props)
                 title={tCatalog('attributesTitle')}
                 actions={
                     <>
-                        <Button id="attributes-export-btn" icon="download" endIcon="navigation-down-arrow" onClick={() => setExportOpen(true)}>
-                            {tCatalog('quickExport')}
-                        </Button>
-                        <Menu opener="attributes-export-btn" open={exportOpen} onClose={() => setExportOpen(false)}>
-                            <MenuItem text="CSV" onClick={() => handleExport('csv')} />
-                            <MenuItem text="XLSX" onClick={() => handleExport('xlsx')} />
-                        </Menu>
                         {canCreate && (
                             <Button design="Emphasized" icon="add" onClick={() => router.visit('/catalog/attributes/create')}>
                                 {tCatalog('createAttribute')}
@@ -221,6 +211,7 @@ export default function AttributeIndex({ gridConfig, gridData, filters }: Props)
             >
                 <SmartTable
                     tableId="attributes"
+                    export={{ formats: ['xlsx', 'csv'], onExport: (format) => handleExport(format) }}
                     title={tCatalog('attributesTitle')}
                     count={gridData.total}
                     columns={columns}

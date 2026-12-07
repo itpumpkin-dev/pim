@@ -28,9 +28,9 @@ export interface ListReportPageProps {
  * and whose content is the SmartTable. Goes inside <AppLayout>.
  */
 export function ListReportPage({ title, description, summary, snappedSummary, variant, actions, filterBar, before, children }: ListReportPageProps) {
-    const heading = (size: 'H3' | 'H5') => (
+    const heading = (size: 'H3' | 'H4') => (
         <span className={styles.heading}>
-            <Title level="H2" size={size} wrappingType="Normal">
+            <Title level="H2" size={size} wrappingType="Normal" className={styles.pageTitle}>
                 {title}
             </Title>
             {variant && <span className={styles.variantSlot}>{variant}</span>}
@@ -42,8 +42,9 @@ export function ListReportPage({ title, description, summary, snappedSummary, va
             className={styles.dynamicPage}
             titleArea={
                 <DynamicPageTitle
+                    className={styles.title}
                     heading={heading('H3')}
-                    snappedHeading={heading('H5')}
+                    snappedHeading={heading('H4')}
                     subheading={
                         description || summary ? (
                             <span className={styles.subheading}>

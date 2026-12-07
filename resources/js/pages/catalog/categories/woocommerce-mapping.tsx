@@ -1,4 +1,3 @@
-import { downloadFile } from '@/components/file-export-dialog';
 import { CategoryPicker, type CategoryOption } from '@/components/catalog/category-picker';
 import {
     LeafStatusTag,
@@ -14,6 +13,7 @@ import {
     mappingStyles,
 } from '@/components/catalog/marketplace-mapping-ui';
 import { PimBrandPicker, type PimBrandOption } from '@/components/catalog/pim-brand-picker';
+import { downloadFile } from '@/components/file-export-dialog';
 import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
@@ -25,7 +25,6 @@ import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/add.js';
 import '@ui5/webcomponents-icons/dist/download-from-cloud.js';
-import '@ui5/webcomponents-icons/dist/download.js';
 import { Button, FilterGroupItem, Option, Select } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -480,9 +479,6 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
                 }
                 actions={
                     <>
-                        <Button icon="download" onClick={() => downloadFile('/catalog/categories/export-woocommerce')}>
-                            {t('exportCategoriesCsv')}
-                        </Button>
                         <Button
                             icon={importingCategories ? undefined : 'download-from-cloud'}
                             loading={importingCategories}
@@ -495,13 +491,7 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
                         <MappingSyncButton busy={syncingCategories} onClick={runCategorySync}>
                             {syncingCategories ? t('syncingLazada') : t('syncCategories')}
                         </MappingSyncButton>
-                        <Button
-                            design="Emphasized"
-                            disabled={pendingCount === 0 || saving}
-                            loading={saving}
-                            loadingDelay={0}
-                            onClick={saveChanges}
-                        >
+                        <Button design="Emphasized" disabled={pendingCount === 0 || saving} loading={saving} loadingDelay={0} onClick={saveChanges}>
                             {t('saveChanges')}
                             {pendingCount > 0 ? ` (${pendingCount})` : ''}
                         </Button>
@@ -520,7 +510,11 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
                         onApplyVariant={(v) => applyFilter((v.filter as WoocommerceFilter) ?? 'leaf')}
                         filters={
                             <FilterGroupItem filterKey="filter" label={t('status')} active={filter !== 'all'}>
-                                <Select accessibleName={t('status')} value={filter} onChange={(e) => applyFilter(e.detail.selectedOption.value as WoocommerceFilter)}>
+                                <Select
+                                    accessibleName={t('status')}
+                                    value={filter}
+                                    onChange={(e) => applyFilter(e.detail.selectedOption.value as WoocommerceFilter)}
+                                >
                                     <Option value="all">{t('statusAll')}</Option>
                                     <Option value="leaf">{t('leafOnly')}</Option>
                                     <Option value="parent">{t('parentOnly')}</Option>
@@ -533,6 +527,11 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
             >
                 <SmartTable<WoocommerceRow>
                     tableId="category-mapping-woocommerce"
+                    export={{
+                        formats: ['csv'],
+                        tooltip: t('exportCategoriesCsv'),
+                        onExport: () => downloadFile('/catalog/categories/export-woocommerce'),
+                    }}
                     title={t('category')}
                     count={categories.total}
                     fill={false}

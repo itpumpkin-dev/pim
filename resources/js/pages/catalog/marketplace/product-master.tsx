@@ -134,6 +134,8 @@ const PAGE_DESCRIPTION =
     'สินค้าทั้งหมดที่ดึงมาจากทุกร้าน แยกตาม platform (จากการซิงค์ listing) พร้อมรายละเอียดสินค้าและสินค้าใน PIM ที่จับคู่ไว้ — อ่านอย่างเดียว คลิกแถวเพื่อดูรายละเอียดเต็ม';
 const EMPTY_FILTERS: FilterValues = { platforms: [], shop_ids: [], search: '', status: [], matching: [] };
 const VARIANTS_KEY = 'pim:product-master:variants:v1';
+/** saved views picker (VariantManagement) — hidden for now, like SmartFilterBar's `views` */
+const SAVED_VIEWS = false;
 const COLUMNS_KEY = 'pim:product-master:columns:v1';
 const TABLE_TYPE_KEY = 'pim:product-master:table-type:v1';
 /** criticality (SmartTable): stock at or below this is "low" (orange), 0 is red */
@@ -354,7 +356,7 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
     // first visit without filters in the URL → open the default view ("Apply automatically")
     const appliedDefault = useRef(false);
     useEffect(() => {
-        if (appliedDefault.current) return;
+        if (appliedDefault.current || !SAVED_VIEWS) return;
         appliedDefault.current = true;
         const def = variants.find((v) => v.isDefault);
         if (!def) return;
@@ -743,9 +745,9 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
         </VariantManagement>
     );
 
-    const pageHeading = (size: 'H3' | 'H5') => (
+    const pageHeading = (size: 'H3' | 'H4') => (
         <span className={pm.heading}>
-            <Title level="H2" size={size} wrappingType="Normal">
+            <Title level="H2" size={size} wrappingType="Normal" className={lr.pageTitle}>
                 Marketplace Product Master
             </Title>
         </span>
@@ -761,8 +763,9 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
                 titleArea={
                     <DynamicPageTitle
                         // ชื่อหน้า + มุมมอง (VariantManagement) ข้างกัน; ใต้ชื่อเป็นคำอธิบายหน้า + สรุปตัวกรอง
+                        className={lr.title}
                         heading={pageHeading('H3')}
-                        snappedHeading={pageHeading('H5')}
+                        snappedHeading={pageHeading('H4')}
                         subheading={
                             <span className={pm.subheading}>
                                 <Text>{PAGE_DESCRIPTION}</Text>
@@ -812,10 +815,10 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
                             // SmartFilterBar (sample FiscalDates): own toolbar — saved views at the start,
                             // Hide/Show Filter Bar, Filters (n) and Go at the end
                             className={lr.smartFilterBar}
-                            header={variantManagement}
+                            header={SAVED_VIEWS ? variantManagement : undefined}
                             showGoOnFB
                             showClearOnFB
-                            showRestoreOnFB={variantDirty}
+                            showRestoreOnFB={SAVED_VIEWS && variantDirty}
                             showResetButton
                             activeFiltersCount={withValues.filter((k) => k !== 'search').length || undefined}
                             filterContainerWidth="14rem"
