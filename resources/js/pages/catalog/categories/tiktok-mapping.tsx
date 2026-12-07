@@ -4,29 +4,25 @@ import {
     MandatoryTag,
     MappingChip,
     MappingEmptyPrompt,
-    MappingFilterToggle,
     MappingLoading,
-    MappingPage,
-    MappingPageHeader,
-    MappingPager,
     MappingPickerCell,
-    MappingSearchInput,
     MappingSectionHeader,
     MappingStatTiles,
     MappingSyncButton,
-    MappingToolbar,
-    MappingToolbarGroup,
-    cx,
     mappingStyles,
 } from '@/components/catalog/marketplace-mapping-ui';
 import { PimAttributePicker, type PimAttributeOption } from '@/components/catalog/pim-attribute-picker';
 import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { xsrfToken } from '@/lib/csrf';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/add.js';
-import { Button } from '@ui5/webcomponents-react';
+import { Button, FilterGroupItem, Option, Select } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -236,6 +232,14 @@ export default function TikTokCategoryMapping({ categories, stats, lastSyncedAt,
     const applyFilter = (value: TikTokFilter) => {
         setFilter(value);
         router.get('/catalog/categories/tiktok-mapping', { search, filter: value, per_page: perPage }, { preserveState: true });
+    };
+
+    // search + filter at once (Clear) — one visit instead of the debounced search's plus the filter's
+    const applyQuery = (nextSearch: string, nextFilter: TikTokFilter) => {
+        if (nextSearch !== search) firstRender.current = true;
+        setSearch(nextSearch);
+        setFilter(nextFilter);
+        router.get('/catalog/categories/tiktok-mapping', { search: nextSearch, filter: nextFilter, per_page: perPage }, { preserveState: true });
     };
 
     const handlePerPageChange = (value: number) => {
@@ -458,74 +462,77 @@ export default function TikTokCategoryMapping({ categories, stats, lastSyncedAt,
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('tiktokMappingTitle')} />
-            <MappingPage>
-                <MappingPageHeader
-                    backLabel="TikTok"
-                    onBack={() => router.visit('/catalog/marketplace/product-master?platform=tiktok')}
-                    title={t('tiktokMappingTitle')}
-                    subtitle={
-                        <>
-                            {t('leafCategoriesMapped', { mapped: stats.mapped, total: stats.leaf })}
-                            {lastSyncedAt ? ` · ${t('lastSyncedAt', { datetime: new Date(lastSyncedAt).toLocaleString() })}` : ''}
-                        </>
-                    }
-                    actions={
-                        <>
-                            <MappingSyncButton busy={syncingCategories} onClick={runCategorySync}>
-                                {syncingCategories ? t('syncingLazada') : t('syncCategories')}
-                            </MappingSyncButton>
-                            <Button
-                                design="Emphasized"
-                                disabled={pendingCount === 0 || saving}
-                                loading={saving}
-                                loadingDelay={0}
-                                onClick={saveChanges}
-                            >
-                                {t('saveChanges')}
-                                {pendingCount > 0 ? ` (${pendingCount})` : ''}
-                            </Button>
-                        </>
-                    }
-                />
-
-                <MappingStatTiles tiles={statTiles} />
-
-                <MappingToolbar>
-                    <MappingSearchInput value={search} onChange={setSearch} placeholder={t('searchCategories')} />
-
-                    <MappingToolbarGroup>
-                        <MappingFilterToggle<TikTokFilter>
-                            value={filter}
-                            onChange={applyFilter}
-                            options={[
-                                { value: 'all', label: t('statusAll') },
-                                { value: 'leaf', label: t('leafOnly') },
-                                { value: 'parent', label: t('parentOnly') },
-                                { value: 'flagged', label: t('flaggedOnly') },
-                            ]}
-                        />
-                        <MappingPager
-                            perPage={perPage}
-                            onPerPageChange={handlePerPageChange}
+            <ListReportPage
+                title={t('tiktokMappingTitle')}
+                description={
+                    <>
+                        {t('leafCategoriesMapped', { mapped: stats.mapped, total: stats.leaf })}
+                        {lastSyncedAt ? ` · ${t('lastSyncedAt', { datetime: new Date(lastSyncedAt).toLocaleString() })}` : ''}
+                    </>
+                }
+                actions={
+                    <>
+                        <MappingSyncButton busy={syncingCategories} onClick={runCategorySync}>
+                            {syncingCategories ? t('syncingLazada') : t('syncCategories')}
+                        </MappingSyncButton>
+                        <Button
+                            design="Emphasized"
+                            disabled={pendingCount === 0 || saving}
+                            loading={saving}
+                            loadingDelay={0}
+                            onClick={saveChanges}
+                        >
+                            {t('saveChanges')}
+                            {pendingCount > 0 ? ` (${pendingCount})` : ''}
+                        </Button>
+                    </>
+                }
+                filterBar={
+                    <SearchFilterBar
+                        id="category-mapping-tiktok"
+                        search={search}
+                        onSearchChange={setSearch}
+                        searchPlaceholder={t('searchCategories')}
+                        activeCount={filter !== 'all' ? 1 : 0}
+                        onClear={() => applyQuery('', 'all')}
+                        variantValue={{ filter }}
+                        variantStandard={{ filter: 'leaf' }}
+                        onApplyVariant={(v) => applyFilter((v.filter as TikTokFilter) ?? 'leaf')}
+                        filters={
+                            <FilterGroupItem filterKey="filter" label={t('status')} active={filter !== 'all'}>
+                                <Select accessibleName={t('status')} value={filter} onChange={(e) => applyFilter(e.detail.selectedOption.value as TikTokFilter)}>
+                                    <Option value="all">{t('statusAll')}</Option>
+                                    <Option value="leaf">{t('leafOnly')}</Option>
+                                    <Option value="parent">{t('parentOnly')}</Option>
+                                    <Option value="flagged">{t('flaggedOnly')}</Option>
+                                </Select>
+                            </FilterGroupItem>
+                        }
+                    />
+                }
+            >
+                <SmartTable<TikTokRow>
+                    tableId="category-mapping-tiktok"
+                    title={t('category')}
+                    count={categories.total}
+                    fill={false}
+                    defaultType="responsive"
+                    header={<MappingStatTiles tiles={statTiles} />}
+                    toolbarEnd={
+                        <ListPager
                             currentPage={currentPage}
                             lastPage={lastPage}
-                            onGoToPage={goToPage}
+                            onPageChange={goToPage}
+                            perPage={perPage}
+                            perPageOptions={[10, 25, 50, 100]}
+                            onPerPageChange={handlePerPageChange}
                         />
-                    </MappingToolbarGroup>
-                </MappingToolbar>
-
-                <FioriResponsiveTable
+                    }
                     columns={columns}
                     rows={categories.data}
-                    getRowKey={(row: TikTokRow) => row.id}
-                    onRowClick={(row: TikTokRow) => row.leaf && setSelectedCategory(row)}
-                    rowClassName={(row: TikTokRow) =>
-                        cx(
-                            rowHasPendingChange(row) && mappingStyles.pendingRow,
-                            row.id === selectedCategory?.id && mappingStyles.selectedRow,
-                            !row.leaf && mappingStyles.notClickable,
-                        )
-                    }
+                    getRowKey={(row) => row.id}
+                    onRowClick={(row) => row.leaf && setSelectedCategory(row)}
+                    rowHighlight={(row) => (rowHasPendingChange(row) ? 'Critical' : row.id === selectedCategory?.id ? 'Information' : 'None')}
                     emptyMessage={t('noCategoriesFound')}
                 />
 
@@ -559,7 +566,7 @@ export default function TikTokCategoryMapping({ categories, stats, lastSyncedAt,
                         )}
                     </>
                 )}
-            </MappingPage>
+            </ListReportPage>
         </AppLayout>
     );
 }

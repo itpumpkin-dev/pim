@@ -40,7 +40,7 @@ import {
     SideNavigationSubItem,
     type SideNavigationPropTypes,
 } from '@ui5/webcomponents-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 
 /**
@@ -190,7 +190,7 @@ export function AppSidebar({ slot }: { slot?: string }) {
     const { t } = useTranslation('nav');
     const page = usePage<SharedData>();
     const { auth } = page.props;
-    const { isMobile, setOpenMobile } = useSidebar();
+    const { isMobile, setOpenMobile, width, resizing } = useSidebar();
     const mainNavItems = useMainNavItems();
 
     const tree = useMemo(() => toSideNavTree(filterNavItemsByPermission(mainNavItems, auth.permissions)), [mainNavItems, auth.permissions]);
@@ -280,6 +280,12 @@ export function AppSidebar({ slot }: { slot?: string }) {
         <SideNavigation
             slot={slot}
             data-ui5-compact-size
+            // desktop width from the splitter (app-shell.tsx); no width transition while dragging
+            style={
+                isMobile
+                    ? undefined
+                    : ({ '--_ui5_side_navigation_width': `${width}px`, ...(resizing ? { transition: 'none' } : {}) } as CSSProperties)
+            }
             onItemToggle={onItemToggle}
             accessibleName={t('mainNavigation')}
             // Build version pinned at the bottom of the rail; disabled = greyed, not clickable.

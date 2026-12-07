@@ -2,6 +2,7 @@
     "language": "语言",
     "switchingLanguage": "正在切换语言…",
     "toggleSidebar": "切换侧边栏",
+    "resizeSidebar": "调整侧边栏宽度（拖动或 ← / →；双击恢复默认）",
     "permissionsChangedLoggingOut": "您的访问权限已更改。未保存的内容已自动保存为草稿，系统将在片刻后注销，请重新登录。",
     "packLabel": "{{qty}} {{unit}}/包",
     "defaultPackUnit": "支",
@@ -54,5 +55,23 @@
         "category": "类别"
     },
     "scrollLeft": "向左滚动",
-    "scrollRight": "向右滚动"
+    "scrollRight": "向右滚动",
+    "fileExport": {
+        "creatingTitle": "正在创建文件",
+        "creating": "正在创建文件… 请不要关闭浏览器窗口。",
+        "creatingQueued": "正在创建文件… 可能需要一些时间。您可以关闭此窗口，文件就绪后会通过铃铛图标通知您。",
+        "readyTitle": "文件已创建",
+        "ready": "您的文件已准备就绪。",
+        "notStarted": "如果下载没有自动开始，您可以",
+        "downloadDirectly": "直接下载",
+        "failedTitle": "无法创建文件",
+        "failed": "无法创建文件，请重试。",
+        "close": "关闭",
+        "download": "下载",
+        "statusPending": "正在排队等待…",
+        "statusPreparing": "正在准备数据…",
+        "statusRows": "已处理 {{formatted}} 行",
+        "statusDownloading": "正在下载文件…",
+        "noWorker": "当前没有正在运行的队列处理程序（queue worker），任务尚未开始。处理程序恢复后任务将自动开始；如长时间未开始，请联系系统管理员。"
+    }
 }

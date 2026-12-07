@@ -75,6 +75,11 @@ export interface SmartTableProps<Row> {
     fill?: boolean;
     /** smallest card height when filling the screen; @default 420 */
     minHeight?: number;
+    /**
+     * table type before the user picks one — 'responsive' for rows holding editors
+     * (pickers, chips) that don't fit a fixed grid row. @default grid (responsive on phones)
+     */
+    defaultType?: SmartTableType;
 }
 
 const HIGHLIGHT_CLASS: Record<SmartTableCriticality, string | undefined> = {
@@ -160,6 +165,7 @@ export function SmartTable<Row>({
     rowHeight = 48,
     fill = true,
     minHeight = 420,
+    defaultType,
 }: SmartTableProps<Row>) {
     const columnsKey = `pim:smart-table:${tableId}:columns`;
     const typeKey = `pim:smart-table:${tableId}:type`;
@@ -193,7 +199,7 @@ export function SmartTable<Row>({
         const saved = readStorage<string | null>(typeKey, null);
         if (saved === 'grid' || saved === 'responsive') return saved;
         // Fiori: no grid table on phones
-        return window.innerWidth < 900 ? 'responsive' : 'grid';
+        return window.innerWidth < 900 ? 'responsive' : (defaultType ?? 'grid');
     });
     const chooseTableType = (type: SmartTableType) => {
         setTableType(type);
@@ -213,11 +219,16 @@ export function SmartTable<Row>({
 
     // ---- fill the screen: card height = viewport − its top ----
     const fillRef = useRef<HTMLDivElement>(null);
+    const tableAreaRef = useRef<HTMLDivElement>(null);
     const [fillHeight, setFillHeight] = useState<number | null>(null);
+    // grid mode shows whole rows only — the part of the card below the last row that can't
+    // hold another one is taken off the card (else an empty strip sits above the footer)
+    const [slack, setSlack] = useState(0);
     const measure = useCallback(() => {
         const el = fillRef.current;
         if (!el || !fill) return;
         setFillHeight(Math.max(minHeight, Math.floor(window.innerHeight - el.getBoundingClientRect().top - 16)));
+        setSlack(0);
     }, [fill, minHeight]);
     useLayoutEffect(() => {
         if (!fill) return;
@@ -237,6 +248,33 @@ export function SmartTable<Row>({
             page?.removeEventListener('pin-button-toggle', later);
         };
     }, [fill, measure]);
+
+    const gridFill = fill && tableType === 'grid';
+    useLayoutEffect(() => {
+        setSlack(0);
+        const area = tableAreaRef.current;
+        if (!gridFill || !area) return;
+        const content = () => area.querySelector<HTMLElement>('[data-component-name="AnalyticalTableContainerWithScrollbar"]');
+        // the table recounts its rows 60 ms after a resize — measure once it has settled
+        let timer = 0;
+        const fit = () => {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(() => {
+                const el = content();
+                if (!el) return;
+                const gap = Math.floor(area.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
+                if (gap > 1) setSlack((prev) => prev + gap);
+            }, 150);
+        };
+        const observer = new ResizeObserver(fit);
+        observer.observe(area);
+        const el = content();
+        if (el) observer.observe(el);
+        return () => {
+            window.clearTimeout(timer);
+            observer.disconnect();
+        };
+    }, [gridFill, rows.length, fillHeight]);
 
     // ---- grid table (AnalyticalTable) ----
     const sortedColumn = visibleColumns.find((c) => c.sort?.active);
@@ -261,7 +299,7 @@ export function SmartTable<Row>({
     const footerNode = footer === false ? null : (footer ?? <Label>{`แสดง ${number(rows.length)} จาก ${number(shownCount)} รายการ`}</Label>);
 
     return (
-        <div ref={fillRef} className={styles.card} style={fill && fillHeight ? { height: fillHeight } : undefined}>
+        <div ref={fillRef} className={styles.card} style={fill && fillHeight ? { height: fillHeight - (gridFill ? slack : 0) } : undefined}>
             {header}
 
             <div className={styles.toolbar}>
@@ -311,7 +349,7 @@ export function SmartTable<Row>({
                 </span>
             </div>
 
-            <div className={styles.tableArea} aria-busy={busy}>
+            <div ref={tableAreaRef} className={styles.tableArea} aria-busy={busy}>
                 {stale && !busy && (
                     <div className={styles.staleOverlay}>
                         <div className={styles.staleMessage}>

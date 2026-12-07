@@ -1,5 +1,6 @@
 import '@ui5/webcomponents-icons/dist/download.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-down.js';
+import { downloadFile } from '@/components/file-export-dialog';
 import { Button, Menu, MenuItem } from '@ui5/webcomponents-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,7 +17,7 @@ export function MasterExportButton({ type }: { type: string }) {
 
     const download = (format: 'csv' | 'xlsx') => {
         setOpen(false);
-        window.location.href = `/catalog/master-export/${type}?format=${format}`;
+        downloadFile(`/catalog/master-export/${type}?format=${format}`);
     };
 
     return (

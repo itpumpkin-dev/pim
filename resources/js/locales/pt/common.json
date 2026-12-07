@@ -3,6 +3,7 @@
     "switchingLanguage": "Alterando idioma…",
     "scrollToTop": "Voltar ao topo",
     "toggleSidebar": "Toggle sidebar",
+    "resizeSidebar": "Redimensionar a barra lateral (arraste ou ← / →; clique duplo para redefinir)",
     "permissionsChangedLoggingOut": "Your access permissions have changed. Your unsaved work has been auto-saved as a draft — you'll be logged out in a moment. Please log in again.",
     "packLabel": "{{qty}} {{unit}}/pack",
     "defaultPackUnit": "unidade",
@@ -29,5 +30,23 @@
         "category": "Categoria"
     },
     "scrollLeft": "Rolar para a esquerda",
-    "scrollRight": "Rolar para a direita"
+    "scrollRight": "Rolar para a direita",
+    "fileExport": {
+        "creatingTitle": "Criando arquivo",
+        "creating": "Criando arquivo… Não feche a janela do navegador.",
+        "creatingQueued": "Criando arquivo… Isso pode demorar. Você pode fechar esta janela — será notificado (sino) quando estiver pronto.",
+        "readyTitle": "O arquivo foi criado",
+        "ready": "Seu arquivo está pronto.",
+        "notStarted": "Se o download não começou automaticamente, você pode",
+        "downloadDirectly": "baixá-lo diretamente",
+        "failedTitle": "Não foi possível criar o arquivo",
+        "failed": "Não foi possível criar o arquivo. Tente novamente.",
+        "close": "Fechar",
+        "download": "Baixar",
+        "statusPending": "Na fila, aguardando…",
+        "statusPreparing": "Preparando dados…",
+        "statusRows": "{{formatted}} linhas processadas",
+        "statusDownloading": "Baixando arquivo…",
+        "noWorker": "Nenhum processador de fila (queue worker) está em execução, então o trabalho ainda não começou. Ele começará quando o processador voltar; se demorar demais, contate o administrador do sistema."
+    }
 }

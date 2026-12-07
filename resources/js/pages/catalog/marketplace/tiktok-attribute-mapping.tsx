@@ -2,7 +2,6 @@ import { TikTokAttributeMappingPanel, type TikTokAttributeMappingPanelProps } fr
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head } from '@inertiajs/react';
-import { Text, Title } from '@ui5/webcomponents-react';
 import { useTranslation } from 'react-i18next';
 
 type Props = TikTokAttributeMappingPanelProps;
@@ -27,17 +26,7 @@ export default function TikTokAttributeMapping({ attributes, tiktokAttributes, c
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={`${t('marketplaceAttributeMapping')} — TikTok`} />
-            <div style={{ padding: '2rem', background: 'var(--sapBackgroundColor)', minHeight: '100%', boxSizing: 'border-box' }}>
-                <Title level="H4" size="H4" wrappingType="Normal">
-                    {t('marketplaceAttributeMapping')} — TikTok
-                </Title>
-                <div style={{ borderTop: '1px solid var(--sapGroup_ContentBorderColor)', margin: '0.5rem 0' }} />
-                <Text style={{ display: 'block', color: 'var(--sapContent_LabelColor)', maxWidth: 840, marginBottom: '1.5rem' }}>
-                    {t('marketplaceAttributeMappingHelp')}
-                </Text>
-
-                <TikTokAttributeMappingPanel attributes={attributes} tiktokAttributes={tiktokAttributes} coverage={coverage} />
-            </div>
+            <TikTokAttributeMappingPanel attributes={attributes} tiktokAttributes={tiktokAttributes} coverage={coverage} />
         </AppLayout>
     );
 }

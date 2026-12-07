@@ -1,17 +1,29 @@
 import '@ui5/webcomponents-icons/dist/download.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-down.js';
-import { Button, Input, Menu, MenuItem, Option, Select, Tag, type ButtonDomRef } from '@ui5/webcomponents-react';
+import { downloadFile } from '@/components/file-export-dialog';
+import { Button, FilterGroupItem, Input, Menu, MenuItem, Option, Select, Tag, type ButtonDomRef } from '@ui5/webcomponents-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CoverageStat, MappingCoverageSummary } from '@/components/catalog/mapping-coverage-summary';
-import { MappingSearchInput, MappingSyncButton, mappingStyles } from '@/components/catalog/marketplace-mapping-ui';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { MappingSyncButton, mappingStyles } from '@/components/catalog/marketplace-mapping-ui';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
 import { MappingAttributeRow } from '@/hooks/use-attribute-mapping';
 import { useLocale } from '@/hooks/use-locale';
 import { encodeQueryParams } from '@/lib/query-string';
 
 import styles from './attribute-mapping-table.module.css';
+
+const PLATFORM_LABEL: Record<AttributeMappingTableProps['platform'], string> = {
+    woocommerce: 'WooCommerce',
+    shopee: 'Shopee',
+    lazada: 'Lazada',
+    tiktok: 'TikTok',
+};
+
+type StatusFilter = 'all' | 'mapped' | 'unmapped';
 
 export interface AttributeMappingTableProps {
     /** แท็บของตลาดไหนอยู่ — ใช้ระบุว่าจะ export ชุดข้อมูลไหนใน `MarketplaceAttributeMappingController::export()` */
@@ -81,7 +93,7 @@ export function AttributeMappingTable({
     // ที่ใช้ระบุตัวตน กับ select "Map to" — ฟิลด์ที่กำลังแก้ไขจริงๆ ตรงนี้ — จะ
     // ยังคงแสดงอยู่แม้จอเล็กระดับมือถือ ส่วน Status กับ Sort order จะไหลไป
     // อยู่ในพื้นที่ label/value ใต้แต่ละแถวเมื่อพื้นที่ไม่พอ
-    const columns: FioriResponsiveColumn<MappingAttributeRow>[] = [
+    const columns: SmartTableColumn<MappingAttributeRow>[] = [
         {
             key: 'attribute',
             header: t('attributeColumn'),
@@ -145,16 +157,18 @@ export function AttributeMappingTable({
         // ส่วน locale ก็ด้วยเหตุผลเดียวกับ AttributeController::export() —
         // ดูคอมเมนต์ที่นั่น
         const params = encodeQueryParams({ platform, format, search, status, locale });
-        window.location.href = `/catalog/marketplace/attribute-mapping/export?${params.join('&')}`;
+        downloadFile(`/catalog/marketplace/attribute-mapping/export?${params.join('&')}`);
         setExportOpen(false);
     };
 
-    return (
-        <div>
-            <div className={styles.header}>
-                <span className={styles.helpText}>{t(helpTextKey)}</span>
+    const platformLabel = PLATFORM_LABEL[platform];
 
-                <div className={styles.headerActions}>
+    return (
+        <ListReportPage
+            title={`${t('marketplaceAttributeMapping')} — ${platformLabel}`}
+            description={t('marketplaceAttributeMappingHelp')}
+            actions={
+                <>
                     <Button ref={exportButtonRef} icon="download" endIcon="slim-arrow-down" onClick={() => setExportOpen((open) => !open)}>
                         {t('quickExport')}
                     </Button>
@@ -176,33 +190,55 @@ export function AttributeMappingTable({
                         {t('saveChanges')}
                         {pendingCount > 0 ? ` (${pendingCount})` : ''}
                     </Button>
-                </div>
-            </div>
-
-            <MappingCoverageSummary payloadFields={coverage.payloadFields} platformAttributes={coverage.platformAttributes} />
-
-            <div className={styles.filters}>
-                <MappingSearchInput value={search} onChange={onSearchChange} placeholder={t('searchAttributes')} />
-
-                <Select
-                    className={styles.statusSelect}
-                    value={status}
-                    accessibleName={t('status')}
-                    onChange={(e) => onStatusChange(e.detail.selectedOption.value as 'all' | 'mapped' | 'unmapped')}
-                >
-                    <Option value="all">{t('statusAll')}</Option>
-                    <Option value="mapped">{t('statusMapped')}</Option>
-                    <Option value="unmapped">{t('statusUnmapped')}</Option>
-                </Select>
-            </div>
-
-            <FioriResponsiveTable
+                </>
+            }
+            filterBar={
+                <SearchFilterBar
+                    id={`attribute-mapping-${platform}`}
+                    search={search}
+                    onSearchChange={onSearchChange}
+                    searchPlaceholder={t('searchAttributes')}
+                    activeCount={status !== 'all' ? 1 : 0}
+                    onClear={() => {
+                        onSearchChange('');
+                        onStatusChange('all');
+                    }}
+                    variantValue={{ status }}
+                    variantStandard={{ status: 'mapped' }}
+                    onApplyVariant={(v) => onStatusChange((v.status as StatusFilter) ?? 'mapped')}
+                    filters={
+                        <FilterGroupItem filterKey="status" label={t('status')} active={status !== 'all'}>
+                            <Select
+                                className={styles.statusSelect}
+                                value={status}
+                                accessibleName={t('status')}
+                                onChange={(e) => onStatusChange(e.detail.selectedOption.value as StatusFilter)}
+                            >
+                                <Option value="all">{t('statusAll')}</Option>
+                                <Option value="mapped">{t('statusMapped')}</Option>
+                                <Option value="unmapped">{t('statusUnmapped')}</Option>
+                            </Select>
+                        </FilterGroupItem>
+                    }
+                />
+            }
+        >
+            <SmartTable<MappingAttributeRow>
+                tableId={`attribute-mapping-${platform}`}
+                defaultType="responsive"
+                title={t('attributeColumn')}
+                header={
+                    <div className={styles.header}>
+                        <span className={styles.helpText}>{t(helpTextKey)}</span>
+                        <MappingCoverageSummary payloadFields={coverage.payloadFields} platformAttributes={coverage.platformAttributes} />
+                    </div>
+                }
                 columns={columns}
                 rows={filtered}
-                getRowKey={(row: MappingAttributeRow) => row.id}
-                rowClassName={(row: MappingAttributeRow) => (hasPendingChange(row) ? mappingStyles.pendingRow : undefined)}
+                getRowKey={(row) => row.id}
+                rowHighlight={(row) => (hasPendingChange(row) ? 'Critical' : 'None')}
                 emptyMessage={t('noAttributesFound')}
             />
-        </div>
+        </ListReportPage>
     );
 }

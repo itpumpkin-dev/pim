@@ -1,3 +1,4 @@
+import { queueFile } from '@/components/file-export-dialog';
 import { NewProductSkuField, useSkuAvailability } from '@/components/catalog/new-product-sku-field';
 import { type CategoryNode } from '@/components/category-cascade-select';
 import { FioriField } from '@/components/fiori-form';
@@ -593,25 +594,19 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
         reloadGrid({ search, sort: sortField, dir: sortDir, filters: activeFilters, attribute_filters: activeAttributeFilters, category_id: '' });
     };
 
-    // เข้าคิว (BuildImportSampleDataJob) แล้วแจ้งที่กระดิ่งเมื่อไฟล์พร้อม — backend redirect กลับมา
-    // พร้อม flash "กำลังเตรียมไฟล์" จึงใช้ router.post ให้อยู่หน้าเดิม
-    const [queuingExport, setQueuingExport] = useState(false);
+    // เข้าคิว (BuildImportSampleDataJob) — dialog "กำลังสร้างไฟล์" (file-export-dialog) poll
+    // สถานะแล้วดาวน์โหลดให้เองเมื่อเสร็จ; ถ้าปิด dialog ไปก่อน กระดิ่งยังแจ้งลิงก์ดาวน์โหลดเหมือนเดิม
     const allExportGroupsSelected = exportTree.length > 0 && exportGroupIds.length === allLeafIds(exportTree).length;
     const canExport = exportScope === 'all_groups' || exportGroupIds.length > 0;
     const handleQuickExport = () => {
         if (!canExport) return;
         const scope = exportScope === 'groups' && !allExportGroupsSelected ? 'groups' : 'all_groups';
-        setQueuingExport(true);
-        router.post(
-            '/catalog/products/export-data',
-            { format: exportFormat, scope, ...(scope === 'groups' ? { categories: exportGroupIds } : {}) },
-            {
-                preserveState: true,
-                preserveScroll: true,
-                onSuccess: () => setQuickExportOpen(false),
-                onFinish: () => setQueuingExport(false),
-            },
-        );
+        setQuickExportOpen(false);
+        queueFile('/catalog/products/export-data', {
+            format: exportFormat,
+            scope,
+            ...(scope === 'groups' ? { categories: exportGroupIds } : {}),
+        });
     };
 
     const currentPage = gridData.current_page ?? 1;
@@ -856,9 +851,7 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
                                     <Button
                                         design="Emphasized"
                                         onClick={handleQuickExport}
-                                        disabled={queuingExport || !canExport}
-                                        loading={queuingExport}
-                                        loadingDelay={0}
+                                        disabled={!canExport}
                                     >
                                         {t('download')}
                                     </Button>
