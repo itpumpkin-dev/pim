@@ -23,8 +23,8 @@ import '@ui5/webcomponents-icons/dist/history.js';
 import '@ui5/webcomponents-icons/dist/home.js';
 import '@ui5/webcomponents-icons/dist/key.js';
 import '@ui5/webcomponents-icons/dist/process.js';
-import '@ui5/webcomponents-icons/dist/retail-store.js';
 import '@ui5/webcomponents-icons/dist/product.js';
+import '@ui5/webcomponents-icons/dist/retail-store.js';
 import '@ui5/webcomponents-icons/dist/role.js';
 import '@ui5/webcomponents-icons/dist/settings.js';
 import '@ui5/webcomponents-icons/dist/switch-classes.js';
@@ -38,10 +38,25 @@ import {
     SideNavigationGroup,
     SideNavigationItem,
     SideNavigationSubItem,
+    type SideNavigationDomRef,
     type SideNavigationPropTypes,
 } from '@ui5/webcomponents-react';
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
+
+/**
+ * Thin scrollbar on SideNavigation's scrolling item list. The list lives in the
+ * nav's shadow DOM and `scrollbar-width` isn't inherited, so the rule has to be
+ * adopted into the shadow root (one shared sheet).
+ */
+let thinScrollbar: CSSStyleSheet | null = null;
+const thinScrollbarSheet = () => {
+    if (!thinScrollbar) {
+        thinScrollbar = new CSSStyleSheet();
+        thinScrollbar.replaceSync('.ui5-sn-list { scrollbar-width: thin; }');
+    }
+    return thinScrollbar;
+};
 
 /**
  * The nav tree as UI5's SideNavigation can render it. SideNavigation has a
@@ -276,8 +291,16 @@ export function AppSidebar({ slot }: { slot?: string }) {
         );
     };
 
+    const navRef = useRef<SideNavigationDomRef>(null);
+    useEffect(() => {
+        const root = navRef.current?.shadowRoot;
+        const sheet = thinScrollbarSheet();
+        if (root && !root.adoptedStyleSheets.includes(sheet)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+    });
+
     return (
         <SideNavigation
+            ref={navRef}
             slot={slot}
             data-ui5-compact-size
             // desktop width from the splitter (app-shell.tsx); no width transition while dragging

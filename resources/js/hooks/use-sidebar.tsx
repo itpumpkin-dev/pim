@@ -10,12 +10,12 @@ const MOBILE_QUERY = '(max-width: 899.95px)';
 
 /**
  * Desktop side-navigation width, dragged with the splitter handle
- * (SideNavSplitter in app-shell.tsx). 16rem = UI5's own default. Unlike the
+ * (SideNavSplitter in app-shell.tsx); default 14rem (UI5 itself uses 16rem). Unlike the
  * expanded/collapsed flag, a chosen width is harmless to keep forever, so it
  * lives in localStorage.
  */
-export const SIDEBAR_WIDTH_DEFAULT = 256;
-export const SIDEBAR_WIDTH_MIN = 200;
+export const SIDEBAR_WIDTH_DEFAULT = 224;
+export const SIDEBAR_WIDTH_MIN = 180;
 export const SIDEBAR_WIDTH_MAX = 480;
 const WIDTH_STORAGE_KEY = 'pim.sidenav.width';
 
