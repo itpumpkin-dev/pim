@@ -1,7 +1,7 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { FioriMessageBox } from '@/components/fiori-message-box';
 import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
-import { followLink } from '@/components/import-export/follow-link';
+import { downloadFile } from '@/components/file-export-dialog';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus, type FioriTone } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -207,7 +207,7 @@ export default function JobTrackerShow({ job: initialJob }: Props) {
                             </Button>
                         )}
                         {canDownload && (
-                            <Button design="Emphasized" icon="download" onClick={() => followLink(`/import-export/jobs/${job.id}/download`)}>
+                            <Button design="Emphasized" icon="download" onClick={() => downloadFile(`/import-export/jobs/${job.id}/download`)}>
                                 {t('download')}
                             </Button>
                         )}

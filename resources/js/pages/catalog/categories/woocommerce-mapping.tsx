@@ -17,6 +17,7 @@ import {
     mappingStyles,
 } from '@/components/catalog/marketplace-mapping-ui';
 import { PimBrandPicker, type PimBrandOption } from '@/components/catalog/pim-brand-picker';
+import { downloadFile } from '@/components/file-export-dialog';
 import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import AppLayout from '@/layouts/app-layout';
 import { xsrfToken } from '@/lib/csrf';
@@ -474,7 +475,7 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
                     }
                     actions={
                         <>
-                            <Button icon="download" onClick={() => (window.location.href = '/catalog/categories/export-woocommerce')}>
+                            <Button icon="download" onClick={() => downloadFile('/catalog/categories/export-woocommerce')}>
                                 {t('exportCategoriesCsv')}
                             </Button>
                             <Button

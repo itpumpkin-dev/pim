@@ -1,7 +1,7 @@
 import { type CategoryNode } from '@/components/category-cascade-select';
 import { FioriFileUploader } from '@/components/fiori-file-uploader';
 import { FioriField, FioriFormErrorSummary, FioriMessageStrip, ui5ValueState, valueStateOf } from '@/components/fiori-form';
-import { followLink } from '@/components/import-export/follow-link';
+import { downloadFile, queueFile } from '@/components/file-export-dialog';
 import ImportPreflight, { type PreflightSchema } from '@/components/import-export/import-preflight';
 import WizardSteps, { type WizardStep } from '@/components/import-export/wizard-steps';
 import { ProductGroupMultiPicker, allLeafIds } from '@/components/product-group-multi-picker';
@@ -537,18 +537,7 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
                 : allGroupsSelected
                   ? { scope: 'all_groups' }
                   : { scope: 'groups', categories: groupIds };
-        skipNavigationGuardRef.current = true;
-        router.post(
-            '/import-export/imports/sample-data',
-            { format, family: data.family_code, ...scope },
-            {
-                preserveState: true,
-                preserveScroll: true,
-                onFinish: () => {
-                    skipNavigationGuardRef.current = false;
-                },
-            },
-        );
+        queueFile('/import-export/imports/sample-data', { format, family: data.family_code, ...scope });
     };
 
     const requiredCodes = schema?.required ?? requiredColumnsByType[data.type] ?? [];
@@ -883,9 +872,9 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
                                                 const item = e.detail.item as HTMLElement;
                                                 const format = item.dataset.format === 'xlsx' ? 'xlsx' : 'csv';
                                                 setSampleMenuOpen(false);
-                                                if (item.dataset.withData !== '1') followLink(sampleHref(format));
+                                                if (item.dataset.withData !== '1') downloadFile(sampleHref(format));
                                                 else if (isProducts) queueSampleWithData(format);
-                                                else followLink(sampleHref(format, true));
+                                                else downloadFile(sampleHref(format, true));
                                             }}
                                         >
                                             {canSampleWithData && (

@@ -1,6 +1,6 @@
 import { FioriFileUploader } from '@/components/fiori-file-uploader';
 import { FioriField, FioriFormErrorSummary, FioriFormGroup, ui5ValueState, valueStateOf } from '@/components/fiori-form';
-import { followLink } from '@/components/import-export/follow-link';
+import { downloadFile } from '@/components/file-export-dialog';
 import ImportFilePreview from '@/components/import-export/import-file-preview';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import AppLayout from '@/layouts/app-layout';
@@ -214,7 +214,7 @@ export default function ImportEdit({ config, types, requiredColumnsByType, colum
                                     onItemClick={(e) => {
                                         const format = e.detail.text === 'XLSX' ? 'xlsx' : 'csv';
                                         setSampleMenuOpen(false);
-                                        followLink(`/import-export/imports/sample/${data.type}?format=${format}`);
+                                        downloadFile(`/import-export/imports/sample/${data.type}?format=${format}`);
                                     }}
                                 >
                                     <MenuItem text="CSV" />

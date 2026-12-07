@@ -124,6 +124,35 @@ class JobTrackerController extends Controller
         return back()->with('success', 'Cancellation requested — the job will stop shortly.');
     }
 
+    /**
+     * Polled by the "Creating file…" dialog (file-export-dialog.tsx) for a
+     * queued export the current user started — owner only, so it needs no
+     * job_trackers permission (unlike status()); download_url is the same
+     * owner-scoped route the bell notification links to.
+     */
+    public function ownFileStatus(Request $request, JobTracker $jobTracker): JsonResponse
+    {
+        abort_unless($jobTracker->user_id === $request->user()?->id, 404);
+
+        $downloadUrl = match ($jobTracker->config_code) {
+            'product_export' => "/catalog/products/export-data/{$jobTracker->id}/download",
+            'import_sample_data' => "/import-export/imports/sample-data/{$jobTracker->id}/download",
+            'quick_export' => "/catalog/products/quick-export/{$jobTracker->id}/download",
+            default => null,
+        };
+        $done = $jobTracker->status === 'completed' && $jobTracker->result_file_path;
+
+        return response()->json([
+            'status' => $jobTracker->status,
+            'download_url' => $done ? $downloadUrl : null,
+            'error' => $jobTracker->status === 'failed' ? $jobTracker->error_log : null,
+            // progress line in the dialog — the job flushes this every 500 rows
+            'rows_processed' => (int) $jobTracker->total_rows_processed,
+            // still queued and nothing is consuming the queue → the dialog warns instead of spinning silently
+            'queue_worker_alive' => $jobTracker->status === 'pending' ? QueueWorkerHeartbeat::aliveWorkerCount() > 0 : null,
+        ]);
+    }
+
     public function download(JobTracker $jobTracker): StreamedResponse
     {
         $this->assertCanViewJobData($jobTracker);

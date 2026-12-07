@@ -1,3 +1,4 @@
+import { downloadFile } from '@/components/file-export-dialog';
 import { FioriMessageBox } from '@/components/fiori-message-box';
 import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { type FilterValue, type GridColumn as FilterableGridColumn } from '@/components/grid-filter-drawer';
@@ -91,7 +92,7 @@ export default function AttributeIndex({ gridConfig, gridData, filters }: Props)
         // แนบมากับ request นี้พอดี (เจอเคสแบบนี้จริงๆ) มันจะเงียบๆ ตกไปใช้
         // locale เริ่มต้นของแอปแทน ซึ่งไม่ตรงกับที่ผู้ใช้เห็นอยู่บนจอ
         const params = encodeQueryParams({ format, search, filters: activeFilters, locale });
-        window.location.href = `/catalog/attributes/export?${params.join('&')}`;
+        downloadFile(`/catalog/attributes/export?${params.join('&')}`);
         setExportOpen(false);
     };
 

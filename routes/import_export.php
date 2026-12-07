@@ -36,5 +36,6 @@ Route::middleware(['auth'])->prefix('import-export')->name('importExport.')->gro
     Route::get('jobs/{jobTracker}', [JobTrackerController::class, 'show'])->name('jobs.show')->middleware('permission:job_trackers,list_job_trackers');
     Route::get('jobs/{jobTracker}/status', [JobTrackerController::class, 'status'])->name('jobs.status')->middleware('permission:job_trackers,list_job_trackers');
     Route::post('jobs/{jobTracker}/cancel', [JobTrackerController::class, 'cancel'])->name('jobs.cancel')->middleware('permission:job_trackers,list_job_trackers');
+    Route::get('my-files/{jobTracker}/status', [JobTrackerController::class, 'ownFileStatus'])->name('jobs.ownFileStatus');
     Route::get('jobs/{jobTracker}/download', [JobTrackerController::class, 'download'])->name('jobs.download')->middleware('permission:job_trackers,list_job_trackers');
 });

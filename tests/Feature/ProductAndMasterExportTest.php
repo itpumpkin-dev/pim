@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Catalog\MasterExportController;
 use App\Http\Controllers\Catalog\ProductController;
+use App\Http\Controllers\ImportExport\JobTrackerController;
 use App\Jobs\BuildImportSampleDataJob;
 use App\Models\Category;
 use App\Models\JobTracker;
@@ -114,4 +115,41 @@ test('master download needs that master page permission and a known type', funct
 
     expect(fn () => app(MasterExportController::class)($request, 'brands'))->toThrow(HttpException::class);
     expect(fn () => app(MasterExportController::class)($request, 'products'))->toThrow(HttpException::class);
+});
+
+test('products export answers JSON with a status url for the "Creating file" dialog', function () {
+    Queue::fake();
+    $user = User::factory()->create();
+    $this->actingAs($user);
+
+    $request = Request::create('/catalog/products/export-data', 'POST', ['format' => 'csv', 'scope' => 'all_groups']);
+    $request->headers->set('Accept', 'application/json');
+    $request->setUserResolver(fn () => $user);
+    $response = app(ProductController::class)->exportData($request);
+
+    $tracker = JobTracker::where('config_code', 'product_export')->latest('id')->first();
+    expect($response->getStatusCode())->toBe(200)
+        ->and($response->getData(true))->toBe([
+            'tracker_id' => $tracker->id,
+            'status_url' => "/import-export/my-files/{$tracker->id}/status",
+        ]);
+});
+
+test('own file status is owner-only and gives the download url once completed', function () {
+    $owner = User::factory()->create();
+    $other = User::factory()->create();
+    $tracker = JobTracker::create(['job_type' => 'export', 'entity_type' => 'products', 'config_code' => 'product_export', 'status' => 'processing', 'user_id' => $owner->id]);
+    $status = function (User $user) use ($tracker) {
+        $request = Request::create("/import-export/my-files/{$tracker->id}/status");
+        $request->setUserResolver(fn () => $user);
+
+        return app(JobTrackerController::class)->ownFileStatus($request, $tracker->fresh())->getData(true);
+    };
+
+    expect(fn () => $status($other))->toThrow(HttpException::class);
+    $tracker->update(['total_rows_processed' => 1500]);
+    expect($status($owner))->toMatchArray(['status' => 'processing', 'download_url' => null, 'rows_processed' => 1500, 'queue_worker_alive' => null]);
+
+    $tracker->update(['status' => 'completed', 'result_file_path' => 'exports/x/p.csv']);
+    expect($status($owner))->toMatchArray(['status' => 'completed', 'download_url' => "/catalog/products/export-data/{$tracker->id}/download"]);
 });

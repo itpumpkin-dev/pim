@@ -3,6 +3,7 @@
     "switchingLanguage": "ກຳລັງປ່ຽນພາສາ…",
     "scrollToTop": "ກັບຂຶ້ນເທິງສຸດ",
     "toggleSidebar": "Toggle sidebar",
+    "resizeSidebar": "ປັບຄວາມກວ້າງເມນູດ້ານຂ້າງ (ລາກ ຫຼື ← / → · ດັບເບີ້ນຄລິກເພື່ອຄືນຄ່າເດີມ)",
     "permissionsChangedLoggingOut": "Your access permissions have changed. Your unsaved work has been auto-saved as a draft — you'll be logged out in a moment. Please log in again.",
     "packLabel": "{{qty}} {{unit}}/pack",
     "defaultPackUnit": "ອັນ",
@@ -29,5 +30,23 @@
         "category": "ໝວດໝູ່"
     },
     "scrollLeft": "ເລື່ອນໄປຊ້າຍ",
-    "scrollRight": "ເລື່ອນໄປຂວາ"
+    "scrollRight": "ເລື່ອນໄປຂວາ",
+    "fileExport": {
+        "creatingTitle": "ກຳລັງສ້າງໄຟລ໌",
+        "creating": "ກຳລັງສ້າງໄຟລ໌… ກະລຸນາຢ່າປິດໜ້າຕ່າງບຣາວເຊີ",
+        "creatingQueued": "ກຳລັງສ້າງໄຟລ໌… ອາດໃຊ້ເວລາຈັກໜ້ອຍ. ທ່ານສາມາດປິດໜ້າຕ່າງນີ້ໄດ້ — ລະບົບຈະແຈ້ງເຕືອນທີ່ກະດິ່ງເມື່ອໄຟລ໌ພ້ອມ",
+        "readyTitle": "ສ້າງໄຟລ໌ສຳເລັດແລ້ວ",
+        "ready": "ໄຟລ໌ຂອງທ່ານພ້ອມແລ້ວ",
+        "notStarted": "ຖ້າການດາວໂຫລດບໍ່ເລີ່ມອັດຕະໂນມັດ, ທ່ານສາມາດ",
+        "downloadDirectly": "ດາວໂຫລດໂດຍກົງ",
+        "failedTitle": "ສ້າງໄຟລ໌ບໍ່ສຳເລັດ",
+        "failed": "ບໍ່ສາມາດສ້າງໄຟລ໌ໄດ້. ກະລຸນາລອງໃໝ່",
+        "close": "ປິດ",
+        "download": "ດາວໂຫລດ",
+        "statusPending": "ຢູ່ໃນຄິວ ລໍຖ້າເລີ່ມເຮັດວຽກ…",
+        "statusPreparing": "ກຳລັງກະກຽມຂໍ້ມູນ…",
+        "statusRows": "ປະມວນຜົນແລ້ວ {{formatted}} ແຖວ",
+        "statusDownloading": "ກຳລັງດາວໂຫລດໄຟລ໌…",
+        "noWorker": "ຕອນນີ້ຍັງບໍ່ມີຕົວປະມວນຜົນຄິວ (queue worker) ເຮັດວຽກຢູ່ ວຽກຈຶ່ງຍັງບໍ່ເລີ່ມ. ວຽກຈະເລີ່ມເອງເມື່ອລະບົບພ້ອມ — ຖ້າລໍຖ້າດົນຜິດປົກກະຕິ ກະລຸນາແຈ້ງຜູ້ດູແລລະບົບ"
+    }
 }

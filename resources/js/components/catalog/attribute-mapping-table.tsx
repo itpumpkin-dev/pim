@@ -1,5 +1,6 @@
 import '@ui5/webcomponents-icons/dist/download.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-down.js';
+import { downloadFile } from '@/components/file-export-dialog';
 import { Button, Input, Menu, MenuItem, Option, Select, Tag, type ButtonDomRef } from '@ui5/webcomponents-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -145,7 +146,7 @@ export function AttributeMappingTable({
         // ส่วน locale ก็ด้วยเหตุผลเดียวกับ AttributeController::export() —
         // ดูคอมเมนต์ที่นั่น
         const params = encodeQueryParams({ platform, format, search, status, locale });
-        window.location.href = `/catalog/marketplace/attribute-mapping/export?${params.join('&')}`;
+        downloadFile(`/catalog/marketplace/attribute-mapping/export?${params.join('&')}`);
         setExportOpen(false);
     };
 

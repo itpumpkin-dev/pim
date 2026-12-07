@@ -1,3 +1,4 @@
+import { downloadFile } from '@/components/file-export-dialog';
 import echo from '@/echo';
 import { xsrfToken } from '@/lib/csrf';
 import { type SharedData } from '@/types';
@@ -130,7 +131,7 @@ export function NotificationPopover({ feed, open, opener, onClose }: Notificatio
         // Inertia — router.visit() จะได้ไฟล์กลับมาแทน page response ต้องให้
         // เบราว์เซอร์โหลดตรงๆ
         if (n.url) {
-            if (/\/download(\?|$)/.test(n.url)) window.location.assign(n.url);
+            if (/\/download(\?|$)/.test(n.url)) downloadFile(n.url);
             else router.visit(n.url);
         }
     };

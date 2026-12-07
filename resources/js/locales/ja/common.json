@@ -3,6 +3,7 @@
     "switchingLanguage": "言語を切り替えています…",
     "scrollToTop": "トップへ戻る",
     "toggleSidebar": "サイドバーを切り替え",
+    "resizeSidebar": "サイドバーの幅を調整（ドラッグまたは ← / →、ダブルクリックで既定に戻す）",
     "permissionsChangedLoggingOut": "アクセス権限が変更されました。未保存の作業は自動的に下書きとして保存されました。まもなくログアウトされます。再度ログインしてください。",
     "packLabel": "{{qty}} {{unit}}/パック",
     "defaultPackUnit": "個",
@@ -29,5 +30,23 @@
         "category": "カテゴリー"
     },
     "scrollLeft": "左へスクロール",
-    "scrollRight": "右へスクロール"
+    "scrollRight": "右へスクロール",
+    "fileExport": {
+        "creatingTitle": "ファイルを作成中",
+        "creating": "ファイルを作成中… ブラウザのウィンドウを閉じないでください。",
+        "creatingQueued": "ファイルを作成中… 時間がかかる場合があります。このウィンドウを閉じても、準備ができたらベルアイコンでお知らせします。",
+        "readyTitle": "ファイルが作成されました",
+        "ready": "ファイルの準備ができました。",
+        "notStarted": "ダウンロードが自動的に開始されない場合は、",
+        "downloadDirectly": "こちらから直接ダウンロード",
+        "failedTitle": "ファイルを作成できませんでした",
+        "failed": "ファイルを作成できませんでした。もう一度お試しください。",
+        "close": "閉じる",
+        "download": "ダウンロード",
+        "statusPending": "キューで待機中…",
+        "statusPreparing": "データを準備中…",
+        "statusRows": "{{formatted}} 行を処理済み",
+        "statusDownloading": "ファイルをダウンロード中…",
+        "noWorker": "現在キューワーカー（queue worker）が動作していないため、ジョブはまだ開始されていません。ワーカーが復旧すると自動的に開始されます。長時間続く場合はシステム管理者にお問い合わせください。"
+    }
 }

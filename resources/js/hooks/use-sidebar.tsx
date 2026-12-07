@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 /**
  * Below this width the side navigation behaves as a mobile drawer: hidden by
@@ -8,6 +8,28 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
  */
 const MOBILE_QUERY = '(max-width: 899.95px)';
 
+/**
+ * Desktop side-navigation width, dragged with the splitter handle
+ * (SideNavSplitter in app-shell.tsx). 16rem = UI5's own default. Unlike the
+ * expanded/collapsed flag, a chosen width is harmless to keep forever, so it
+ * lives in localStorage.
+ */
+export const SIDEBAR_WIDTH_DEFAULT = 256;
+export const SIDEBAR_WIDTH_MIN = 200;
+export const SIDEBAR_WIDTH_MAX = 480;
+const WIDTH_STORAGE_KEY = 'pim.sidenav.width';
+
+export const clampSidebarWidth = (px: number) => Math.round(Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, px)));
+
+function readWidth(): number {
+    try {
+        const saved = Number(window.localStorage.getItem(WIDTH_STORAGE_KEY));
+        return saved > 0 ? clampSidebarWidth(saved) : SIDEBAR_WIDTH_DEFAULT;
+    } catch {
+        return SIDEBAR_WIDTH_DEFAULT;
+    }
+}
+
 interface SidebarContextValue {
     isMobile: boolean;
     open: boolean;
@@ -16,6 +38,14 @@ interface SidebarContextValue {
     setOpenMobile: (open: boolean) => void;
     toggleSidebar: () => void;
     state: 'expanded' | 'collapsed';
+    /** desktop expanded width in px */
+    width: number;
+    /** live update while dragging — call commitWidth() when the drag ends to save it */
+    setWidth: (px: number) => void;
+    commitWidth: () => void;
+    /** true while the splitter is being dragged (the nav's width transition is turned off) */
+    resizing: boolean;
+    setResizing: (resizing: boolean) => void;
 }
 
 const SidebarContext = createContext<SidebarContextValue | null>(null);
@@ -57,6 +87,21 @@ export function SidebarProvider({ children, defaultOpen = true, open: openProp, 
     const isMobile = useMediaQuery(MOBILE_QUERY);
     const [internalOpen, setInternalOpen] = useState(() => (persist && rememberedOpen !== null ? rememberedOpen : defaultOpen));
     const [openMobile, setOpenMobile] = useState(false);
+    const [width, setWidthState] = useState(readWidth);
+    const [resizing, setResizing] = useState(false);
+    const widthRef = useRef(width);
+
+    const setWidth = useCallback((px: number) => {
+        widthRef.current = clampSidebarWidth(px);
+        setWidthState(widthRef.current);
+    }, []);
+    const commitWidth = useCallback(() => {
+        try {
+            window.localStorage.setItem(WIDTH_STORAGE_KEY, String(widthRef.current));
+        } catch {
+            /* private mode / disabled storage */
+        }
+    }, []);
 
     const open = openProp ?? internalOpen;
 
@@ -89,8 +134,13 @@ export function SidebarProvider({ children, defaultOpen = true, open: openProp, 
             setOpenMobile,
             toggleSidebar,
             state: open ? 'expanded' : 'collapsed',
+            width,
+            setWidth,
+            commitWidth,
+            resizing,
+            setResizing,
         }),
-        [isMobile, open, setOpen, openMobile, toggleSidebar],
+        [isMobile, open, setOpen, openMobile, toggleSidebar, width, setWidth, commitWidth, resizing],
     );
 
     return <SidebarContext.Provider value={value}>{children}</SidebarContext.Provider>;

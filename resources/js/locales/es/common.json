@@ -3,6 +3,7 @@
     "switchingLanguage": "Cambiando idioma…",
     "scrollToTop": "Volver arriba",
     "toggleSidebar": "Alternar barra lateral",
+    "resizeSidebar": "Cambiar el ancho de la barra lateral (arrastre o ← / →; doble clic para restablecer)",
     "search": "Buscar",
     "noResultsFound": "No se encontraron resultados",
     "searchMenu": "Menú",
@@ -55,5 +56,23 @@
         "category": "Categoría"
     },
     "scrollLeft": "Desplazar a la izquierda",
-    "scrollRight": "Desplazar a la derecha"
+    "scrollRight": "Desplazar a la derecha",
+    "fileExport": {
+        "creatingTitle": "Creando archivo",
+        "creating": "Creando archivo… No cierre la ventana del navegador.",
+        "creatingQueued": "Creando archivo… Puede tardar un poco. Puede cerrar esta ventana; recibirá una notificación (campana) cuando esté listo.",
+        "readyTitle": "El archivo se ha creado",
+        "ready": "Su archivo está listo.",
+        "notStarted": "Si la descarga no se ha iniciado automáticamente, puede",
+        "downloadDirectly": "descargarlo directamente",
+        "failedTitle": "No se pudo crear el archivo",
+        "failed": "No se pudo crear el archivo. Inténtelo de nuevo.",
+        "close": "Cerrar",
+        "download": "Descargar",
+        "statusPending": "En cola, esperando…",
+        "statusPreparing": "Preparando datos…",
+        "statusRows": "{{formatted}} filas procesadas",
+        "statusDownloading": "Descargando archivo…",
+        "noWorker": "No hay ningún procesador de cola (queue worker) en ejecución, por lo que el trabajo aún no ha comenzado. Empezará cuando vuelva a estar disponible; si tarda demasiado, contacte con el administrador del sistema."
+    }
 }

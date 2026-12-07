@@ -1255,7 +1255,7 @@ class ProductController extends Controller
      * (คอลัมน์เดียวกัน แก้แล้วนำเข้ากลับได้) เลือกได้อย่างเดียวว่ากลุ่มสินค้าไหน หรือทั้งหมด
      * เข้าคิว BuildImportSampleDataJob (config_code product_export) แล้วแจ้งที่กระดิ่ง
      */
-    public function exportData(Request $request): RedirectResponse
+    public function exportData(Request $request): RedirectResponse|JsonResponse
     {
         $validated = $request->validate([
             'format' => ['required', Rule::in(['csv', 'xlsx'])],
@@ -1280,6 +1280,14 @@ class ProductController extends Controller
             'scope_families' => [],
             'locale' => app()->getLocale(),
         ]);
+
+        // the "Creating file…" dialog posts with fetch and polls ownFileStatus
+        if ($request->wantsJson()) {
+            return response()->json([
+                'tracker_id' => $tracker->id,
+                'status_url' => route('importExport.jobs.ownFileStatus', $tracker, false),
+            ]);
+        }
 
         return back()
             ->with('success', __('Preparing your export file — you will be notified (bell icon) when it is ready to download.'))

@@ -317,7 +317,7 @@ class ImportConfigController extends Controller
      * a bell notification with the download link. POST so a long scope (many
      * group ids / family codes) travels in the body, not the URL.
      */
-    public function queueSampleData(Request $request): RedirectResponse
+    public function queueSampleData(Request $request): RedirectResponse|JsonResponse
     {
         $validated = $request->validate([
             'format' => ['required', Rule::in(['csv', 'xlsx'])],
@@ -346,6 +346,14 @@ class ImportConfigController extends Controller
             'scope_families' => array_values($validated['scope_families'] ?? []),
             'locale' => app()->getLocale(),
         ]);
+
+        // the "Creating file…" dialog posts with fetch and polls ownFileStatus
+        if ($request->wantsJson()) {
+            return response()->json([
+                'tracker_id' => $tracker->id,
+                'status_url' => route('importExport.jobs.ownFileStatus', $tracker, false),
+            ]);
+        }
 
         return back()
             ->with('success', __('Preparing your export file — you will be notified (bell icon) when it is ready to download.'))

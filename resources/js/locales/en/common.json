@@ -3,6 +3,7 @@
     "switchingLanguage": "Switching language…",
     "scrollToTop": "Back to top",
     "toggleSidebar": "Toggle sidebar",
+    "resizeSidebar": "Resize sidebar (drag, or ← / →; double-click to reset)",
     "search": "Search",
     "noResultsFound": "No results found",
     "searchMenu": "Menu",
@@ -55,5 +56,23 @@
         "category": "Category"
     },
     "scrollLeft": "Scroll left",
-    "scrollRight": "Scroll right"
+    "scrollRight": "Scroll right",
+    "fileExport": {
+        "creatingTitle": "Creating file",
+        "creating": "Creating file… Please don't close the browser window.",
+        "creatingQueued": "Creating file… This may take a while. You can close this window — you'll be notified (bell icon) when it's ready.",
+        "readyTitle": "File has been created",
+        "ready": "Your file is ready.",
+        "notStarted": "If the download has not started automatically, you can",
+        "downloadDirectly": "download it directly",
+        "failedTitle": "Could not create file",
+        "failed": "The file could not be created. Please try again.",
+        "close": "Close",
+        "download": "Download",
+        "statusPending": "Waiting in the queue…",
+        "statusPreparing": "Preparing data…",
+        "statusRows": "{{formatted}} rows processed",
+        "statusDownloading": "Downloading file…",
+        "noWorker": "No queue worker is running right now, so the job hasn't started. It will start once the queue worker is back — please contact your system administrator if this persists."
+    }
 }
