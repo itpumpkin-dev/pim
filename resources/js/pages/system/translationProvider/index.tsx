@@ -53,9 +53,9 @@ export default function TranslationProviderIndex({ gridData, filters }: Props) {
 
     const { auth } = usePage<SharedData>().props;
     const permissions = auth.permissions || [];
-    const canCreate = permissions.includes('translation_providers.create_translation_providers') || true;
-    const canEdit = permissions.includes('translation_providers.edit_translation_providers') || true;
-    const canDelete = permissions.includes('translation_providers.delete_translation_providers') || true;
+    const canCreate = permissions.includes('translation_providers.create_translation_providers');
+    const canEdit = permissions.includes('translation_providers.edit_translation_providers');
+    const canDelete = permissions.includes('translation_providers.delete_translation_providers');
 
     const { search, setSearch, goToPage, setPerPage } = useGridQuery({
         url: '/system/translationProviders',
