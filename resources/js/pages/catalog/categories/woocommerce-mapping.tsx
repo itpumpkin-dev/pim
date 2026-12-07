@@ -1,11 +1,9 @@
+import { downloadFile } from '@/components/file-export-dialog';
 import { CategoryPicker, type CategoryOption } from '@/components/catalog/category-picker';
 import {
     LeafStatusTag,
     MappingChip,
-    MappingFilterToggle,
     MappingLoading,
-    MappingPage,
-    MappingPageHeader,
     MappingPager,
     MappingPickerCell,
     MappingSearchInput,
@@ -13,12 +11,14 @@ import {
     MappingStatTiles,
     MappingSyncButton,
     MappingToolbar,
-    MappingToolbarGroup,
     mappingStyles,
 } from '@/components/catalog/marketplace-mapping-ui';
 import { PimBrandPicker, type PimBrandOption } from '@/components/catalog/pim-brand-picker';
-import { downloadFile } from '@/components/file-export-dialog';
 import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { xsrfToken } from '@/lib/csrf';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -26,7 +26,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/add.js';
 import '@ui5/webcomponents-icons/dist/download-from-cloud.js';
 import '@ui5/webcomponents-icons/dist/download.js';
-import { Button } from '@ui5/webcomponents-react';
+import { Button, FilterGroupItem, Option, Select } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -258,6 +258,14 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
         router.get('/catalog/categories/woocommerce-mapping', { search, filter: value, per_page: perPage }, { preserveState: true });
     };
 
+    // search + filter at once (Clear) — one visit instead of the debounced search's plus the filter's
+    const applyQuery = (nextSearch: string, nextFilter: WoocommerceFilter) => {
+        if (nextSearch !== search) firstRender.current = true;
+        setSearch(nextSearch);
+        setFilter(nextFilter);
+        router.get('/catalog/categories/woocommerce-mapping', { search: nextSearch, filter: nextFilter, per_page: perPage }, { preserveState: true });
+    };
+
     const handlePerPageChange = (value: number) => {
         setPerPage(value);
         router.get('/catalog/categories/woocommerce-mapping', { search, filter, per_page: value }, { preserveState: true });
@@ -462,79 +470,88 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('woocommerceMappingTitle')} />
-            <MappingPage>
-                <MappingPageHeader
-                    backLabel="WooCommerce"
-                    onBack={() => router.visit('/catalog/marketplace/product-master?platform=woocommerce')}
-                    title={t('woocommerceMappingTitle')}
-                    subtitle={
-                        <>
-                            {t('leafCategoriesMapped', { mapped: stats.mapped, total: stats.leaf })}
-                            {lastSyncedAt ? ` · ${t('lastSyncedAt', { datetime: new Date(lastSyncedAt).toLocaleString() })}` : ''}
-                        </>
-                    }
-                    actions={
-                        <>
-                            <Button icon="download" onClick={() => downloadFile('/catalog/categories/export-woocommerce')}>
-                                {t('exportCategoriesCsv')}
-                            </Button>
-                            <Button
-                                icon={importingCategories ? undefined : 'download-from-cloud'}
-                                loading={importingCategories}
-                                loadingDelay={0}
-                                disabled={importingCategories}
-                                onClick={runCategoryImport}
-                            >
-                                {importingCategories ? t('importingCategories') : t('importAsPimCategories')}
-                            </Button>
-                            <MappingSyncButton busy={syncingCategories} onClick={runCategorySync}>
-                                {syncingCategories ? t('syncingLazada') : t('syncCategories')}
-                            </MappingSyncButton>
-                            <Button
-                                design="Emphasized"
-                                disabled={pendingCount === 0 || saving}
-                                loading={saving}
-                                loadingDelay={0}
-                                onClick={saveChanges}
-                            >
-                                {t('saveChanges')}
-                                {pendingCount > 0 ? ` (${pendingCount})` : ''}
-                            </Button>
-                        </>
-                    }
-                />
-
-                <MappingStatTiles tiles={statTiles} />
-
-                <MappingToolbar>
-                    <MappingSearchInput value={search} onChange={setSearch} placeholder={t('searchCategories')} />
-
-                    <MappingToolbarGroup>
-                        <MappingFilterToggle<WoocommerceFilter>
-                            value={filter}
-                            onChange={applyFilter}
-                            options={[
-                                { value: 'all', label: t('statusAll') },
-                                { value: 'leaf', label: t('leafOnly') },
-                                { value: 'parent', label: t('parentOnly') },
-                                { value: 'flagged', label: t('flaggedOnly') },
-                            ]}
-                        />
-                        <MappingPager
-                            perPage={perPage}
-                            onPerPageChange={handlePerPageChange}
+            <ListReportPage
+                title={t('woocommerceMappingTitle')}
+                description={
+                    <>
+                        {t('leafCategoriesMapped', { mapped: stats.mapped, total: stats.leaf })}
+                        {lastSyncedAt ? ` · ${t('lastSyncedAt', { datetime: new Date(lastSyncedAt).toLocaleString() })}` : ''}
+                    </>
+                }
+                actions={
+                    <>
+                        <Button icon="download" onClick={() => downloadFile('/catalog/categories/export-woocommerce')}>
+                            {t('exportCategoriesCsv')}
+                        </Button>
+                        <Button
+                            icon={importingCategories ? undefined : 'download-from-cloud'}
+                            loading={importingCategories}
+                            loadingDelay={0}
+                            disabled={importingCategories}
+                            onClick={runCategoryImport}
+                        >
+                            {importingCategories ? t('importingCategories') : t('importAsPimCategories')}
+                        </Button>
+                        <MappingSyncButton busy={syncingCategories} onClick={runCategorySync}>
+                            {syncingCategories ? t('syncingLazada') : t('syncCategories')}
+                        </MappingSyncButton>
+                        <Button
+                            design="Emphasized"
+                            disabled={pendingCount === 0 || saving}
+                            loading={saving}
+                            loadingDelay={0}
+                            onClick={saveChanges}
+                        >
+                            {t('saveChanges')}
+                            {pendingCount > 0 ? ` (${pendingCount})` : ''}
+                        </Button>
+                    </>
+                }
+                filterBar={
+                    <SearchFilterBar
+                        id="category-mapping-woocommerce"
+                        search={search}
+                        onSearchChange={setSearch}
+                        searchPlaceholder={t('searchCategories')}
+                        activeCount={filter !== 'all' ? 1 : 0}
+                        onClear={() => applyQuery('', 'all')}
+                        variantValue={{ filter }}
+                        variantStandard={{ filter: 'leaf' }}
+                        onApplyVariant={(v) => applyFilter((v.filter as WoocommerceFilter) ?? 'leaf')}
+                        filters={
+                            <FilterGroupItem filterKey="filter" label={t('status')} active={filter !== 'all'}>
+                                <Select accessibleName={t('status')} value={filter} onChange={(e) => applyFilter(e.detail.selectedOption.value as WoocommerceFilter)}>
+                                    <Option value="all">{t('statusAll')}</Option>
+                                    <Option value="leaf">{t('leafOnly')}</Option>
+                                    <Option value="parent">{t('parentOnly')}</Option>
+                                    <Option value="flagged">{t('flaggedOnly')}</Option>
+                                </Select>
+                            </FilterGroupItem>
+                        }
+                    />
+                }
+            >
+                <SmartTable<WoocommerceRow>
+                    tableId="category-mapping-woocommerce"
+                    title={t('category')}
+                    count={categories.total}
+                    fill={false}
+                    defaultType="responsive"
+                    header={<MappingStatTiles tiles={statTiles} />}
+                    toolbarEnd={
+                        <ListPager
                             currentPage={currentPage}
                             lastPage={lastPage}
-                            onGoToPage={goToPage}
+                            onPageChange={goToPage}
+                            perPage={perPage}
+                            perPageOptions={[10, 25, 50, 100]}
+                            onPerPageChange={handlePerPageChange}
                         />
-                    </MappingToolbarGroup>
-                </MappingToolbar>
-
-                <FioriResponsiveTable
+                    }
                     columns={columns}
                     rows={categories.data}
-                    getRowKey={(row: WoocommerceRow) => row.id}
-                    rowClassName={(row: WoocommerceRow) => (rowHasPendingChange(row) ? mappingStyles.pendingRow : undefined)}
+                    getRowKey={(row) => row.id}
+                    rowHighlight={(row) => (rowHasPendingChange(row) ? 'Critical' : 'None')}
                     emptyMessage={t('noCategoriesFound')}
                 />
 
@@ -572,7 +589,7 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
                         />
                     </>
                 )}
-            </MappingPage>
+            </ListReportPage>
         </AppLayout>
     );
 }

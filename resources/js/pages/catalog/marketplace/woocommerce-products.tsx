@@ -151,7 +151,6 @@ const SECTION_SCROLL_MARGIN = 72;
 
 export default function WooCommerceProductsMapping({ products, stats, filters }: Props) {
     const { t: tNav } = useTranslation('nav');
-    const { t: tGrid } = useTranslation('grid');
 
     // ไอคอนแก้ไขสินค้าข้างชื่อในตาราง — พาไปหน้า Edit Product ตรงๆ (products/edit.tsx)
     // ไม่ใช่หน้า mapping นี้ — เช็คสิทธิ์แยกจากสิทธิ์ marketplace_woocommerce ของหน้านี้เอง
@@ -1327,7 +1326,6 @@ export default function WooCommerceProductsMapping({ products, stats, filters }:
                     loading={showNavBusy}
                     rowHighlight={(row: ProductRow) => (selectedRows.includes(row.id) ? 'Information' : 'None')}
                     emptyMessage="ไม่พบสินค้าที่ตรงตามเงื่อนไข"
-                    footer={<Caption>{tGrid('totalCount', { count: products.total })}</Caption>}
                     toolbarEnd={
                         <ListPager
                             currentPage={currentPage}
