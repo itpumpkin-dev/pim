@@ -5,10 +5,7 @@
 .dynamicPage {
     flex: 1;
     min-height: 0;
-    /* tighter than the UI5 defaults: title, header (FilterBar) and content */
-    --_ui5_dynamic_page_title_padding_top: 0.25rem;
-    --_ui5_dynamic_page_title_padding_bottom: 0.25rem;
-    --_ui5_dynamic_page_title_min_height: 3rem;
+    /* tighter than the UI5 defaults: header (FilterBar) and content — the title is below */
     --_ui5_dynamic_page_header_padding_S: 0 1rem 0.25rem;
     --_ui5_dynamic_page_header_padding_M: 0 2rem 0.25rem;
     --_ui5_dynamic_page_header_padding_L: 0 2rem 0.25rem;
@@ -17,6 +14,16 @@
     --_ui5_dynamic_page_content_padding_M: 0.5rem 1rem 0;
     --_ui5_dynamic_page_content_padding_L: 0.5rem 1rem 0;
     --_ui5_dynamic_page_content_padding_XL: 0.5rem 2rem 0;
+}
+
+/* one slim title line (page name + actions) like the SAP sample apps' page bar, instead of
+   the 4rem title band — set on the title itself: UI5 defines these on the title's host */
+.title {
+    --_ui5_dynamic_page_title_min_height: 2.75rem;
+    --_ui5_dynamic_page_title_padding_top: 0.25rem;
+    --_ui5_dynamic_page_title_padding_bottom: 0.25rem;
+    --_ui5_dynamic_page_title_heading_padding_top: 0;
+    --_ui5_dynamic_page_title_subheading_margin_top: 0.125rem;
 }
 
 /* SmartFilterBar inside the DynamicPage header: the header already pads it — drop the
@@ -34,6 +41,11 @@
 .smartFilterBar [class*='_filterArea_']:not([class*='_filterAreaClosed_']) {
     padding-block-start: 0.25rem;
     margin-block-end: 0.5rem;
+}
+
+/* page name: large and bold (ui5-title renders the header font at weight 400) */
+.pageTitle {
+    font-family: var(--sapFontBoldFamily);
 }
 
 .heading {

@@ -15,10 +15,11 @@ import { Button, Tag, Title } from '@ui5/webcomponents-react';
 import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { MasterExportButton } from '@/components/catalog/master-export-button';
+import { masterTableExport } from '@/components/catalog/master-export-button';
 import { FioriFormErrorSummary } from '@/components/fiori-form';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTableExportContext } from '@/components/list-report/smart-table';
 
 import styles from './master-crud.module.css';
 
@@ -48,7 +49,7 @@ interface MasterListPageProps {
     onAdd?: () => void;
     /** extra header buttons rendered before the Add button */
     actions?: ReactNode;
-    /** import/export type — adds the CSV / XLSX "Download" button (MasterExportButton) */
+    /** import/export type — gives the page's SmartTable its Export / Export As… (XLSX / CSV) */
     exportType?: string;
     /** rendered above the content (e.g. a section tab strip) */
     before?: ReactNode;
@@ -86,9 +87,8 @@ export function MasterListPage({
             filterBar={filterBar}
             before={before}
             actions={
-                actions || onAdd || exportType ? (
+                actions || onAdd ? (
                     <>
-                        {exportType && <MasterExportButton type={exportType} />}
                         {actions}
                         {onAdd && (
                             <Button design="Emphasized" icon="add" onClick={onAdd}>
@@ -99,7 +99,9 @@ export function MasterListPage({
                 ) : undefined
             }
         >
-            {style ? <div style={style}>{children}</div> : children}
+            <SmartTableExportContext.Provider value={exportType ? masterTableExport(exportType) : null}>
+                {style ? <div style={style}>{children}</div> : children}
+            </SmartTableExportContext.Provider>
         </ListReportPage>
     );
 }

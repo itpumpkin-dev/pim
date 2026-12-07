@@ -1,8 +1,6 @@
-import '@ui5/webcomponents-icons/dist/download.js';
-import '@ui5/webcomponents-icons/dist/slim-arrow-down.js';
 import { downloadFile } from '@/components/file-export-dialog';
-import { Button, FilterGroupItem, Input, Menu, MenuItem, Option, Select, Tag, type ButtonDomRef } from '@ui5/webcomponents-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { Button, FilterGroupItem, Input, Option, Select, Tag } from '@ui5/webcomponents-react';
+import { type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CoverageStat, MappingCoverageSummary } from '@/components/catalog/mapping-coverage-summary';
@@ -86,8 +84,6 @@ export function AttributeMappingTable({
 }: AttributeMappingTableProps) {
     const { t } = useTranslation('catalog');
     const { locale } = useLocale();
-    const [exportOpen, setExportOpen] = useState(false);
-    const exportButtonRef = useRef<ButtonDomRef | null>(null);
 
     // ลำดับความสำคัญของคอลัมน์ตอนจอเล็ก (SAP Fiori responsive table): คอลัมน์
     // ที่ใช้ระบุตัวตน กับ select "Map to" — ฟิลด์ที่กำลังแก้ไขจริงๆ ตรงนี้ — จะ
@@ -158,7 +154,6 @@ export function AttributeMappingTable({
         // ดูคอมเมนต์ที่นั่น
         const params = encodeQueryParams({ platform, format, search, status, locale });
         downloadFile(`/catalog/marketplace/attribute-mapping/export?${params.join('&')}`);
-        setExportOpen(false);
     };
 
     const platformLabel = PLATFORM_LABEL[platform];
@@ -169,19 +164,6 @@ export function AttributeMappingTable({
             description={t('marketplaceAttributeMappingHelp')}
             actions={
                 <>
-                    <Button ref={exportButtonRef} icon="download" endIcon="slim-arrow-down" onClick={() => setExportOpen((open) => !open)}>
-                        {t('quickExport')}
-                    </Button>
-                    <Menu
-                        open={exportOpen}
-                        opener={exportButtonRef.current ?? undefined}
-                        onClose={() => setExportOpen(false)}
-                        onItemClick={(e) => handleExport((e.detail.item as HTMLElement).dataset.format as 'csv' | 'xlsx')}
-                    >
-                        <MenuItem text="CSV" data-format="csv" />
-                        <MenuItem text="XLSX" data-format="xlsx" />
-                    </Menu>
-
                     <MappingSyncButton busy={syncing} onClick={onSync}>
                         {t(syncLabelKey)}
                     </MappingSyncButton>
@@ -226,6 +208,7 @@ export function AttributeMappingTable({
             <SmartTable<MappingAttributeRow>
                 tableId={`attribute-mapping-${platform}`}
                 defaultType="responsive"
+                export={{ formats: ['xlsx', 'csv'], onExport: (format) => handleExport(format) }}
                 title={t('attributeColumn')}
                 header={
                     <div className={styles.header}>

@@ -49,6 +49,11 @@ export interface SmartFilterBarProps<T> {
     onClear?: () => void;
     /** FilterGroupItem elements */
     children?: ReactNode;
+    /**
+     * saved views ("มาตรฐาน" + views kept in this browser, the default one opening by itself) —
+     * off for now: the picker confused users. @default false
+     */
+    views?: boolean;
 }
 
 /**
@@ -67,6 +72,7 @@ export function SmartFilterBar<T>({
     onGo,
     onClear,
     children,
+    views = false,
 }: SmartFilterBarProps<T>) {
     const storageKey = `pim:smart-filter:${id}`;
     const [variants, setVariants] = useState<SavedVariant<T>[]>(() => load<T>(storageKey));
@@ -91,7 +97,7 @@ export function SmartFilterBar<T>({
     // first visit without a query string → open the default view ("Apply automatically")
     const started = useRef(false);
     useEffect(() => {
-        if (started.current) return;
+        if (started.current || !views) return;
         started.current = true;
         const def = variants.find((v) => v.isDefault);
         if (!def) return;
@@ -164,11 +170,11 @@ export function SmartFilterBar<T>({
     return (
         <FilterBar
             className={styles.smartFilterBar}
-            header={header}
+            header={views ? header : undefined}
             search={search}
             showGoOnFB={Boolean(onGo)}
             showClearOnFB={Boolean(onClear)}
-            showRestoreOnFB={dirty}
+            showRestoreOnFB={views && dirty}
             showResetButton
             hideFilterConfiguration={filterKeys.length === 0}
             activeFiltersCount={activeCount || undefined}

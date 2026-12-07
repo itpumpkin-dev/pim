@@ -26,7 +26,6 @@ import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/filter.js';
 import '@ui5/webcomponents-icons/dist/inspection.js';
 import '@ui5/webcomponents-icons/dist/product.js';
-import '@ui5/webcomponents-icons/dist/upload-to-cloud.js';
 import { Bar, Button, Dialog, FilterGroupItem, Icon, Input, MessageStrip, Option, RadioButton, Select, Title } from '@ui5/webcomponents-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -734,9 +733,6 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
                     title={t('products')}
                     actions={
                         <>
-                            <Button design="Transparent" icon="upload-to-cloud" onClick={() => setQuickExportOpen(true)}>
-                                {t('quickExport')}
-                            </Button>
                             {canCreate && (
                                 <Button design="Emphasized" onClick={() => router.visit('/catalog/products/create')}>
                                     {t('createProduct')}
@@ -869,6 +865,13 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
                 >
                     <SmartTable<ProductRow>
                         tableId="catalog-products"
+                        export={{
+                            formats: ['xlsx', 'csv'],
+                            tooltip: t('quickExport'),
+                            // "Export" = every product group as XLSX; "Export As…" = the dialog (format + groups)
+                            onExport: (format) => queueFile('/catalog/products/export-data', { format, scope: 'all_groups' }),
+                            onExportAs: () => setQuickExportOpen(true),
+                        }}
                         title={t('products')}
                         count={gridData.total}
                         columns={tableColumns}

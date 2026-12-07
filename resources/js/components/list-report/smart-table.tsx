@@ -9,15 +9,19 @@ import {
     AnalyticalTable,
     Button,
     Label,
+    Menu,
+    MenuItem,
     SegmentedButton,
     SegmentedButtonItem,
+    SplitButton,
     Text,
     Title,
     type AnalyticalTableCellInstance,
     type AnalyticalTableColumnDefinition,
 } from '@ui5/webcomponents-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { ExportAsDialog, type ExportFormat } from './export-as-dialog';
 import styles from './list-report.module.css';
 import { TableSettingsDialog, type TableColumnPrefs } from './table-settings-dialog';
 
@@ -32,6 +36,25 @@ export interface SmartTableColumn<Row> extends FioriResponsiveColumn<Row> {
     /** name shown in Table Settings when `header` isn't plain text */
     settingsLabel?: string;
 }
+
+export type { ExportFormat as SmartTableExportFormat };
+
+/** the table's Export button (SmartTable: Export / Export As…) */
+export interface SmartTableExport {
+    /** make the file — gets the chosen format and the visible column keys in order */
+    onExport: (format: ExportFormat, columnKeys: string[]) => void;
+    /** formats "Export As…" offers; the first one is what "Export" makes. @default ['xlsx'] */
+    formats?: ExportFormat[];
+    /** replaces the built-in "Export As…" dialog (a page with more export options) */
+    onExportAs?: () => void;
+    tooltip?: string;
+}
+
+/**
+ * Export settings for the SmartTable inside — lets a page shell (MasterListPage) give its table
+ * the export without every page passing it on. The table's own `export` prop wins.
+ */
+export const SmartTableExportContext = createContext<SmartTableExport | null>(null);
 
 export interface SmartTableProps<Row> {
     /** remembers column settings + table type per browser under `pim:smart-table:<tableId>` */
@@ -59,9 +82,8 @@ export interface SmartTableProps<Row> {
     header?: ReactNode;
     /** footer line; defaults to "แสดง x จาก y รายการ" */
     footer?: ReactNode | false;
-    /** Excel export of what's shown — gets the visible column keys in order */
-    onExport?: (columnKeys: string[]) => void;
-    exportTooltip?: string;
+    /** Export / Export As… in the toolbar (all rows of the current filter, not just this page) */
+    export?: SmartTableExport;
     /** filters changed but not applied: the rows are covered with a "press Go" note */
     stale?: boolean;
     onGo?: () => void;
@@ -91,6 +113,9 @@ const HIGHLIGHT_CLASS: Record<SmartTableCriticality, string | undefined> = {
     Information: styles.rowInformation,
     None: undefined,
 };
+
+/** room kept under the grid rows for a horizontal scrollbar */
+const GRID_SCROLLBAR_RESERVE = 16;
 
 const number = (n: number) => n.toLocaleString('th-TH');
 
@@ -160,8 +185,7 @@ export function SmartTable<Row>({
     actions,
     header,
     footer,
-    onExport,
-    exportTooltip,
+    export: exportProp,
     stale = false,
     onGo,
     rowHeight = 48,
@@ -221,18 +245,27 @@ export function SmartTable<Row>({
     const busy = useFioriBusy(loading ?? navigating, 150);
 
     // ---- fill the screen: card height = viewport − its top ----
+    // Responsive mode: the card gets that height and the rows scroll inside it.
+    // Grid mode: we count the rows that fit and give the table exactly that many (Fixed), so the
+    // card ends at the last row — no empty strip, and no feedback loop with the table's own
+    // row counting (which made the bottom flicker while the page header animated).
     const fillRef = useRef<HTMLDivElement>(null);
     const tableAreaRef = useRef<HTMLDivElement>(null);
     const [fillHeight, setFillHeight] = useState<number | null>(null);
-    // grid mode shows whole rows only — the part of the card below the last row that can't
-    // hold another one is taken off the card (else an empty strip sits above the footer)
-    const [slack, setSlack] = useState(0);
+    const [gridRows, setGridRows] = useState(10);
+    const gridFill = fill && tableType === 'grid';
     const measure = useCallback(() => {
-        const el = fillRef.current;
-        if (!el || !fill) return;
-        setFillHeight(Math.max(minHeight, Math.floor(window.innerHeight - el.getBoundingClientRect().top - 16)));
-        setSlack(0);
-    }, [fill, minHeight]);
+        const card = fillRef.current;
+        if (!card || !fill) return;
+        const height = Math.max(minHeight, Math.floor(window.innerHeight - card.getBoundingClientRect().top - 16));
+        setFillHeight(height);
+        const area = tableAreaRef.current;
+        if (area) {
+            // title bar, toolbar, footer and borders — everything in the card but the table
+            const chrome = card.offsetHeight - area.offsetHeight;
+            setGridRows(Math.max(3, Math.floor((height - chrome - rowHeight - GRID_SCROLLBAR_RESERVE) / rowHeight)));
+        }
+    }, [fill, minHeight, rowHeight]);
     useLayoutEffect(() => {
         if (!fill) return;
         measure();
@@ -240,44 +273,19 @@ export function SmartTable<Row>({
         window.addEventListener('resize', measure);
         const page = fillRef.current?.closest('ui5-dynamic-page');
         const pageHeader = page?.querySelector('ui5-dynamic-page-header');
-        const observer = pageHeader ? new ResizeObserver(measure) : null;
-        if (pageHeader && observer) observer.observe(pageHeader);
+        // the page header opening/closing, and the card's own toolbar wrapping
+        const observer = new ResizeObserver(measure);
+        if (pageHeader) observer.observe(pageHeader);
+        if (fillRef.current) observer.observe(fillRef.current);
         page?.addEventListener('title-toggle', later);
         page?.addEventListener('pin-button-toggle', later);
         return () => {
             window.removeEventListener('resize', measure);
-            observer?.disconnect();
+            observer.disconnect();
             page?.removeEventListener('title-toggle', later);
             page?.removeEventListener('pin-button-toggle', later);
         };
     }, [fill, measure]);
-
-    const gridFill = fill && tableType === 'grid';
-    useLayoutEffect(() => {
-        setSlack(0);
-        const area = tableAreaRef.current;
-        if (!gridFill || !area) return;
-        const content = () => area.querySelector<HTMLElement>('[data-component-name="AnalyticalTableContainerWithScrollbar"]');
-        // the table recounts its rows 60 ms after a resize — measure once it has settled
-        let timer = 0;
-        const fit = () => {
-            window.clearTimeout(timer);
-            timer = window.setTimeout(() => {
-                const el = content();
-                if (!el) return;
-                const gap = Math.floor(area.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
-                if (gap > 1) setSlack((prev) => prev + gap);
-            }, 150);
-        };
-        const observer = new ResizeObserver(fit);
-        observer.observe(area);
-        const el = content();
-        if (el) observer.observe(el);
-        return () => {
-            window.clearTimeout(timer);
-            observer.disconnect();
-        };
-    }, [gridFill, rows.length, fillHeight]);
 
     // ---- grid table (AnalyticalTable) ----
     const sortedColumn = visibleColumns.find((c) => c.sort?.active);
@@ -299,10 +307,30 @@ export function SmartTable<Row>({
     const rowKeys = new Set(rows.map((r) => String(getRowKey(r))));
 
     const shownCount = count ?? rows.length;
+    // ---- Export / Export As… ----
+    const contextExport = useContext(SmartTableExportContext);
+    const exporter = exportProp ?? contextExport;
+    const exportFormats = exporter?.formats?.length ? exporter.formats : (['xlsx'] as ExportFormat[]);
+    const exportMenuId = `smart-table-export-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`;
+    const [exportMenuOpen, setExportMenuOpen] = useState(false);
+    const [exportAsOpen, setExportAsOpen] = useState(false);
+    const runExport = () => {
+        setExportMenuOpen(false);
+        exporter?.onExport(
+            exportFormats[0],
+            visibleColumns.map((c) => c.key),
+        );
+    };
+    const openExportAs = () => {
+        setExportMenuOpen(false);
+        if (exporter?.onExportAs) exporter.onExportAs();
+        else setExportAsOpen(true);
+    };
+
     const footerNode = footer === false ? null : (footer ?? <Label>{`แสดง ${number(rows.length)} จาก ${number(shownCount)} รายการ`}</Label>);
 
     return (
-        <div ref={fillRef} className={styles.card} style={fill && fillHeight ? { height: fillHeight - (gridFill ? slack : 0) } : undefined}>
+        <div ref={fillRef} className={styles.card} style={fill && fillHeight && !gridFill ? { height: fillHeight } : undefined}>
             {header}
 
             <div className={styles.toolbar}>
@@ -339,15 +367,24 @@ export function SmartTable<Row>({
                         accessibleName="ตั้งค่าตาราง"
                         onClick={() => (onSettings ? onSettings() : setSettingsOpen(true))}
                     />
-                    {onExport && (
-                        <Button
-                            design="Transparent"
-                            icon="excel-attachment"
-                            tooltip={exportTooltip ?? `ส่งออก Excel — ทุกแถวตามตัวกรอง (${number(shownCount)} รายการ) เฉพาะคอลัมน์ที่แสดง`}
-                            accessibleName="ส่งออก Excel"
-                            disabled={shownCount === 0 || stale}
-                            onClick={() => onExport(visibleColumns.map((c) => c.key))}
-                        />
+                    {exporter && (
+                        <>
+                            <SplitButton
+                                id={exportMenuId}
+                                design="Transparent"
+                                icon="excel-attachment"
+                                // SplitButton has no tooltip property — the native title shows it
+                                title={exporter.tooltip ?? `ส่งออก — ทุกแถวตามตัวกรอง (${number(shownCount)} รายการ)`}
+                                accessibleName="ส่งออก"
+                                disabled={shownCount === 0 || stale}
+                                onClick={runExport}
+                                onArrowClick={() => setExportMenuOpen((o) => !o)}
+                            />
+                            <Menu opener={exportMenuId} open={exportMenuOpen} onClose={() => setExportMenuOpen(false)}>
+                                <MenuItem text="ส่งออก" onClick={runExport} />
+                                <MenuItem text="ส่งออกเป็น…" onClick={openExportAs} />
+                            </Menu>
+                        </>
                     )}
                 </span>
             </div>
@@ -374,9 +411,8 @@ export function SmartTable<Row>({
                             const moved = e.detail.columnsNewOrder.map((c) => String(c.id)).filter((k) => allKeys.includes(k));
                             savePrefs({ ...prefs, order: [...moved, ...prefs.order.filter((k) => !moved.includes(k))] });
                         }}
-                        visibleRowCountMode={fill ? 'Auto' : 'Fixed'}
-                        visibleRows={fill ? undefined : Math.max(1, Math.min(rows.length, 15))}
-                        style={fill ? { height: '100%' } : undefined}
+                        visibleRowCountMode="Fixed"
+                        visibleRows={fill ? gridRows : Math.max(1, Math.min(rows.length, 15))}
                         rowHeight={rowHeight}
                         scaleWidthMode="Smart"
                         sortable
@@ -433,6 +469,20 @@ export function SmartTable<Row>({
             </div>
 
             {footerNode && <div className={styles.footer}>{footerNode}</div>}
+
+            {exporter && (
+                <ExportAsDialog
+                    open={exportAsOpen}
+                    formats={exportFormats}
+                    onClose={() => setExportAsOpen(false)}
+                    onExport={(format) =>
+                        exporter.onExport(
+                            format,
+                            visibleColumns.map((c) => c.key),
+                        )
+                    }
+                />
+            )}
 
             <TableSettingsDialog
                 open={settingsOpen}

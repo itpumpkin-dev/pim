@@ -1,4 +1,4 @@
-import { MasterExportButton } from '@/components/catalog/master-export-button';
+import { masterTableExport } from '@/components/catalog/master-export-button';
 import { FioriMessageBox } from '@/components/fiori-message-box';
 import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { type FilterValue, type GridColumn } from '@/components/grid-filter-drawer';
@@ -280,7 +280,6 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
             : []),
     ];
 
-
     return (
         <ImagePreviewProvider>
             <AppLayout breadcrumbs={breadcrumbs}>
@@ -302,7 +301,6 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
                     }
                     actions={
                         <>
-                            <MasterExportButton type="main_categories" />
                             {canCreate && (
                                 <Button
                                     design="Emphasized"
@@ -332,6 +330,7 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
                 >
                     <SmartTable
                         tableId="categories"
+                        export={masterTableExport('main_categories')}
                         title={tNav('categories')}
                         count={categories.total}
                         columns={columns}
