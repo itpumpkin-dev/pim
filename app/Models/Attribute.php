@@ -85,8 +85,9 @@ class Attribute extends Model
         // (unlike MySQL's incidental primary-key ordering), so every select
         // dropdown built from this relation was showing options in an
         // effectively arbitrary order instead of the intended sort_order
-        // sequence used for reordering them in the admin UI.
-        return $this->hasMany(AttributeOption::class)->orderBy('sort_order');
+        // sequence used for reordering them in the admin UI. Ties (master-mirrored
+        // options are all sort_order 0) fall back to A→Z by label, then id.
+        return $this->hasMany(AttributeOption::class)->orderBy('sort_order')->orderBy('admin_label')->orderBy('id');
     }
 
     public function families(): BelongsToMany

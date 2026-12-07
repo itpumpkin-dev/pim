@@ -279,7 +279,7 @@ class AttributeController extends Controller
             'apiSources' => $apiSources,
             'translations' => $attribute->translations()->get()
                 ->mapWithKeys(fn (AttributeTranslation $t) => [(string) $t->locale_id => $t->label]),
-            'options' => $attribute->options()->orderBy('sort_order')->orderBy('id')->get([
+            'options' => $attribute->options()->get([  // relation order: sort_order, label A→Z, id
                 'id', 'attribute_id', 'code', 'admin_label', 'swatch_value', 'sort_order', 'is_active', 'is_customized',
             ])->map(fn ($option) => [
                 'id' => $option->id,
@@ -479,6 +479,10 @@ class AttributeController extends Controller
         $syncWarning = null;
         if ($attribute->master_source !== $oldMasterSource && $attribute->master_source !== null) {
             app(MasterAttributeOptionSync::class)->rebuildAttribute($attribute);
+        } elseif ($attribute->master_source !== null) {
+            // same master as before — still bring back any master rows that have no option
+            // (deleted while unbound, then re-bound to the same master: nothing "changed")
+            app(MasterAttributeOptionSync::class)->restoreMissing($attribute);
         } elseif ($attribute->api_source_id !== $oldApiSourceId && $attribute->api_source_id !== null) {
             $syncWarning = $this->syncApiOptionsSafely($attribute);
         }

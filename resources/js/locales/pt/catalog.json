@@ -354,5 +354,7 @@
     "masterCategoryHiddenNote": "Os dados não são excluídos — voltam a aparecer se você voltar para a categoria anterior.",
     "masterCategoryNewRequired": "{{count}} novo(s) campo(s) obrigatório(s) ainda vazios",
     "masterCategoryConfirmSave": "Alterar e salvar",
-    "publishingRequiresActive": "Somente produtos com status Active podem ser publicados"
+    "publishingRequiresActive": "Somente produtos com status Active podem ser publicados",
+    "masterSourceRequired": "Escolha de qual mestre vêm as opções, ou defina a origem como “Nenhuma” para gerenciá-las aqui.",
+    "apiSourceRequired": "Escolha de qual origem de API vêm as opções, ou defina a origem como “Nenhuma” para gerenciá-las aqui."
 }

@@ -115,7 +115,7 @@ export default function AttributeEdit({
         label: t(key),
     }));
 
-    const { data, setData, put, processing, errors, isDirty } = useForm<AttributeForm>({
+    const { data, setData, put, processing, errors, isDirty, setError, clearErrors } = useForm<AttributeForm>({
         code: attribute.code || '',
         type: attribute.type || 'text',
         swatch_type: attribute.swatch_type || '',
@@ -159,6 +159,17 @@ export default function AttributeEdit({
 
     const submit = (event?: FormEvent) => {
         event?.preventDefault();
+        // "Master data" / "API" picked as the source but no master / API chosen would save as
+        // unbound (no options) without a word — make the missing choice an error instead
+        if (showSwatchType && sourceType === 'master' && !data.master_source) {
+            setError('master_source', t('masterSourceRequired'));
+            return;
+        }
+        if (showSwatchType && sourceType === 'api' && !data.api_source_id) {
+            setError('api_source_id', t('apiSourceRequired'));
+            return;
+        }
+        clearErrors('master_source', 'api_source_id');
         skipNavigationGuardRef.current = true;
         put(`/catalog/attributes/${attribute.id}`, {
             onSuccess: () => router.visit('/catalog/attributes', { replace: true }),

@@ -244,3 +244,26 @@ test('resetOptionToMaster returns false when the option\'s code no longer matche
 
     expect($this->sync->resetOptionToMaster($option))->toBeFalse();
 });
+
+test('restoreMissing puts back deleted master options without touching existing or extra ones', function () {
+    BusinessType::create(['code' => 'rm_retail', 'name' => 'Retail', 'is_active' => true]);
+    BusinessType::create(['code' => 'rm_wholesale', 'name' => 'Wholesale', 'is_active' => true]);
+    $attribute = masterAttr('business_types');
+    $this->sync->rebuildAttribute($attribute);
+
+    // the admin customized one option, deleted another, and an extra code is lying around
+    AttributeOption::where('attribute_id', $attribute->id)->where('code', 'rm_retail')->update(['admin_label' => 'Mine', 'is_customized' => true]);
+    AttributeOption::where('attribute_id', $attribute->id)->where('code', 'rm_wholesale')->delete();
+    AttributeOption::create(['attribute_id' => $attribute->id, 'code' => 'rm_extra', 'admin_label' => 'Extra']);
+
+    $added = $this->sync->restoreMissing($attribute);
+
+    $options = AttributeOption::where('attribute_id', $attribute->id)->get();
+    expect($added)->toBeGreaterThanOrEqual(1)
+        ->and($options->pluck('code')->all())->toContain('rm_retail', 'rm_wholesale', 'rm_extra')
+        ->and($options->firstWhere('code', 'rm_retail')->admin_label)->toBe('Mine')
+        ->and($options->firstWhere('code', 'rm_wholesale')->admin_label)->toBe('Wholesale');
+
+    // nothing left to restore the second time
+    expect($this->sync->restoreMissing($attribute))->toBe(0);
+});

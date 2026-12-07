@@ -354,5 +354,7 @@
     "masterCategoryHiddenNote": "ຂໍ້ມູນບໍ່ໄດ້ຖືກລຶບ — ຖ້າປ່ຽນກັບເປັນໝວດໝູ່ເດີມຈະສະແດງອີກຄັ້ງ",
     "masterCategoryNewRequired": "ມີຊ່ອງບັງຄັບໃໝ່ທີ່ຍັງບໍ່ໄດ້ປ້ອນ {{count}} ຊ່ອງ",
     "masterCategoryConfirmSave": "ປ່ຽນແລະບັນທຶກ",
-    "publishingRequiresActive": "ເຜີຍແຜ່ໄດ້ສະເພາະສິນຄ້າທີ່ມີສະຖານະ Active"
+    "publishingRequiresActive": "ເຜີຍແຜ່ໄດ້ສະເພາະສິນຄ້າທີ່ມີສະຖານະ Active",
+    "masterSourceRequired": "ກະລຸນາເລືອກ Master ທີ່ຈະດຶງຕົວເລືອກມາ ຫຼື ປ່ຽນແຫຼ່ງທີ່ມາເປັນ “ບໍ່ມີ” ເພື່ອຈັດການຕົວເລືອກເອງ",
+    "apiSourceRequired": "ກະລຸນາເລືອກແຫຼ່ງຂໍ້ມູນ API ທີ່ຈະດຶງຕົວເລືອກມາ ຫຼື ປ່ຽນແຫຼ່ງທີ່ມາເປັນ “ບໍ່ມີ” ເພື່ອຈັດການຕົວເລືອກເອງ"
 }

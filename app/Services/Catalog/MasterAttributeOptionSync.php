@@ -244,6 +244,37 @@ class MasterAttributeOptionSync
         return $this->mirror->normaliseCode($code);
     }
 
+    /**
+     * Put back master rows the attribute has no option for — e.g. options deleted
+     * while the attribute was unbound, then bound again to the same master (a save
+     * that doesn't *change* master_source never ran rebuildAttribute(), so the list
+     * stayed empty for good). Only adds: existing options, customized or not, and
+     * extra codes are left alone. Returns how many options were added.
+     */
+    public function restoreMissing(Attribute $attribute): int
+    {
+        $key = $attribute->master_source;
+        if ($key === null || ! isset(self::SOURCES[$key])) {
+            return 0;
+        }
+
+        $existing = AttributeOption::where('attribute_id', $attribute->id)->pluck('code')->all();
+        $existing = array_fill_keys($existing, true);
+
+        $added = 0;
+        foreach ($this->rowsFor($key) as $row) {
+            $code = $this->normaliseCode($row['code']);
+            if ($code === null || isset($existing[$code])) {
+                continue;
+            }
+            $this->upsertOption($attribute->id, $row);
+            $existing[$code] = true;
+            $added++;
+        }
+
+        return $added;
+    }
+
     private function upsertOption(int $attributeId, array $row): void
     {
         $this->mirror->upsertOption($attributeId, $row);

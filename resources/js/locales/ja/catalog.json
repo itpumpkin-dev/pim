@@ -354,5 +354,7 @@
     "masterCategoryHiddenNote": "データは削除されません — 元のカテゴリに戻すと再び表示されます。",
     "masterCategoryNewRequired": "新しい必須項目が {{count}} 件未入力です",
     "masterCategoryConfirmSave": "変更して保存",
-    "publishingRequiresActive": "公開できるのはステータスが Active の商品のみです"
+    "publishingRequiresActive": "公開できるのはステータスが Active の商品のみです",
+    "masterSourceRequired": "選択肢の取得元となるマスターを選択してください。ここで選択肢を管理する場合は、ソースを「なし」にしてください。",
+    "apiSourceRequired": "選択肢の取得元となる API ソースを選択してください。ここで選択肢を管理する場合は、ソースを「なし」にしてください。"
 }
