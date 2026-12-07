@@ -80,6 +80,8 @@ export interface SmartTableProps<Row> {
      * (pickers, chips) that don't fit a fixed grid row. @default grid (responsive on phones)
      */
     defaultType?: SmartTableType;
+    /** the gear opens this instead of the built-in Table Settings (a page with its own column chooser) */
+    onSettings?: () => void;
 }
 
 const HIGHLIGHT_CLASS: Record<SmartTableCriticality, string | undefined> = {
@@ -166,6 +168,7 @@ export function SmartTable<Row>({
     fill = true,
     minHeight = 420,
     defaultType,
+    onSettings,
 }: SmartTableProps<Row>) {
     const columnsKey = `pim:smart-table:${tableId}:columns`;
     const typeKey = `pim:smart-table:${tableId}:type`;
@@ -334,7 +337,7 @@ export function SmartTable<Row>({
                         icon="action-settings"
                         tooltip="ตั้งค่าตาราง (เลือก/เรียงคอลัมน์)"
                         accessibleName="ตั้งค่าตาราง"
-                        onClick={() => setSettingsOpen(true)}
+                        onClick={() => (onSettings ? onSettings() : setSettingsOpen(true))}
                     />
                     {onExport && (
                         <Button

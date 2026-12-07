@@ -1,17 +1,21 @@
-import { queueFile } from '@/components/file-export-dialog';
 import { NewProductSkuField, useSkuAvailability } from '@/components/catalog/new-product-sku-field';
 import { type CategoryNode } from '@/components/category-cascade-select';
+import { queueFile } from '@/components/file-export-dialog';
 import { FioriField } from '@/components/fiori-form';
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable, type FioriColumnPriority } from '@/components/fiori-responsive-table';
+import { type FioriColumnPriority } from '@/components/fiori-responsive-table';
 import { FLOATING_STRIP_STYLE } from '@/components/flash-toast';
 import { ClickableThumbnail, ImagePreviewProvider } from '@/components/image-preview';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
 import { ManageColumnsDialog, type ManageColumnOption } from '@/components/manage-columns-dialog';
 import { ProductFilterDrawer, type AttributeFilterRow, type ProductFamilyOption, type ProductFilters } from '@/components/product-filter-drawer';
 import { allLeafIds, ProductGroupMultiPicker } from '@/components/product-group-multi-picker';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus, percentToneFiori } from '@/lib/fiori-style';
-import { isProductStatus, PRODUCT_STATUS_LABEL_KEYS, PRODUCT_STATUS_TONES } from '@/lib/product-status';
+import { isProductStatus, PRODUCT_STATUS_LABEL_KEYS, PRODUCT_STATUS_TONES, PRODUCT_STATUSES } from '@/lib/product-status';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/arrow-bottom.js';
@@ -22,14 +26,8 @@ import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/filter.js';
 import '@ui5/webcomponents-icons/dist/inspection.js';
 import '@ui5/webcomponents-icons/dist/product.js';
-import '@ui5/webcomponents-icons/dist/search.js';
-import '@ui5/webcomponents-icons/dist/slim-arrow-left.js';
-import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
-import '@ui5/webcomponents-icons/dist/sys-first-page.js';
-import '@ui5/webcomponents-icons/dist/sys-last-page.js';
-import '@ui5/webcomponents-icons/dist/table-column.js';
 import '@ui5/webcomponents-icons/dist/upload-to-cloud.js';
-import { Bar, Button, Dialog, Icon, Input, MessageStrip, Option, RadioButton, Select, Title } from '@ui5/webcomponents-react';
+import { Bar, Button, Dialog, FilterGroupItem, Icon, Input, MessageStrip, Option, RadioButton, Select, Title } from '@ui5/webcomponents-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -149,6 +147,15 @@ const SORTABLE_FIELDS: Record<string, string> = {
     created_at: 'created_at',
     updated_at: 'updated_at',
 };
+
+/** drop empty fields — what the server expects and what saved views compare */
+function cleanProductFilters(values: ProductFilters): ProductFilters {
+    return Object.fromEntries(
+        Object.entries(values)
+            .filter(([, v]) => v !== undefined && v !== null && v !== '')
+            .sort(([a], [b]) => a.localeCompare(b)),
+    ) as ProductFilters;
+}
 
 function formatAttributeCellValue(value: unknown): string {
     if (value === null || value === undefined || value === '') return '-';
@@ -625,10 +632,33 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
         return () => clearTimeout(timer);
     }, [liveStatusInfo]);
 
-    const activeFilterCount = Object.keys(activeFilters).length + activeAttributeFilters.length;
+    const activeFilterCount = Object.keys(cleanProductFilters(activeFilters)).length + activeAttributeFilters.length;
 
-    const tableColumns: FioriResponsiveColumn<ProductRow>[] = [
-        ...visibleColumns.map((col): FioriResponsiveColumn<ProductRow> => {
+    // FilterBar fields edit a draft — applied on Go / Enter (the drawer applies its own copy)
+    const [draftFilters, setDraftFilters] = useState<ProductFilters>(activeFilters);
+    const activeFiltersSig = JSON.stringify(cleanProductFilters(activeFilters));
+    useEffect(() => setDraftFilters(activeFilters), [activeFiltersSig]); // eslint-disable-line react-hooks/exhaustive-deps
+    const setDraftField = (key: keyof ProductFilters, value: string | number) => setDraftFilters((prev) => ({ ...prev, [key]: value }));
+
+    const goFilters = () => {
+        const next = cleanProductFilters(draftFilters);
+        if (JSON.stringify(next) !== activeFiltersSig) applyFilters(next, activeAttributeFilters);
+    };
+
+    const clearAllFilters = () => {
+        setDraftFilters({});
+        setActiveFilters({});
+        setActiveAttributeFilters([]);
+        setCategoryId('');
+        // a search change reloads by itself (debounced) with the cleared filters
+        if (search) setSearch('');
+        else reloadGrid({ sort: sortField, dir: sortDir, filters: {}, attribute_filters: [], category_id: '' });
+    };
+
+    // the column chooser is ManageColumnsDialog (searchable — there are many attribute columns),
+    // so every shown column counts as required in the SmartTable
+    const tableColumns: SmartTableColumn<ProductRow>[] = [
+        ...visibleColumns.map((col): SmartTableColumn<ProductRow> => {
             const sortKey = SORTABLE_FIELDS[col.key];
             return {
                 key: col.key,
@@ -638,6 +668,8 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
                         ? { active: sortField === sortKey, direction: sortDir, onSort: () => handleSort(sortKey) }
                         : undefined,
                 popinText: col.label,
+                settingsLabel: col.label,
+                required: true,
                 priority: productColumnPriority(col.key),
                 minWidth: col.minWidth,
                 render: col.render,
@@ -698,17 +730,10 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
         <ImagePreviewProvider>
             <AppLayout breadcrumbs={breadcrumbs}>
                 <Head title={t('products')} />
-                <div className={styles.page}>
-                    {/* หัวหน้า: ชื่อหน้า + ปุ่ม action ต่างๆ */}
-                    <div className={styles.header}>
-                        <div>
-                            <Title level="H2" size="H4">
-                                {t('products')}
-                            </Title>
-                            <span className={styles.results}>{t('results', { count: gridData.total })}</span>
-                        </div>
-
-                        <div className={styles.headerActions}>
+                <ListReportPage
+                    title={t('products')}
+                    actions={
+                        <>
                             <Button design="Transparent" icon="upload-to-cloud" onClick={() => setQuickExportOpen(true)}>
                                 {t('quickExport')}
                             </Button>
@@ -717,109 +742,155 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
                                     {t('createProduct')}
                                 </Button>
                             )}
-                        </div>
-                    </div>
-
-                    {/* การ์ดตาราง: รวม toolbar + หัวตาราง + แถวข้อมูล ไว้บนพื้นผิว "Table" แบบ Fiori เดียวกัน */}
-                    <div className={styles.card}>
-                        {/* แถบเครื่องมือ (Toolbar) */}
-                        <div className={styles.toolbar}>
-                            <div className={styles.toolbarStart}>
-                                <Input
-                                    className={styles.search}
-                                    value={search}
-                                    onInput={(e) => setSearch(e.target.value)}
-                                    placeholder={t('search')}
-                                    accessibleName={t('search')}
-                                    icon={<Icon name="search" />}
-                                />
-                                {categoryId && (
-                                    <span className={styles.categoryFilter}>
-                                        {t('filteredByCategory', { name: categoryName || categoryId })}
-                                        <Button
-                                            design="Transparent"
-                                            icon="decline"
-                                            tooltip={t('close')}
-                                            accessibleName={t('close')}
-                                            onClick={clearCategoryFilter}
+                        </>
+                    }
+                    filterBar={
+                        <SearchFilterBar
+                            id="catalog-products"
+                            search={search}
+                            onSearchChange={setSearch}
+                            searchPlaceholder={t('search')}
+                            activeCount={activeFilterCount + (categoryId ? 1 : 0)}
+                            onGo={goFilters}
+                            onClear={clearAllFilters}
+                            variantValue={{ filters: cleanProductFilters(draftFilters), attribute_filters: activeAttributeFilters }}
+                            variantStandard={{ filters: {}, attribute_filters: [] }}
+                            onApplyVariant={(v) => {
+                                const next = cleanProductFilters((v.filters ?? {}) as ProductFilters);
+                                setDraftFilters(next);
+                                applyFilters(next, Array.isArray(v.attribute_filters) ? (v.attribute_filters as AttributeFilterRow[]) : []);
+                            }}
+                            filters={
+                                <>
+                                    <FilterGroupItem filterKey="sku" label="SKU" active={Boolean(draftFilters.sku)}>
+                                        <Input
+                                            accessibleName="SKU"
+                                            value={String(draftFilters.sku ?? '')}
+                                            showClearIcon
+                                            onInput={(e) => setDraftField('sku', e.target.value)}
+                                            onKeyDown={(e) => e.key === 'Enter' && goFilters()}
                                         />
-                                    </span>
-                                )}
-                            </div>
-
-                            <div className={styles.toolbarEnd}>
-                                <Button icon="table-column" onClick={() => setColumnsDialogOpen(true)}>
-                                    {t('columns')}
-                                </Button>
-                                <Button icon="filter" onClick={() => setFilterDrawerOpen(true)}>
-                                    {t('filter')}
-                                    {activeFilterCount > 0 && ` (${activeFilterCount})`}
-                                </Button>
-
-                                <Select
-                                    className={styles.perPage}
-                                    accessibleName={t('perPage')}
-                                    value={String(perPage)}
-                                    onChange={(e) => handlePerPageChange(Number(e.detail.selectedOption.value))}
-                                >
-                                    <Option value="10">10</Option>
-                                    <Option value="25">25</Option>
-                                    <Option value="50">50</Option>
-                                </Select>
-
-                                <span className={styles.muted}>{t('perPage')}</span>
-
-                                <span className={styles.currentPage}>{currentPage}</span>
-
-                                <span className={styles.muted}>{t('pageOf', { lastPage })}</span>
-
-                                <div className={styles.pagerButtons}>
-                                    <Button
-                                        design="Transparent"
-                                        icon="sys-first-page"
-                                        accessibleName="«"
-                                        disabled={currentPage <= 1}
-                                        onClick={() => goToPage(1)}
-                                    />
-                                    <Button
-                                        design="Transparent"
-                                        icon="slim-arrow-left"
-                                        accessibleName="‹"
-                                        disabled={currentPage <= 1}
-                                        onClick={() => goToPage(currentPage - 1)}
-                                    />
-                                    <Button
-                                        design="Transparent"
-                                        icon="slim-arrow-right"
-                                        accessibleName="›"
-                                        disabled={currentPage >= lastPage}
-                                        onClick={() => goToPage(currentPage + 1)}
-                                    />
-                                    <Button
-                                        design="Transparent"
-                                        icon="sys-last-page"
-                                        accessibleName="»"
-                                        disabled={currentPage >= lastPage}
-                                        onClick={() => goToPage(lastPage)}
-                                    />
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* ตารางข้อมูล */}
-                        <FioriResponsiveTable
-                            variant="plain"
-                            columns={tableColumns}
-                            rows={gridData.data}
-                            getRowKey={(row: ProductRow) => row.id}
-                            selectedKeys={selectedIds}
-                            onSelectionChange={(keys) => setSelectedIds(keys.map(Number))}
-                            emptyMessage={t('noProductsFound')}
-                            loading={gridLoading}
-                            loadingDelay={150}
+                                    </FilterGroupItem>
+                                    <FilterGroupItem filterKey="name" label={tGrid('filterDrawerName')} active={Boolean(draftFilters.name)}>
+                                        <Input
+                                            accessibleName={tGrid('filterDrawerName')}
+                                            value={String(draftFilters.name ?? '')}
+                                            showClearIcon
+                                            onInput={(e) => setDraftField('name', e.target.value)}
+                                            onKeyDown={(e) => e.key === 'Enter' && goFilters()}
+                                        />
+                                    </FilterGroupItem>
+                                    <FilterGroupItem
+                                        filterKey="family_id"
+                                        label={tGrid('filterDrawerAttributeFamily')}
+                                        active={draftFilters.family_id !== undefined && draftFilters.family_id !== ''}
+                                    >
+                                        <Select
+                                            accessibleName={tGrid('filterDrawerAttributeFamily')}
+                                            value={draftFilters.family_id === undefined ? '' : String(draftFilters.family_id)}
+                                            onChange={(e) => {
+                                                const value = e.detail.selectedOption.value ?? '';
+                                                setDraftField('family_id', value === '' ? '' : Number(value));
+                                            }}
+                                        >
+                                            <Option value="">{tGrid('filterDrawerSelectOption')}</Option>
+                                            {families.map((family) => (
+                                                <Option key={family.id} value={String(family.id)}>
+                                                    {family.name || family.code}
+                                                </Option>
+                                            ))}
+                                        </Select>
+                                    </FilterGroupItem>
+                                    <FilterGroupItem filterKey="enabled" label={t('publishing')} active={Boolean(draftFilters.enabled)}>
+                                        <Select
+                                            accessibleName={t('publishing')}
+                                            value={draftFilters.enabled ?? ''}
+                                            onChange={(e) => setDraftField('enabled', e.detail.selectedOption.value ?? '')}
+                                        >
+                                            <Option value="">{tGrid('filterDrawerSelect')}</Option>
+                                            <Option value="1">{t('published')}</Option>
+                                            <Option value="0">{t('unpublished')}</Option>
+                                        </Select>
+                                    </FilterGroupItem>
+                                    <FilterGroupItem filterKey="status" label={t('productStatus')} active={Boolean(draftFilters.status)}>
+                                        <Select
+                                            accessibleName={t('productStatus')}
+                                            value={draftFilters.status ?? ''}
+                                            onChange={(e) => setDraftField('status', e.detail.selectedOption.value ?? '')}
+                                        >
+                                            <Option value="">{tGrid('filterDrawerSelect')}</Option>
+                                            {PRODUCT_STATUSES.map((status) => (
+                                                <Option key={status} value={status}>
+                                                    {t(PRODUCT_STATUS_LABEL_KEYS[status])}
+                                                </Option>
+                                            ))}
+                                        </Select>
+                                    </FilterGroupItem>
+                                    <FilterGroupItem filterKey="type" label={tGrid('filterDrawerType')} active={Boolean(draftFilters.type)}>
+                                        <Select
+                                            accessibleName={tGrid('filterDrawerType')}
+                                            value={draftFilters.type ?? ''}
+                                            onChange={(e) => setDraftField('type', e.detail.selectedOption.value ?? '')}
+                                        >
+                                            <Option value="">{tGrid('filterDrawerSelect')}</Option>
+                                            <Option value="simple">{tGrid('filterDrawerSimple')}</Option>
+                                            <Option value="configurable">{tGrid('filterDrawerConfigurable')}</Option>
+                                        </Select>
+                                    </FilterGroupItem>
+                                    <FilterGroupItem
+                                        filterKey="attribute_filters"
+                                        label="ตัวกรองแอตทริบิวต์"
+                                        active={activeAttributeFilters.length > 0}
+                                    >
+                                        <Button icon="filter" onClick={() => setFilterDrawerOpen(true)}>
+                                            {activeAttributeFilters.length > 0
+                                                ? `${activeAttributeFilters.length} เงื่อนไข`
+                                                : tGrid('filterDrawerAddFilter')}
+                                        </Button>
+                                    </FilterGroupItem>
+                                    {categoryId && (
+                                        <FilterGroupItem filterKey="category_id" label={t('category')} active>
+                                            <span className={styles.categoryFilter}>
+                                                {categoryName || categoryId}
+                                                <Button
+                                                    design="Transparent"
+                                                    icon="decline"
+                                                    tooltip={t('close')}
+                                                    accessibleName={t('close')}
+                                                    onClick={clearCategoryFilter}
+                                                />
+                                            </span>
+                                        </FilterGroupItem>
+                                    )}
+                                </>
+                            }
                         />
-                    </div>
-                </div>
+                    }
+                >
+                    <SmartTable<ProductRow>
+                        tableId="catalog-products"
+                        title={t('products')}
+                        count={gridData.total}
+                        columns={tableColumns}
+                        rows={gridData.data}
+                        getRowKey={(row) => row.id}
+                        selectedKeys={selectedIds}
+                        onSelectionChange={(keys) => setSelectedIds(keys.map(Number))}
+                        loading={gridLoading}
+                        onSettings={() => setColumnsDialogOpen(true)}
+                        toolbarEnd={
+                            <ListPager
+                                currentPage={currentPage}
+                                lastPage={lastPage}
+                                onPageChange={goToPage}
+                                perPage={perPage}
+                                perPageOptions={[10, 25, 50]}
+                                onPerPageChange={handlePerPageChange}
+                            />
+                        }
+                        emptyMessage={t('noProductsFound')}
+                    />
+                </ListReportPage>
 
                 {/* Dialog สำหรับ Export แบบด่วน */}
                 <Dialog
@@ -848,11 +919,7 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
                                     <Button design="Transparent" onClick={() => setQuickExportOpen(false)}>
                                         {t('cancel')}
                                     </Button>
-                                    <Button
-                                        design="Emphasized"
-                                        onClick={handleQuickExport}
-                                        disabled={!canExport}
-                                    >
+                                    <Button design="Emphasized" onClick={handleQuickExport} disabled={!canExport}>
                                         {t('download')}
                                     </Button>
                                 </>
