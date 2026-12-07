@@ -120,7 +120,10 @@ export function FioriBusyOverlay({
 
     return (
         <BusyIndicator active={show} delay={0} size="M" aria-busy={busy} className={className} style={{ display: 'block', width: '100%', ...style }}>
-            {children}
+            {/* UI5's busy root is a centring flexbox — a bare slotted table would
+                shrink to its content (and narrow page by page as the rows change),
+                so the content gets a full-width wrapper */}
+            <div style={{ width: '100%', minWidth: 0 }}>{children}</div>
         </BusyIndicator>
     );
 }

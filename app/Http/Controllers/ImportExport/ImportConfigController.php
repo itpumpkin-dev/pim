@@ -41,6 +41,26 @@ class ImportConfigController extends Controller
             ->paginate(15)
             ->withQueryString();
 
+        // งานที่ยังไม่จบ (รอคิว / กำลังทำงาน) ของแต่ละ config บนหน้านี้ — หน้า
+        // ลิสต์แสดงสถานะ + poll ซ้ำจนจบ; ถ้ามีหลายงานค้าง ใช้งานล่าสุด
+        $active = JobTracker::query()
+            ->whereIn('import_config_id', $configs->getCollection()->pluck('id'))
+            ->whereIn('status', ['pending', 'processing'])
+            ->orderBy('id')
+            ->get(['id', 'import_config_id', 'status', 'total_rows_processed'])
+            ->keyBy('import_config_id');
+
+        $configs->getCollection()->transform(function (ImportConfig $config) use ($active) {
+            $job = $active->get($config->id);
+            $config->setAttribute('active_job', $job ? [
+                'id' => $job->id,
+                'status' => $job->status,
+                'rows' => (int) $job->total_rows_processed,
+            ] : null);
+
+            return $config;
+        });
+
         return Inertia::render('import-export/imports/index', [
             'configs' => $configs,
             'filters' => $request->only(['search']),

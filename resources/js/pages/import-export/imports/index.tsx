@@ -10,9 +10,11 @@ import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/add.js';
 import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
+import '@ui5/webcomponents-icons/dist/lateness.js';
 import '@ui5/webcomponents-icons/dist/play.js';
 import '@ui5/webcomponents-icons/dist/search.js';
-import { Button, Tag } from '@ui5/webcomponents-react';
+import '@ui5/webcomponents-icons/dist/synchronize.js';
+import { Button, Icon, Tag } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from '../import-export.module.css';
@@ -24,7 +26,11 @@ interface ImportConfigItem {
     action: string;
     source_file_path: string | null;
     source_file_name: string | null;
+    /** latest unfinished import run of this config (queued or running), if any */
+    active_job: { id: number; status: 'pending' | 'processing'; rows: number } | null;
 }
+
+const POLL_MS = 4000;
 
 interface PaginatedData<T> {
     data: T[];
@@ -55,6 +61,7 @@ export default function ImportIndex({ configs, filters }: Props) {
     const canEdit = permissions.includes('import_configs.edit_import_configs');
     const canDelete = permissions.includes('import_configs.delete_import_configs');
     const canRun = permissions.includes('import_configs.edit_import_configs');
+    const canViewJobs = permissions.includes('job_trackers.list_job_trackers');
 
     const [search, setSearch] = useState(filters.search ?? '');
     const [deleteId, setDeleteId] = useState<number | null>(null);
@@ -72,6 +79,14 @@ export default function ImportIndex({ configs, filters }: Props) {
         }, 300);
         return () => clearTimeout(timeout);
     }, [search]);
+
+    // while any row is queued/running, refresh the list until they finish
+    const hasActive = configs.data.some((c) => c.active_job !== null);
+    useEffect(() => {
+        if (!hasActive) return;
+        const timer = setInterval(() => router.reload({ only: ['configs'] }), POLL_MS);
+        return () => clearInterval(timer);
+    }, [hasActive]);
 
     const handlePageChange = (page: number) => {
         router.get('/import-export/imports', { search, page }, { preserveState: true });
@@ -130,6 +145,32 @@ export default function ImportIndex({ configs, filters }: Props) {
                 ),
         },
         {
+            key: 'jobStatus',
+            header: t('statusLabel'),
+            priority: 'high',
+            render: (row) => {
+                const job = row.active_job;
+                if (!job) return null;
+                const running = job.status === 'processing';
+                const label = running
+                    ? job.rows > 0
+                        ? `${t('statusProcessing')} · ${job.rows.toLocaleString()}`
+                        : t('statusProcessing')
+                    : t('statusQueued');
+                return (
+                    <Tag
+                        design={running ? 'Information' : 'Critical'}
+                        icon={<Icon name={running ? 'synchronize' : 'lateness'} />}
+                        interactive={canViewJobs}
+                        title={canViewJobs ? t('viewJob') : undefined}
+                        onClick={canViewJobs ? () => router.visit(`/import-export/jobs/${job.id}`) : undefined}
+                    >
+                        {label}
+                    </Tag>
+                );
+            },
+        },
+        {
             key: 'actions',
             header: tGrid('actionsHeader'),
             priority: 'always',
@@ -142,7 +183,7 @@ export default function ImportIndex({ configs, filters }: Props) {
                             icon="play"
                             tooltip={t('importNow')}
                             accessibleName={t('importNow')}
-                            disabled={runningId === row.id}
+                            disabled={runningId === row.id || row.active_job !== null}
                             loading={runningId === row.id}
                             loadingDelay={0}
                             onClick={() => {

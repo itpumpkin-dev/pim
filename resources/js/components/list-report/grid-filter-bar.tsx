@@ -86,7 +86,10 @@ export function GridFilterBar({
             activeCount={activeCount}
             onGo={go}
             onClear={() => {
+                // Clear empties the search field too — it's part of the filter bar
+                // (the page's debounced search effect then reloads with it)
                 setDraft({});
+                if (search) onSearchChange?.('');
                 if (Object.keys(cleanGridFilters(value)).length) onApply({});
             }}
             search={
