@@ -51,5 +51,11 @@
     "categoryPieChartTitle": "สินค้าตามหมวดหมู่",
     "noChartData": "ยังไม่มีข้อมูลเพียงพอ",
     "viewAll": "ดูทั้งหมด",
-    "vs7DaysAgo": "เทียบกับ 7 วันก่อน"
+    "vs7DaysAgo": "เทียบกับ 7 วันก่อน",
+    "heroGoodMorning": "อรุณสวัสดิ์ คุณ {{name}}",
+    "heroGoodAfternoon": "สวัสดีตอนบ่าย คุณ {{name}}",
+    "heroGoodEvening": "สวัสดีตอนเย็น คุณ {{name}}",
+    "heroNewProduct": "สร้างสินค้าใหม่",
+    "heroImport": "นำเข้า",
+    "heroExport": "ส่งออก"
 }

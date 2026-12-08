@@ -51,5 +51,11 @@
     "categoryPieChartTitle": "Produtos por Categoria",
     "noChartData": "Ainda não há dados suficientes.",
     "viewAll": "Ver Tudo",
-    "vs7DaysAgo": "vs. 7 dias atrás"
+    "vs7DaysAgo": "vs. 7 dias atrás",
+    "heroGoodMorning": "Bom dia, {{name}}",
+    "heroGoodAfternoon": "Boa tarde, {{name}}",
+    "heroGoodEvening": "Boa noite, {{name}}",
+    "heroNewProduct": "Novo produto",
+    "heroImport": "Importar",
+    "heroExport": "Exportar"
 }

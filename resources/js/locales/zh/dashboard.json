@@ -50,5 +50,11 @@
     "noChartData": "数据不足。",
     "viewAll": "查看全部",
     "views": "浏览量",
-    "vs7DaysAgo": "较 7 天前"
+    "vs7DaysAgo": "较 7 天前",
+    "heroGoodMorning": "早上好，{{name}}",
+    "heroGoodAfternoon": "下午好，{{name}}",
+    "heroGoodEvening": "晚上好，{{name}}",
+    "heroNewProduct": "新建产品",
+    "heroImport": "导入",
+    "heroExport": "导出"
 }

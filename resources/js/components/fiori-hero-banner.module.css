@@ -1,0 +1,99 @@
+.banner {
+    position: relative;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    padding: 1.5rem;
+    border-radius: var(--sapTile_BorderCornerRadius, 1rem);
+    color: #fff;
+    /* sap.f.HeroBanner look: bright brand blue on the left, deep blue on the right */
+    background: linear-gradient(105deg, #0070f2 0%, #0070f2 45%, #0057c2 60%, #003e87 80%, #003e87 100%);
+    box-shadow: var(--sapContent_Shadow1);
+}
+
+@media (min-width: 900px) {
+    .banner {
+        padding: 2rem;
+    }
+
+    .banner[data-columns='Equal'] {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+
+    .banner[data-columns='StartWide'] {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    }
+
+    .banner[data-columns='EndWide'] {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    }
+}
+
+/* Soft decorative shapes, like the illustration behind sap.f.HeroBanner */
+.decoration {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    display: none;
+}
+
+.startColumn {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.startColumn[data-placement='Top'] {
+    justify-content: flex-start;
+}
+
+.startColumn[data-placement='Center'] {
+    justify-content: center;
+}
+
+.startColumn[data-placement='Bottom'] {
+    justify-content: flex-end;
+}
+
+.topEndActions {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: auto;
+    padding-bottom: 1rem;
+}
+
+.headerBlock {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.overline {
+    color: #fff;
+    font-size: var(--sapFontSize);
+    font-weight: 600;
+}
+
+.header {
+    color: #fff;
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+}
+
+.endColumn {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-width: 0;
+}

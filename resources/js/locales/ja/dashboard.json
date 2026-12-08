@@ -51,5 +51,11 @@
     "categoryPieChartTitle": "カテゴリ別商品数",
     "noChartData": "データがまだ十分ではありません。",
     "viewAll": "すべて表示",
-    "vs7DaysAgo": "7日前比"
+    "vs7DaysAgo": "7日前比",
+    "heroGoodMorning": "おはようございます、{{name}}さん",
+    "heroGoodAfternoon": "こんにちは、{{name}}さん",
+    "heroGoodEvening": "こんばんは、{{name}}さん",
+    "heroNewProduct": "新規商品",
+    "heroImport": "インポート",
+    "heroExport": "エクスポート"
 }

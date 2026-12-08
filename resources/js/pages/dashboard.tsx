@@ -1,14 +1,17 @@
+import { FioriHeroBanner } from '@/components/fiori-hero-banner';
 import { FioriResponsiveTable } from '@/components/fiori-responsive-table';
 import AppLayout from '@/layouts/app-layout';
 import { downloadCsv } from '@/lib/csv';
 import { FioriStatus, type FioriTone } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
+import '@ui5/webcomponents-icons/dist/add-product.js';
 import '@ui5/webcomponents-icons/dist/bell.js';
 import '@ui5/webcomponents-icons/dist/download.js';
 import '@ui5/webcomponents-icons/dist/navigation-right-arrow.js';
 import '@ui5/webcomponents-icons/dist/overflow.js';
 import '@ui5/webcomponents-icons/dist/refresh.js';
+import '@ui5/webcomponents-icons/dist/upload.js';
 import {
     AnalyticalCardHeader,
     Button,
@@ -23,7 +26,6 @@ import {
     Option,
     Select,
     Text,
-    Title,
 } from '@ui5/webcomponents-react';
 import { ComposedChart, DonutChart } from '@ui5/webcomponents-react-charts';
 import { useState, type ComponentProps } from 'react';
@@ -176,7 +178,7 @@ export default function Dashboard({
     categoryPieChart = [],
     filters = EMPTY_FILTERS,
 }: DashboardProps) {
-    const { t } = useTranslation('dashboard');
+    const { t, i18n } = useTranslation('dashboard');
     const { auth } = usePage<SharedData>().props;
     const permissions = auth?.permissions || [];
     const [moreAnchor, setMoreAnchor] = useState<null | HTMLElement>(null);
@@ -283,6 +285,18 @@ export default function Dashboard({
     const canViewActivity = permissions.includes('activity_logs.list_activity_logs');
     const canViewProducts = permissions.includes('products.list_products');
 
+    // Hero banner: time-of-day greeting + today's date in the UI language.
+    const now = new Date();
+    const hour = now.getHours();
+    const greetingKey = hour < 12 ? 'heroGoodMorning' : hour < 18 ? 'heroGoodAfternoon' : 'heroGoodEvening';
+    const displayName = auth?.user?.first_name || auth?.user?.name || auth?.user?.username || '';
+    let todayText: string;
+    try {
+        todayText = now.toLocaleDateString(i18n.language, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+    } catch {
+        todayText = now.toLocaleDateString();
+    }
+
     const trendDataset = activityTrendChart.map((point) => ({ date: point.date.slice(5), count: point.count }));
     const pieDataset = categoryPieChart.map((slice) => ({ label: slice.label, value: slice.value }));
 
@@ -290,13 +304,34 @@ export default function Dashboard({
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('dashboard')} />
             <div className={styles.page}>
-                {/* Content Header */}
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'start', marginBottom: '1.5rem' }}>
-                    <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('overview')}</Text>
-                    <Title level="H2" style={{ fontSize: '1.8rem', fontWeight: 600 }}>
-                        {t('dashboard')}
-                    </Title>
-                </div>
+                {/* Hero banner (sap.f.HeroBanner: header block bottom, actions bottom-start, equal columns) */}
+                <FioriHeroBanner
+                    className={styles.hero}
+                    headerText={t(greetingKey, { name: displayName })}
+                    overlineText={todayText}
+                    columnsRatio="Equal"
+                    actionsPlacement="BottomStart"
+                    headerBlockPlacement="Bottom"
+                    // actions={
+                    //     <>
+                    //         {permissions.includes('products.create_products') && (
+                    //             <Button icon="add-product" onClick={() => router.visit('/catalog/products/create')}>
+                    //                 {t('heroNewProduct')}
+                    //             </Button>
+                    //         )}
+                    //         {permissions.includes('import_configs.list_import_configs') && (
+                    //             <Button icon="upload" onClick={() => router.visit('/import-export/imports')}>
+                    //                 {t('heroImport')}
+                    //             </Button>
+                    //         )}
+                    //         {permissions.includes('export_configs.list_export_configs') && (
+                    //             <Button icon="download" onClick={() => router.visit('/import-export/exports')}>
+                    //                 {t('heroExport')}
+                    //             </Button>
+                    //         )}
+                    //     </>
+                    // }
+                />
 
                 {/* Toolbar: filters, export, notifications */}
                 <Card style={{ marginBottom: '1.5rem' }}>

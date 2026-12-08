@@ -55,3 +55,7 @@
 .secondary {
     color: var(--sapContent_LabelColor);
 }
+
+.hero {
+    margin-bottom: 1.5rem;
+}
