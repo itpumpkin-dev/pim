@@ -5,22 +5,22 @@ namespace App\Http\Controllers\Catalog;
 use App\Events\ProductDataChanged;
 use App\Http\Controllers\Concerns\HasVersionHistory;
 use App\Http\Controllers\Controller;
-use App\Jobs\QuickExportProductsJob;
 use App\Jobs\AutoTranslateProductValueJob;
+use App\Jobs\BuildImportSampleDataJob;
+use App\Jobs\QuickExportProductsJob;
 use App\Jobs\SyncProductToMarketplaceJob;
 use App\Models\AssociationType;
 use App\Models\Attribute;
-use App\Models\AttributeOption;
 use App\Models\AttributeFamily;
 use App\Models\AttributeGroup;
+use App\Models\AttributeOption;
 use App\Models\AuditLog;
-use App\Jobs\BuildImportSampleDataJob;
 use App\Models\Category;
 use App\Models\Channel;
 use App\Models\FamilyAttribute;
+use App\Models\JobTracker;
 use App\Models\LazadaAttributeMapping;
 use App\Models\LazadaCategoryAttribute;
-use App\Models\JobTracker;
 use App\Models\Locale;
 use App\Models\Product;
 use App\Models\ProductAssociation;
@@ -33,6 +33,7 @@ use App\Models\ShopeeCategoryAttribute;
 use App\Models\TikTokAttribute;
 use App\Models\TikTokAttributeMapping;
 use App\Models\TikTokCategoryAttribute;
+use App\Models\User;
 use App\Models\WooCommerceAttribute;
 use App\Models\WooCommerceAttributeMapping;
 use App\Services\AppNotifier;
@@ -42,6 +43,7 @@ use App\Services\Catalog\EffectiveFamilyAttributeResolver;
 use App\Services\Catalog\LocaleFallback;
 use App\Services\Catalog\MasterAttributeOptionSync;
 use App\Services\Catalog\ProductCategoryLinker;
+use App\Services\Catalog\ProductNameLookup;
 use App\Services\CodeGenerator;
 use App\Services\GridManager;
 use App\Services\ImportExport\Importers\ProductRowImporter;
@@ -174,42 +176,7 @@ class ProductController extends Controller
         $attributeFilters = $request->input('attribute_filters', []);
         $categoryId = $request->input('category_id');
 
-        $gridData = $grid->getData($request, function ($query) use ($filtersInput, $attributeFilters, $nameAttributeId, $categoryId) {
-            $nameValue = $filtersInput['name'] ?? null;
-            if ($nameValue !== null && $nameValue !== '' && $nameAttributeId) {
-                $query->whereHas('values', function ($q) use ($nameAttributeId, $nameValue) {
-                    $q->where('attribute_id', $nameAttributeId)->where('value', 'ilike', "%{$nameValue}%");
-                });
-            }
-
-            foreach ((array) $attributeFilters as $filter) {
-                $attributeId = $filter['attribute_id'] ?? null;
-                $value = $filter['value'] ?? null;
-                if (! $attributeId || $value === null || $value === '') {
-                    continue;
-                }
-
-                $query->whereHas('values', function ($q) use ($attributeId, $value) {
-                    $q->where('attribute_id', $attributeId)->where('value', 'ilike', '%'.$value.'%');
-                });
-            }
-
-            // มาจากตัวเลขจำนวนสินค้าที่กดได้ในหน้ารายการ Categories (ดู
-            // resources/js/pages/catalog/categories/index.tsx) — ไม่ใช่
-            // column filter ของ GridManager เพราะ `categories` เป็นความสัมพันธ์
-            // many-to-many (pivot table product_category) ไม่ใช่คอลัมน์จริงบน
-            // `products`
-            if ($categoryId) {
-                $query->whereHas('categories', fn ($q) => $q->where('categories.id', $categoryId));
-            }
-
-            // สินค้าสถานะ Delete ซ่อนจากรายการโดยตั้งต้น — จะโผล่ก็ต่อเมื่อกรอง
-            // "Product Status" เองเท่านั้น (filters[status] ถูก applyFilters()
-            // ของ GridManager จัดการให้แล้วเป็น exact match)
-            if (($filtersInput['status'] ?? '') === '') {
-                $query->where('status', '!=', Product::STATUS_DELETE);
-            }
-        });
+        $gridData = $grid->getData($request, fn ($query) => $this->applyListFilters($query, (array) $filtersInput, $attributeFilters, $categoryId));
 
         $imageAttributeIdByFamily = FamilyAttribute::query()
             ->join('attributes', 'attributes.id', '=', 'family_attributes.attribute_id')
@@ -547,12 +514,12 @@ class ProductController extends Controller
      * ของแอดมินคนที่กำลังดูอยู่จริงๆ ด้วย (เจอเคสจริงมาแล้ว: แอดมิน locale ไทย
      * เปิด product picker แล้วเจอชื่อเป็นภาษาจีน)
      *
-     * @param  \Illuminate\Support\Collection<int, int>  $productIds
+     * @param  Collection<int, int>  $productIds
      * @return array<int, string|null> product_id => ชื่อ
      */
     private function resolveProductNamesInCurrentLocale(Collection $productIds): array
     {
-        return \App\Services\Catalog\ProductNameLookup::names($productIds);
+        return ProductNameLookup::names($productIds);
     }
 
     /**
@@ -626,8 +593,7 @@ class ProductController extends Controller
                     ->whereNull('channel_id')
                     ->where(fn ($query) => $query->whereIn('locale_id', $localeIds)->orWhereNull('locale_id'))
                     ->select('product_id', 'attribute_id', 'locale_id', 'value')
-                    ->cursor()
-                as $value
+                    ->cursor() as $value
             ) {
                 // attribute เดียวกันอาจมีหลายแถวตอนนี้ (คนละ attribute_group_id —
                 // ดู migration 2026_09_23_000001_add_attribute_group_id_to_product_values_table)
@@ -770,7 +736,7 @@ class ProductController extends Controller
      * รายงาน แล้วก็ทำให้ action Translate ไม่มี source ให้แปล ทั้งที่จริงๆ
      * มี source ดีๆ อยู่ตรงนั้นแหละ
      *
-     * @param  array<int|string, string|null>  $valuesByLocale locale_id (หรือ 'global') => ค่าดิบ
+     * @param  array<int|string, string|null>  $valuesByLocale  locale_id (หรือ 'global') => ค่าดิบ
      * @return array<int, string|null> locale_id => ค่าดิบ, เอา key 'global' ออกแล้ว
      */
     private function foldGlobalValueIntoThai(array $valuesByLocale, ?int $thaiLocaleId): array
@@ -798,7 +764,7 @@ class ProductController extends Controller
      * ไม่ถูกเตือน — ดูจุดที่เรียกใช้ทั้งสองจุดใน missingTranslations() ว่า
      * ทำไม pname ถึงส่ง false ส่วน locale-based attribute ตัวอื่นส่ง true
      *
-     * @param  array<int, string|null>  $valuesByLocale locale_id => ค่าดิบ
+     * @param  array<int, string|null>  $valuesByLocale  locale_id => ค่าดิบ
      * @param  array<int, array{id: int, code: string, display_name: string|null}>  $localeList
      * @param  array<int, int[]>  $missingAttributesByLocaleId  locale_id => รายการ attribute id, ส่งโดยอ้างอิง (by reference)
      */
@@ -861,7 +827,7 @@ class ProductController extends Controller
      * Translate ข้ามชื่อ product ไปเกือบทุกตัว ทั้งที่รายงาน/action บอกว่า
      * "ไม่มีอะไรขาด"
      *
-     * @param  array<int, string|null>  $valuesByLocale locale_id => ค่าดิบ
+     * @param  array<int, string|null>  $valuesByLocale  locale_id => ค่าดิบ
      * @param  array<int, array{id: int}>  $localeList
      * @return array{sourceLocaleId: int|null, sourceValue: string, missingLocaleIds: int[]}
      */
@@ -919,7 +885,7 @@ class ProductController extends Controller
      * ต่อการเปิดดูรายงาน แต่จะสิ้นเปลืองถ้ามาใช้ตรงนี้ที่ index() รันซ้ำทุก
      * ครั้งที่โหลด/sort/filter กริด สำหรับแค่ ~25-100 แถวต่อครั้งเท่านั้น
      *
-     * @param  \Illuminate\Support\Collection<int, Product>  $products
+     * @param  Collection<int, Product>  $products
      * @return array<int, int|null> product_id => เปอร์เซ็นต์ที่แปลแล้ว (0-100) หรือ null ถ้าไม่มีอะไรให้วัด (เปิดใช้แค่ locale เดียว หรือ family ไม่มี locale-based attribute ที่เกี่ยวข้องเลย)
      */
     private function translationCompletenessByProduct(Collection $products): array
@@ -1044,11 +1010,11 @@ class ProductController extends Controller
      *
      * @param  Collection<int, Product>  $products
      * @return array{queued: int, missingWithNoSource: int} queued = จำนวนงานที่
-     *         ถูกสั่งจริงๆ; missingWithNoSource = จำนวน attribute ที่มี
-     *         locale ขาดอยู่ แต่ไม่มี locale ไหนถืออยู่ที่มีค่าจริงให้แปล
-     *         ออกไปได้เลย (locale-based attribute ทุกตัวว่างเปล่า/เป็นแค่
-     *         placeholder) — ผู้เรียกใช้ค่านี้แยกกรณี "แปลครบแล้ว" ออกจาก
-     *         "ติดอยู่ ต้องพิมพ์ค่าใส่เองก่อน" ตอนที่ queued เป็น 0
+     *                                                      ถูกสั่งจริงๆ; missingWithNoSource = จำนวน attribute ที่มี
+     *                                                      locale ขาดอยู่ แต่ไม่มี locale ไหนถืออยู่ที่มีค่าจริงให้แปล
+     *                                                      ออกไปได้เลย (locale-based attribute ทุกตัวว่างเปล่า/เป็นแค่
+     *                                                      placeholder) — ผู้เรียกใช้ค่านี้แยกกรณี "แปลครบแล้ว" ออกจาก
+     *                                                      "ติดอยู่ ต้องพิมพ์ค่าใส่เองก่อน" ตอนที่ queued เป็น 0
      */
     private function queueProductTranslationJobs(Collection $products, ?int $preferredSourceLocaleId = null): array
     {
@@ -1251,6 +1217,51 @@ class ProductController extends Controller
     }
 
     /**
+     * The products list's own filters on top of GridManager's (name / attribute values are EAV, the
+     * category comes from the categories page's count link, Delete is hidden unless filtered for) —
+     * shared by index() and the "export what the list shows" scope of exportData().
+     */
+    private function applyListFilters($query, array $filtersInput, mixed $attributeFilters, mixed $categoryId): void
+    {
+        $nameAttributeId = Attribute::idForCode('pname');
+
+        $nameValue = $filtersInput['name'] ?? null;
+        if ($nameValue !== null && $nameValue !== '' && $nameAttributeId) {
+            $query->whereHas('values', function ($q) use ($nameAttributeId, $nameValue) {
+                $q->where('attribute_id', $nameAttributeId)->where('value', 'ilike', "%{$nameValue}%");
+            });
+        }
+
+        foreach ((array) $attributeFilters as $filter) {
+            $attributeId = $filter['attribute_id'] ?? null;
+            $value = $filter['value'] ?? null;
+            if (! $attributeId || $value === null || $value === '') {
+                continue;
+            }
+
+            $query->whereHas('values', function ($q) use ($attributeId, $value) {
+                $q->where('attribute_id', $attributeId)->where('value', 'ilike', '%'.$value.'%');
+            });
+        }
+
+        // มาจากตัวเลขจำนวนสินค้าที่กดได้ในหน้ารายการ Categories (ดู
+        // resources/js/pages/catalog/categories/index.tsx) — ไม่ใช่
+        // column filter ของ GridManager เพราะ `categories` เป็นความสัมพันธ์
+        // many-to-many (pivot table product_category) ไม่ใช่คอลัมน์จริงบน
+        // `products`
+        if ($categoryId) {
+            $query->whereHas('categories', fn ($q) => $q->where('categories.id', $categoryId));
+        }
+
+        // สินค้าสถานะ Delete ซ่อนจากรายการโดยตั้งต้น — จะโผล่ก็ต่อเมื่อกรอง
+        // "Product Status" เองเท่านั้น (filters[status] ถูก applyFilters()
+        // ของ GridManager จัดการให้แล้วเป็น exact match)
+        if (($filtersInput['status'] ?? '') === '') {
+            $query->where('status', '!=', Product::STATUS_DELETE);
+        }
+    }
+
+    /**
      * ส่งออกจากหน้าลิสต์สินค้า — ไฟล์เดียวกับ "ไฟล์ตัวอย่างพร้อมข้อมูลกลุ่มนี้" ของหน้านำเข้า
      * (คอลัมน์เดียวกัน แก้แล้วนำเข้ากลับได้) เลือกได้อย่างเดียวว่ากลุ่มสินค้าไหน หรือทั้งหมด
      * เข้าคิว BuildImportSampleDataJob (config_code product_export) แล้วแจ้งที่กระดิ่ง
@@ -1259,10 +1270,33 @@ class ProductController extends Controller
     {
         $validated = $request->validate([
             'format' => ['required', Rule::in(['csv', 'xlsx'])],
-            'scope' => ['required', Rule::in(['all_groups', 'groups'])],
+            // products = the rows ticked in the list; filter = every row the list's current search / filters show
+            'scope' => ['required', Rule::in(['all_groups', 'groups', 'products', 'filter'])],
             'categories' => ['required_if:scope,groups', 'array'],
             'categories.*' => ['integer'],
+            'products' => ['required_if:scope,products', 'array', 'max:50000'],
+            'products.*' => ['integer'],
+            'search' => ['nullable', 'string'],
+            'filters' => ['nullable', 'array'],
+            'attribute_filters' => ['nullable', 'array'],
+            'category_id' => ['nullable', 'integer'],
         ]);
+
+        // the list's rows are resolved now (what the user is looking at), not when the job runs
+        $productIds = match ($validated['scope']) {
+            'products' => array_values(array_unique(array_map('intval', $validated['products']))),
+            'filter' => (new GridManager('product_grid'))
+                ->filteredQuery($request, fn ($query) => $this->applyListFilters(
+                    $query,
+                    (array) ($validated['filters'] ?? []),
+                    $validated['attribute_filters'] ?? [],
+                    $validated['category_id'] ?? null,
+                ))
+                ->pluck('products.id')
+                ->map(fn ($id) => (int) $id)
+                ->all(),
+            default => [],
+        };
 
         $tracker = JobTracker::create([
             'job_type' => 'export',
@@ -1275,8 +1309,10 @@ class ProductController extends Controller
         BuildImportSampleDataJob::dispatch($tracker->id, [
             'format' => $validated['format'],
             'family' => null,
-            'scope' => $validated['scope'],
+            // both list scopes reach the job as a list of product ids
+            'scope' => in_array($validated['scope'], ['products', 'filter'], true) ? 'products' : $validated['scope'],
             'categories' => array_map('intval', $validated['categories'] ?? []),
+            'products' => $productIds,
             'scope_families' => [],
             'locale' => app()->getLocale(),
         ]);
@@ -1456,7 +1492,7 @@ class ProductController extends Controller
      * มาจาก master `product_types` (ดู MasterAttributeOptionSync) — ใช้ทั้งหน้า
      * Create (เลือกตอนสร้างสินค้าใหม่ได้เลย) และหน้า Edit (แผง Product Info)
      */
-    private function productTypeAttributeFor(?\App\Models\User $user = null): ?Attribute
+    private function productTypeAttributeFor(?User $user = null): ?Attribute
     {
         $attr = Attribute::with('options')->where('code', self::PRODUCT_TYPE_ATTRIBUTE_CODE)->first();
         if (! $attr) {
@@ -2091,7 +2127,7 @@ class ProductController extends Controller
      * EffectiveFamilyAttributeResolver::resolveEffectiveFamilyAttributes() —
      * ดู docblock ที่นั่นสำหรับรายละเอียดตรรกะเต็มๆ
      */
-    private function resolveEffectiveFamilyAttributes(array $effectiveFamilyIds, array $with = []): \Illuminate\Support\Collection
+    private function resolveEffectiveFamilyAttributes(array $effectiveFamilyIds, array $with = []): Collection
     {
         return $this->familyAttributeResolver->resolveEffectiveFamilyAttributes($effectiveFamilyIds, $with);
     }
@@ -2133,7 +2169,6 @@ class ProductController extends Controller
     {
         return explode('|', $compositeKey, 2)[1] ?? 'ungrouped';
     }
-
 
     /**
      * A per-product platform-category override (products.{platform}_category_id
@@ -2817,7 +2852,7 @@ class ProductController extends Controller
                 ->flatMap(fn ($byLocale) => $byLocale)
                 ->first(fn ($v) => is_string($v) && $v !== '');
 
-            if (!$currentCode) {
+            if (! $currentCode) {
                 $currentCode = $legacyCategoryCodesByAttribute[$attr->code] ?? null;
                 if ($currentCode) {
                     // เติมกลับเข้า $values ด้วย (โครงสร้างเดียวกับ loop สร้าง
@@ -3268,7 +3303,7 @@ class ProductController extends Controller
             ], 422);
         }
 
-        $tunnel = new WordPressTunnel();
+        $tunnel = new WordPressTunnel;
 
         try {
             $tunnel->open();
@@ -3500,7 +3535,7 @@ class ProductController extends Controller
 
         if (! $matches) {
             throw ValidationException::withMessages([
-                'conflict' => "This product was updated by someone else since you opened this page. Reload the page to see the latest version before saving your changes.",
+                'conflict' => 'This product was updated by someone else since you opened this page. Reload the page to see the latest version before saving your changes.',
             ]);
         }
     }
@@ -4862,7 +4897,7 @@ class ProductController extends Controller
      * รั่วไหลค่าของ attribute ที่หน้าเว็บเองก็ซ่อนไว้อยู่แล้ว
      */
     /**
-     * @return \Illuminate\Support\Collection<int, array{attribute: Attribute, group_id: ?int}>
+     * @return Collection<int, array{attribute: Attribute, group_id: ?int}>
      */
     private function scopableAttributesFor(Product $product, $user = null)
     {

@@ -78,3 +78,8 @@
 .italic {
     font-style: italic;
 }
+
+/* above the products table: what the ticked rows mean for Export ("select all X matching") */
+.selectionStrip {
+    margin: 0 0 0.5rem;
+}

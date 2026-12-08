@@ -30,12 +30,10 @@ class BuildImportSampleDataJob implements ShouldQueue
     public int $timeout = 1800;
 
     /**
-     * @param  array{format: string, family: ?string, scope: 'all_groups'|'groups'|'families', categories: array<int, int>, scope_families: array<int, string>, locale: string}  $params
-     *         family = columns narrowing (may be null = every attribute); scope = which products go in
+     * @param  array{format: string, family: ?string, scope: 'all_groups'|'groups'|'families'|'products', categories: array<int, int>, products?: array<int, int>, scope_families: array<int, string>, locale: string}  $params
+     *                                                                                                                                                                                                                           family = columns narrowing (may be null = every attribute); scope = which products go in
      */
-    public function __construct(public int $jobTrackerId, public array $params)
-    {
-    }
+    public function __construct(public int $jobTrackerId, public array $params) {}
 
     public function handle(): void
     {
@@ -58,6 +56,8 @@ class BuildImportSampleDataJob implements ShouldQueue
             'all_groups' => Product::whereHas('categories'),
             'groups' => Product::whereHas('categories', fn ($q) => $q->whereIn('categories.id', $this->params['categories'])),
             'families' => Product::whereHas('family', fn ($q) => $q->whereIn('code', $this->params['scope_families'])),
+            // the products list's ticked rows / the rows its search and filters showed
+            'products' => Product::whereIn('id', $this->params['products'] ?? []),
         };
 
         $format = $this->params['format'];

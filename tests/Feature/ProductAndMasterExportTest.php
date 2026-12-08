@@ -153,3 +153,44 @@ test('own file status is owner-only and gives the download url once completed', 
     $tracker->update(['status' => 'completed', 'result_file_path' => 'exports/x/p.csv']);
     expect($status($owner))->toMatchArray(['status' => 'completed', 'download_url' => "/catalog/products/export-data/{$tracker->id}/download"]);
 });
+
+test('products export of the ticked rows queues just those products', function () {
+    Queue::fake();
+    $user = User::factory()->create();
+    $request = Request::create('/catalog/products/export-data', 'POST', ['format' => 'csv', 'scope' => 'products', 'products' => [3, 9, 3]]);
+    $request->setUserResolver(fn () => $user);
+    app(ProductController::class)->exportData($request);
+
+    Queue::assertPushed(BuildImportSampleDataJob::class, fn ($job) => $job->params['scope'] === 'products' && $job->params['products'] === [3, 9]);
+});
+
+test('products export of "all matching the filter" resolves the list\'s rows now', function () {
+    Queue::fake();
+    $user = User::factory()->create();
+    $match = Product::create(['sku' => 'FLTX-A-'.uniqid(), 'type' => 'simple', 'enabled' => true, 'status' => 'active']);
+    $deleted = Product::create(['sku' => 'FLTX-B-'.uniqid(), 'type' => 'simple', 'enabled' => true, 'status' => 'delete']);
+    Product::create(['sku' => 'OTHER-'.uniqid(), 'type' => 'simple', 'enabled' => true, 'status' => 'active']);
+
+    $request = Request::create('/catalog/products/export-data', 'POST', ['format' => 'xlsx', 'scope' => 'filter', 'search' => 'FLTX-', 'filters' => []]);
+    $request->setUserResolver(fn () => $user);
+    app(ProductController::class)->exportData($request);
+
+    // the list hides Delete unless filtered for it — the export follows it
+    Queue::assertPushed(BuildImportSampleDataJob::class, fn ($job) => $job->params['scope'] === 'products'
+        && $job->params['products'] === [$match->id]);
+    expect($deleted->id)->not->toBe($match->id);
+});
+
+test('the products export job takes a product list without needing a product group', function () {
+    Storage::fake('local');
+    $user = User::factory()->create();
+    $a = Product::create(['sku' => 'PLX-A-'.uniqid(), 'type' => 'simple', 'enabled' => true]);
+    Product::create(['sku' => 'PLX-B-'.uniqid(), 'type' => 'simple', 'enabled' => true]);
+    $tracker = JobTracker::create(['job_type' => 'export', 'entity_type' => 'products', 'config_code' => 'product_export', 'status' => 'pending', 'user_id' => $user->id]);
+
+    app()->call([new BuildImportSampleDataJob($tracker->id, [
+        'format' => 'csv', 'family' => null, 'scope' => 'products', 'categories' => [], 'products' => [$a->id], 'scope_families' => [], 'locale' => 'en',
+    ]), 'handle']);
+
+    expect($tracker->refresh()->total_rows_processed)->toBe(1);
+});

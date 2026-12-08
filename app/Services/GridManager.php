@@ -2,15 +2,16 @@
 
 namespace App\Services;
 
-use Symfony\Component\Yaml\Yaml;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
-use Illuminate\Http\Request;
-use Illuminate\Database\Eloquent\Builder;
+use Symfony\Component\Yaml\Yaml;
 
 class GridManager
 {
     protected string $name;
+
     protected array $config;
 
     public function __construct(string $name)
@@ -18,7 +19,7 @@ class GridManager
         $this->name = $name;
         $path = resource_path("grids/{$name}.yml");
 
-        if (!File::exists($path)) {
+        if (! File::exists($path)) {
             throw new \Exception("Grid configuration file not found: {$path}");
         }
 
@@ -29,34 +30,75 @@ class GridManager
         // grid's YAML during development is picked up automatically, no
         // manual cache:clear needed.
         $yaml = Cache::rememberForever(
-            "grid_config:{$name}:" . File::lastModified($path),
+            "grid_config:{$name}:".File::lastModified($path),
             fn () => Yaml::parseFile($path),
         );
 
-        if (!isset($yaml['datagrid'][$name])) {
+        if (! isset($yaml['datagrid'][$name])) {
             throw new \Exception("Grid definition '{$name}' not found in YAML file.");
         }
 
         $this->config = $yaml['datagrid'][$name];
     }
-    
+
     public function getConfig(): array
     {
         return $this->config;
     }
-    
+
     /**
-     * @param callable(Builder): void|null $extra Optional extra query constraints
-     *        applied before pagination — for callers that need filtering GridManager
-     *        itself can't express (e.g. Products' EAV attribute-value filters).
+     * @param  callable(Builder): void|null  $extra  Optional extra query constraints
+     *                                               applied before pagination — for callers that need filtering GridManager
+     *                                               itself can't express (e.g. Products' EAV attribute-value filters).
      */
     public function getData(Request $request, ?callable $extra = null)
+    {
+        $query = $this->filteredQuery($request, $extra);
+
+        // Handle Sorting
+        $sortField = $request->input('sort');
+        $sortDir = $request->input('dir', 'asc');
+
+        if ($sortField && isset($this->config['columns'][$sortField]) && ($this->config['columns'][$sortField]['sortable'] ?? false)) {
+            $query->orderBy($sortField, strtolower($sortDir) === 'desc' ? 'desc' : 'asc');
+        } elseif (! $sortField) {
+            // No explicit sort requested — fall back to this grid's own
+            // `default_sort` (opt-in per grid via its YAML, e.g.
+            // product_grid.yml's `updated_at desc`) rather than leaving the
+            // query with no ORDER BY at all, which left row order to
+            // whatever the database happened to return (effectively
+            // undefined, not a real "default"). Grids with no `default_sort`
+            // configured keep their previous unordered behavior unchanged.
+            $default = $this->config['default_sort'] ?? null;
+            $defaultField = $default['field'] ?? null;
+            if ($defaultField && isset($this->config['columns'][$defaultField])) {
+                $query->orderBy($defaultField, strtolower($default['dir'] ?? 'asc') === 'desc' ? 'desc' : 'asc');
+            }
+        }
+
+        // `per_page` ใน YAML ของแต่ละ grid เป็น opt-in เหมือน `default_sort` —
+        // grid ที่ไม่ได้ตั้งไว้ยังได้ 10 / [10, 25, 50] เหมือนเดิม
+        $perPageDefault = (int) ($this->config['per_page']['default'] ?? 10);
+        $perPageOptions = array_map('intval', $this->config['per_page']['options'] ?? [10, 25, 50]);
+        $perPage = (int) $request->input('per_page', $perPageDefault);
+        if (! in_array($perPage, $perPageOptions, true)) {
+            $perPage = $perPageDefault;
+        }
+
+        return $query->paginate($perPage)->withQueryString();
+    }
+
+    /**
+     * The grid's rows as a query — global search, per-field filters and `$extra` — before sorting and
+     * paging. getData() pages it; an export takes every row of the same list from it.
+     */
+    public function filteredQuery(Request $request, ?callable $extra = null): Builder
     {
         $sourceType = $this->config['source']['type'] ?? 'eloquent';
         $modelClass = $this->config['source']['class'] ?? null;
 
-        if ($sourceType !== 'eloquent' || !$modelClass) {
-            throw new \Exception("Unsupported data source.");
+        if ($sourceType !== 'eloquent' || ! $modelClass) {
+            throw new \Exception('Unsupported data source.');
         }
 
         $query = $modelClass::query();
@@ -90,37 +132,7 @@ class GridManager
             $extra($query);
         }
 
-        // Handle Sorting
-        $sortField = $request->input('sort');
-        $sortDir = $request->input('dir', 'asc');
-
-        if ($sortField && isset($this->config['columns'][$sortField]) && ($this->config['columns'][$sortField]['sortable'] ?? false)) {
-            $query->orderBy($sortField, strtolower($sortDir) === 'desc' ? 'desc' : 'asc');
-        } elseif (!$sortField) {
-            // No explicit sort requested — fall back to this grid's own
-            // `default_sort` (opt-in per grid via its YAML, e.g.
-            // product_grid.yml's `updated_at desc`) rather than leaving the
-            // query with no ORDER BY at all, which left row order to
-            // whatever the database happened to return (effectively
-            // undefined, not a real "default"). Grids with no `default_sort`
-            // configured keep their previous unordered behavior unchanged.
-            $default = $this->config['default_sort'] ?? null;
-            $defaultField = $default['field'] ?? null;
-            if ($defaultField && isset($this->config['columns'][$defaultField])) {
-                $query->orderBy($defaultField, strtolower($default['dir'] ?? 'asc') === 'desc' ? 'desc' : 'asc');
-            }
-        }
-
-        // `per_page` ใน YAML ของแต่ละ grid เป็น opt-in เหมือน `default_sort` —
-        // grid ที่ไม่ได้ตั้งไว้ยังได้ 10 / [10, 25, 50] เหมือนเดิม
-        $perPageDefault = (int) ($this->config['per_page']['default'] ?? 10);
-        $perPageOptions = array_map('intval', $this->config['per_page']['options'] ?? [10, 25, 50]);
-        $perPage = (int) $request->input('per_page', $perPageDefault);
-        if (!in_array($perPage, $perPageOptions, true)) {
-            $perPage = $perPageDefault;
-        }
-
-        return $query->paginate($perPage)->withQueryString();
+        return $query;
     }
 
     /**
@@ -131,27 +143,27 @@ class GridManager
      * (e.g. Categories/Channels, which have no YAML grid config) so the
      * same filtering behavior/UI (GridFilterDrawer) works everywhere.
      *
-     * @param array<string, array{type?: string, filterable?: bool}> $columns
-     * @param array<string, mixed> $filters
+     * @param  array<string, array{type?: string, filterable?: bool}>  $columns
+     * @param  array<string, mixed>  $filters
      */
     public static function applyFilters(Builder $query, array $columns, array $filters): void
     {
         foreach ($filters as $field => $value) {
             $column = $columns[$field] ?? null;
-            if (!$column || !($column['filterable'] ?? false)) {
+            if (! $column || ! ($column['filterable'] ?? false)) {
                 continue;
             }
 
             $type = $column['type'] ?? 'string';
 
             if (in_array($type, ['datetime', 'date'], true)) {
-                if (!is_array($value)) {
+                if (! is_array($value)) {
                     continue;
                 }
-                if (!empty($value['from'])) {
+                if (! empty($value['from'])) {
                     $query->whereDate($field, '>=', $value['from']);
                 }
-                if (!empty($value['to'])) {
+                if (! empty($value['to'])) {
                     $query->whereDate($field, '<=', $value['to']);
                 }
             } elseif ($type === 'boolean') {

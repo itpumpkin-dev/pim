@@ -26,7 +26,20 @@ import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/filter.js';
 import '@ui5/webcomponents-icons/dist/inspection.js';
 import '@ui5/webcomponents-icons/dist/product.js';
-import { Bar, Button, Dialog, FilterGroupItem, Icon, Input, MessageStrip, Option, RadioButton, Select, Title } from '@ui5/webcomponents-react';
+import {
+    Bar,
+    Button,
+    Dialog,
+    FilterGroupItem,
+    Icon,
+    Input,
+    MessageStrip,
+    Option,
+    RadioButton,
+    Select,
+    Title,
+    Link as Ui5Link,
+} from '@ui5/webcomponents-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -237,6 +250,9 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
     const [search, setSearch] = useState(filters.search ?? '');
     const [perPage, setPerPage] = useState<number>(gridData.per_page ?? 10);
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
+    // "select all X matching the filter" (Fiori): the export takes every product the list's search /
+    // filters show, not only the ticked page
+    const [allMatching, setAllMatching] = useState(false);
     const [deleteProductId, setDeleteProductId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     // ต้อง confirm ก่อนถึงจะทำงานจริง เหมือนแพทเทิร์น deleteProductId/deleting ด้านบน —
@@ -332,7 +348,7 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
     const [columnsDialogOpen, setColumnsDialogOpen] = useState(false);
     const [quickExportOpen, setQuickExportOpen] = useState(false);
     // ส่งออก = ไฟล์เดียวกับ "ไฟล์ตัวอย่างพร้อมข้อมูล" ของหน้านำเข้า — เลือกได้แค่กลุ่มสินค้า
-    const [exportScope, setExportScope] = useState<'all_groups' | 'groups'>('all_groups');
+    const [exportScope, setExportScope] = useState<'selection' | 'all_groups' | 'groups'>('all_groups');
     const [exportGroupIds, setExportGroupIds] = useState<number[]>([]);
     const [exportTree, setExportTree] = useState<CategoryNode[]>([]);
     const [activeFilters, setActiveFilters] = useState<ProductFilters>(filters.filters ?? {});
@@ -603,17 +619,70 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
     // เข้าคิว (BuildImportSampleDataJob) — dialog "กำลังสร้างไฟล์" (file-export-dialog) poll
     // สถานะแล้วดาวน์โหลดให้เองเมื่อเสร็จ; ถ้าปิด dialog ไปก่อน กระดิ่งยังแจ้งลิงก์ดาวน์โหลดเหมือนเดิม
     const allExportGroupsSelected = exportTree.length > 0 && exportGroupIds.length === allLeafIds(exportTree).length;
-    const canExport = exportScope === 'all_groups' || exportGroupIds.length > 0;
+    // what the ticked rows ask to export: every product the list shows ("select all matching"),
+    // the ticked ones, or nothing chosen (= by product group, as before)
+    const selectionExport: Record<string, unknown> | null = allMatching
+        ? {
+              scope: 'filter',
+              search,
+              filters: activeFilters,
+              attribute_filters: activeAttributeFilters,
+              category_id: categoryId || null,
+          }
+        : selectedIds.length > 0
+          ? { scope: 'products', products: selectedIds }
+          : null;
+    const selectionCount = allMatching ? gridData.total : selectedIds.length;
+    const canExport = exportScope === 'all_groups' || (exportScope === 'selection' ? selectionExport !== null : exportGroupIds.length > 0);
+    const openExportAs = () => {
+        // ticked rows: the dialog starts on them
+        setExportScope(selectionExport ? 'selection' : exportScope === 'selection' ? 'all_groups' : exportScope);
+        setQuickExportOpen(true);
+    };
     const handleQuickExport = () => {
         if (!canExport) return;
-        const scope = exportScope === 'groups' && !allExportGroupsSelected ? 'groups' : 'all_groups';
         setQuickExportOpen(false);
+        if (exportScope === 'selection' && selectionExport) {
+            queueFile('/catalog/products/export-data', { format: exportFormat, ...selectionExport });
+            return;
+        }
+        const scope = exportScope === 'groups' && !allExportGroupsSelected ? 'groups' : 'all_groups';
         queueFile('/catalog/products/export-data', {
             format: exportFormat,
             scope,
             ...(scope === 'groups' ? { categories: exportGroupIds } : {}),
         });
     };
+
+    // a new search / filter is a different set of products — "all matching" no longer means the same
+    const filterKey = JSON.stringify([search, activeFilters, activeAttributeFilters, categoryId]);
+    const filterKeyRef = useRef(filterKey);
+    useEffect(() => {
+        if (filterKeyRef.current === filterKey) return;
+        filterKeyRef.current = filterKey;
+        setAllMatching(false);
+    }, [filterKey]);
+
+    const pageRows = gridData.data ?? [];
+    const pageAllSelected = pageRows.length > 0 && pageRows.every((row) => selectedIds.includes(row.id));
+    const clearSelection = () => {
+        setSelectedIds([]);
+        setAllMatching(false);
+    };
+    const selectionStrip = allMatching ? (
+        <MessageStrip design="Information" hideCloseButton className={styles.selectionStrip}>
+            {t('exportSelectionAllMatching', { count: gridData.total })} <Ui5Link onClick={clearSelection}>{t('exportSelectionClear')}</Ui5Link>
+        </MessageStrip>
+    ) : selectedIds.length > 0 ? (
+        <MessageStrip design="Information" hideCloseButton className={styles.selectionStrip}>
+            {t('exportSelectionSome', { count: selectedIds.length })}{' '}
+            {pageAllSelected && gridData.total > selectedIds.length ? (
+                <Ui5Link onClick={() => setAllMatching(true)}>{t('exportSelectionSelectAll', { count: gridData.total })}</Ui5Link>
+            ) : (
+                <Ui5Link onClick={clearSelection}>{t('exportSelectionClear')}</Ui5Link>
+            )}
+        </MessageStrip>
+    ) : null;
 
     const currentPage = gridData.current_page ?? 1;
     const lastPage = gridData.last_page ?? 1;
@@ -867,18 +936,25 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
                         tableId="catalog-products"
                         export={{
                             formats: ['xlsx', 'csv'],
-                            tooltip: t('quickExport'),
-                            // "Export" = every product group as XLSX; "Export As…" = the dialog (format + groups)
-                            onExport: (format) => queueFile('/catalog/products/export-data', { format, scope: 'all_groups' }),
-                            onExportAs: () => setQuickExportOpen(true),
+                            tooltip: selectionExport ? t('exportSelectedTooltip', { count: selectionCount }) : t('quickExport'),
+                            // "Export" = the ticked rows (or every one the list shows), else every product group;
+                            // "Export As…" = the dialog (format + what goes in)
+                            onExport: (format) =>
+                                queueFile('/catalog/products/export-data', { format, ...(selectionExport ?? { scope: 'all_groups' }) }),
+                            onExportAs: openExportAs,
                         }}
+                        header={selectionStrip}
                         title={t('products')}
                         count={gridData.total}
                         columns={tableColumns}
                         rows={gridData.data}
                         getRowKey={(row) => row.id}
                         selectedKeys={selectedIds}
-                        onSelectionChange={(keys) => setSelectedIds(keys.map(Number))}
+                        onSelectionChange={(keys) => {
+                            setSelectedIds(keys.map(Number));
+                            // changing the ticks ends "all matching"
+                            setAllMatching(false);
+                        }}
                         loading={gridLoading}
                         onSettings={() => setColumnsDialogOpen(true)}
                         toolbarEnd={
@@ -945,8 +1021,16 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
                             </Select>
                         </FioriField>
 
-                        <FioriField label={t('exportProductGroups')} labelWidth={160} fullWidth>
+                        <FioriField label={t(selectionExport ? 'exportScopeLabel' : 'exportProductGroups')} labelWidth={160} fullWidth>
                             <div role="radiogroup" aria-label={t('exportProductGroups')} style={{ display: 'flex', flexWrap: 'wrap', gap: '0 1rem' }}>
+                                {selectionExport && (
+                                    <RadioButton
+                                        name="product-export-scope"
+                                        text={t(allMatching ? 'exportScopeAllMatching' : 'exportScopeSelected', { count: selectionCount })}
+                                        checked={exportScope === 'selection'}
+                                        onChange={() => setExportScope('selection')}
+                                    />
+                                )}
                                 <RadioButton
                                     name="product-export-scope"
                                     text={t('exportAllProductGroups')}
