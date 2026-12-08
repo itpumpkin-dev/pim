@@ -58,7 +58,7 @@ class ProductMatchStatus
      *
      * @param  list<int>  $shopIds
      */
-    private static function matchedParentIdsQuery(array $shopIds): \Illuminate\Database\Query\Builder
+    public static function matchedParentIdsQuery(array $shopIds): \Illuminate\Database\Query\Builder
     {
         $direct = DB::table('marketplace_listings as ml')
             ->join('products as lp', 'lp.id', '=', 'ml.product_id')

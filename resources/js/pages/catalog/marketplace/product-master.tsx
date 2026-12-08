@@ -44,11 +44,12 @@ import {
     type AnalyticalTableColumnDefinition,
 } from '@ui5/webcomponents-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import lr from '@/components/list-report/list-report.module.css';
 import { ColumnWidthModeButtons, useTableColumnWidths } from '@/components/list-report/table-column-widths';
 import { TableSettingsDialog, type TableColumnPrefs } from '@/components/list-report/table-settings-dialog';
-import { Pager, lastMappingPlatform } from './marketplace-ui';
+import { Pager } from './marketplace-ui';
 import styles from './marketplace.module.css';
 import pm from './product-master.module.css';
 import { ProductMatchingDetailDialog } from './product-matching-detail-dialog';
@@ -218,6 +219,9 @@ const selectedKeys = (items: readonly unknown[]) => items.map((i) => (i as HTMLE
  * จนกว่าจะกด Go (ค้นหาก็เช่นกัน กด Enter / ไอคอนแว่นขยาย)
  */
 export default function ProductMaster({ platforms, shops, rows, stats, filters }: Props) {
+    const { t: tNav } = useTranslation('nav');
+    // "รายการสินค้ามาร์เก็ตเพลส" in Thai, "Marketplace Product Master" in the other languages
+    const pageTitle = tNav('marketplaceProductMaster');
     const { auth } = usePage<SharedData>().props;
     const canEdit = (auth.permissions || []).includes('products.edit_products');
     const pageUrl = '/catalog/marketplace/product-master';
@@ -245,23 +249,6 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
                 .flatMap((s) => s.mapping_ids),
         ),
     ];
-    // ปุ่ม Product Mapping พาเข้าหน้าเลยไม่ต้องเลือก platform ก่อน (สลับ platform ได้ที่หัวหน้านั้น —
-    // MappingPlatformSwitch): ติ๊กไว้ → platform ที่มีแถวที่เลือกมากสุด / กรอง platform เดียวอยู่ → ตัวนั้น /
-    // อย่างอื่น → ตัวที่เปิดล่าสุด ส่ง ids ของทุกแถวที่ติ๊กไป (เป็น PIM product id ใช้ได้ทุก platform)
-    const targetMappingPlatform = (): Platform => {
-        if (selectedIds.length > 0) {
-            const counts = new Map<Platform, number>();
-            Object.values(selected).forEach((s) => {
-                const p = s.platform as Platform;
-                if (s.mapping_ids.length > 0 && MAPPING_PLATFORMS.includes(p)) counts.set(p, (counts.get(p) ?? 0) + 1);
-            });
-            const best = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-            if (best) return best;
-        }
-        if (appliedPlatform && MAPPING_PLATFORMS.includes(appliedPlatform)) return appliedPlatform;
-        return lastMappingPlatform();
-    };
-
     const onSelectionChange = (keys: string[]) => {
         setSelected((prev) => {
             const next: typeof prev = {};
@@ -280,9 +267,14 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
         else if (appliedPlatform) params.set('platform', appliedPlatform);
         router.visit(`/catalog/marketplace/product-matching${params.size ? `?${params}` : ''}`);
     };
-    const goToMapping = (platform: Platform) => {
+    // "สินค้า (Product Mapping)" — every platform in one table (product-mapping.tsx); ticked rows go as
+    // ?ids= (PIM product ids), else the one platform filtered here
+    const goToMapping = () => {
+        const params = new URLSearchParams();
         const ids = selectedMappingIds();
-        router.visit(`/catalog/marketplace/${platform}/products${selectedIds.length > 0 && ids.length > 0 ? `?ids=${ids.join(',')}` : ''}`);
+        if (selectedIds.length > 0 && ids.length > 0) params.set('ids', ids.join(','));
+        else if (appliedPlatform && MAPPING_PLATFORMS.includes(appliedPlatform)) params.set('platform', appliedPlatform);
+        router.visit(`/catalog/marketplace/product-mapping${params.size ? `?${params}` : ''}`);
     };
 
     const [detailTarget, setDetailTarget] = useState<Row | null>(null);
@@ -382,7 +374,7 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
         { title: 'Catalog', href: '#' },
         { title: 'Master', href: '#' },
         { title: 'Marketplace', href: '/catalog/marketplace' },
-        { title: 'Marketplace Product Master', href: pageUrl },
+        { title: pageTitle, href: pageUrl },
     ];
 
     // ---- SmartTable: header-click sort (server side), column settings, Excel export ----
@@ -768,14 +760,14 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
     const pageHeading = (size: 'H3' | 'H4') => (
         <span className={pm.heading}>
             <Title level="H2" size={size} wrappingType="Normal" className={lr.pageTitle}>
-                Marketplace Product Master
+                {pageTitle}
             </Title>
         </span>
     );
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
-            <Head title="Marketplace Product Master" />
+            <Head title={pageTitle} />
             <DynamicPage
                 className={`${lr.dynamicPage} ${pm.dynamicPage}`}
                 onTitleToggle={remeasureSoon}
@@ -818,12 +810,12 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
                                     tooltip={
                                         selectedIds.length > 0 && selectedMappingIds().length === 0
                                             ? 'สินค้าที่เลือกยังไม่ได้จับคู่กับ PIM — ไม่มีสินค้าให้แมพ (จับคู่ก่อน)'
-                                            : 'สลับ platform ได้ที่หน้าถัดไป'
+                                            : 'สินค้าของทุกแพลตฟอร์มในตารางเดียว'
                                     }
-                                    text={`สินค้า (Product Mapping)${appliedPlatform ? ` · ${PLATFORM_LABEL[appliedPlatform]}` : ''}${
+                                    text={`${tNav('productCategoryMapping')}${appliedPlatform ? ` · ${PLATFORM_LABEL[appliedPlatform]}` : ''}${
                                         selectedIds.length > 0 && selectedMappingIds().length > 0 ? ` (${number(selectedMappingIds().length)})` : ''
                                     }`}
-                                    onClick={() => goToMapping(targetMappingPlatform())}
+                                    onClick={goToMapping}
                                 />
                             </Toolbar>
                         }

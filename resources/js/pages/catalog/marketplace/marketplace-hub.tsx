@@ -1,9 +1,13 @@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
+import '@ui5/webcomponents-icons/dist/chain-link.js';
 import '@ui5/webcomponents-icons/dist/connected.js';
+import '@ui5/webcomponents-icons/dist/history.js';
 import '@ui5/webcomponents-icons/dist/product.js';
+import '@ui5/webcomponents-icons/dist/synchronize.js';
 import { Avatar, Card, CardHeader, Text, Title } from '@ui5/webcomponents-react';
+import { useTranslation } from 'react-i18next';
 
 import styles from './marketplace.module.css';
 
@@ -14,6 +18,34 @@ const PLATFORMS = [
     { key: 'woocommerce', label: 'WooCommerce' },
 ] as const;
 
+/** the pages over every shop / platform — Product Mapping, Product Matching, syncing, and the sync history */
+const LISTING_CARDS = [
+    {
+        url: '/catalog/marketplace/product-mapping',
+        title: 'จับคู่หมวดหมู่สินค้า',
+        icon: 'product',
+        text: 'สินค้าใน PIM ของทุกแพลตฟอร์มในตารางเดียว — แมพหมวดหมู่ / แอตทริบิวต์ แล้ว Push ไปแต่ละแพลตฟอร์ม',
+    },
+    {
+        url: '/catalog/marketplace/product-matching',
+        title: 'จับคู่สินค้า (Product Matching)',
+        icon: 'chain-link',
+        text: 'Listing ของทุกร้านทุกแพลตฟอร์มในตารางเดียว เทียบกับสินค้าใน PIM — ผูก / ยืนยันคำแนะนำ / ซ่อน',
+    },
+    {
+        url: '/catalog/marketplace/listing-sync',
+        title: 'ซิงค์สินค้ามาร์เก็ตเพลส',
+        icon: 'synchronize',
+        text: 'ดึง listing ล่าสุดของแต่ละร้านมาเก็บใน PIM แล้วจับคู่อัตโนมัติด้วย SKU — สถานะการซิงค์ของทุกร้าน',
+    },
+    {
+        url: '/catalog/marketplace/listing-sync/history',
+        title: 'ประวัติการซิงค์สินค้ามาร์เก็ตเพลส',
+        icon: 'history',
+        text: 'การซิงค์ล่าสุดของทุกร้าน ทั้งที่กดเองและที่ระบบซิงค์อัตโนมัติทุกคืน พร้อมผลและข้อผิดพลาด',
+    },
+];
+
 /**
  * มาสเตอร์ > มาร์เก็ตเพลส — หน้ารวมของเมนูเดียว (เดิมแยกเป็นเมนูต่อ platform) มีการ์ด
  * "Marketplace Product Master" ใบเดียว พาไปตารางสินค้าทุก platform ซึ่งมีปุ่มไปหน้า
@@ -22,6 +54,7 @@ const PLATFORMS = [
  * marketplace_{platform}.list_marketplace_{platform} อย่างน้อยหนึ่ง platform เหมือนที่ controller เช็ค)
  */
 export default function MarketplaceHub() {
+    const { t: tNav } = useTranslation('nav');
     const permissions = usePage<SharedData>().props.auth.permissions || [];
     const connectPlatforms = PLATFORMS.filter((p) => permissions.includes(`marketplace_${p.key}.list_marketplace_${p.key}`));
     const breadcrumbs: BreadcrumbItem[] = [
@@ -49,7 +82,7 @@ export default function MarketplaceHub() {
                             <CardHeader
                                 interactive
                                 onClick={() => router.visit(url)}
-                                titleText="Marketplace Product Master"
+                                titleText={tNav('marketplaceProductMaster')}
                                 subtitleText="Shopee · Lazada · TikTok · WooCommerce"
                                 avatar={<Avatar icon="product" shape="Square" size="S" colorScheme="Accent6" />}
                             />
@@ -62,7 +95,27 @@ export default function MarketplaceHub() {
                         </div>
                     </Card>
 
-                    {/* ตั้งค่าการเชื่อมต่อ — หน้าเดียวทุก platform (กรอง platform ข้างใน) */}
+                    {LISTING_CARDS.map((card) => (
+                        <Card
+                            key={card.url}
+                            className={styles.hubCard}
+                            header={
+                                <CardHeader
+                                    interactive
+                                    onClick={() => router.visit(card.url)}
+                                    titleText={card.title}
+                                    subtitleText="ทุกร้าน · ทุกแพลตฟอร์ม"
+                                    avatar={<Avatar icon={card.icon} shape="Square" size="S" colorScheme="Accent6" />}
+                                />
+                            }
+                        >
+                            <div className={styles.hubCardContent}>
+                                <Text className={styles.muted}>{card.text}</Text>
+                            </div>
+                        </Card>
+                    ))}
+
+                    {/* รายการการเชื่อมต่อ — หน้าเดียวทุก platform (กรอง platform ข้างใน) */}
                     {connectPlatforms.length > 0 && (
                         <Card
                             className={styles.hubCard}
@@ -70,7 +123,7 @@ export default function MarketplaceHub() {
                                 <CardHeader
                                     interactive
                                     onClick={() => router.visit('/catalog/marketplace/connect')}
-                                    titleText="ตั้งค่าการเชื่อมต่อ"
+                                    titleText="รายการการเชื่อมต่อ"
                                     subtitleText={connectPlatforms.map((p) => p.label).join(' · ')}
                                     avatar={<Avatar icon="connected" shape="Square" size="S" colorScheme="Accent6" />}
                                 />

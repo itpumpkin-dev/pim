@@ -36,5 +36,12 @@
     "quickCreateExport": "Export",
     "quickCreateFamilyBinding": "Family binding by product group",
     "settings": "Settings",
-    "productGroupFamilies": "Famílias por grupo de produtos"
+    "productGroupFamilies": "Famílias por grupo de produtos",
+    "productMatching": "Correspondência de produtos",
+    "listingSync": "Sincronização de produtos do marketplace",
+    "listingSyncHistory": "Histórico de sincronização do marketplace",
+    "productCategoryMapping": "Mapeamento de categorias de produtos",
+    "marketplace": "Marketplace",
+    "marketplaceConnect": "Conexões",
+    "marketplaceProductMaster": "Marketplace Product Master"
 }

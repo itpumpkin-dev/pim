@@ -139,17 +139,58 @@ export function useMainNavItems(): NavItem[] {
                                 url: '/catalog/product-types',
                                 permission: 'product_types.list_product_types',
                             },
+                        ],
+                    },
+                    {
+                        // มาร์เก็ตเพลส — กลุ่มของตัวเอง (เดิมเป็นเมนูเดียวใต้มาสเตอร์ พาไปหน้ารวม /catalog/marketplace)
+                        // หน้ารวม (/catalog/marketplace) / hub ต่อ platform ไม่มีเมนูของตัวเอง — ไฮไลต์
+                        // "จับคู่สินค้า" ผ่าน matchUrls (prefix ที่สั้นที่สุด เมนูอื่นที่ยาวกว่าชนะเสมอ)
+                        title: t('marketplace'),
+                        icon: 'retail-store',
+                        items: [
                             {
-                                // มาร์เก็ตเพลส = เมนูเดียว (เดิมเป็นกลุ่ม Shopee / Lazada / TikTok / WooCommerce /
-                                // จับคู่สินค้า) พาไปหน้ารวม /catalog/marketplace ที่มีการ์ด "Marketplace Product
-                                // Master" ใบเดียว — ตารางนั้นมีปุ่มไปจับคู่สินค้า / สินค้า (Product Mapping) ต่อ
-                                // ส่วนหน้า hub ต่อ platform (/catalog/marketplace/{platform}) ยังเปิดได้ตาม URL
-                                // matchUrls: ทุกหน้าใต้ /catalog/marketplace ไฮไลต์จาก url อยู่แล้ว (prefix) — หน้า
-                                // จับคู่หมวดหมู่ต่อ platform อยู่คนละ path เลยต้องระบุเพิ่ม
-                                title: t('marketplace'),
-                                url: '/catalog/marketplace',
+                                // "Marketplace Product Master" — every shop's listings, read-only (MarketplaceProductMasterController)
+                                title: t('marketplaceProductMaster'),
+                                url: '/catalog/marketplace/product-master',
                                 permission: 'products.list_products',
-                                matchUrls: ['shopee', 'lazada', 'tiktok', 'woocommerce'].map((platform) => `/catalog/categories/${platform}-mapping`),
+                            },
+                            {
+                                // listings of every shop / platform ↔ PIM (ProductMatchingController)
+                                title: t('productMatching'),
+                                url: '/catalog/marketplace/product-matching',
+                                permission: 'products.list_products',
+                                matchUrls: ['/catalog/marketplace'],
+                            },
+                            {
+                                // every platform's Product Mapping in one table (MarketplaceProductMappingController) —
+                                // the per-platform object pages it opens and the per-platform category mapping pages
+                                title: t('productCategoryMapping'),
+                                url: '/catalog/marketplace/product-mapping',
+                                permission: 'products.list_products',
+                                matchUrls: ['shopee', 'lazada', 'tiktok', 'woocommerce'].flatMap((platform) => [
+                                    `/catalog/marketplace/${platform}/products`,
+                                    `/catalog/categories/${platform}-mapping`,
+                                ]),
+                            },
+                            {
+                                title: t('listingSync'),
+                                url: '/catalog/marketplace/listing-sync',
+                                permission: 'products.list_products',
+                                excludeUrls: ['/catalog/marketplace/listing-sync/history'],
+                            },
+                            {
+                                title: t('listingSyncHistory'),
+                                url: '/catalog/marketplace/listing-sync/history',
+                                permission: 'products.list_products',
+                            },
+                            {
+                                // shops and their marketplace connections, every platform (SalesPlatformController::connectionSettings —
+                                // it shows only the platforms the user has marketplace_{platform}.list_marketplace_{platform} for)
+                                title: t('marketplaceConnect'),
+                                url: '/catalog/marketplace/connect',
+                                permission: ['shopee', 'lazada', 'tiktok', 'woocommerce'].map(
+                                    (platform) => `marketplace_${platform}.list_marketplace_${platform}`,
+                                ),
                             },
                         ],
                     },

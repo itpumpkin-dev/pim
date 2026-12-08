@@ -1,6 +1,6 @@
 <?php
 
-use App\Http\Controllers\Catalog\ProductMatchingController;
+use App\Http\Controllers\Catalog\MarketplaceListingSyncController;
 use App\Jobs\SyncMarketplaceListingsJob;
 use App\Models\MarketplaceListing;
 use App\Models\MarketplaceListingSyncRun;
@@ -128,11 +128,11 @@ test('the sync button answers "already syncing" instead of queueing again', func
     $shop = msrShop('Shopee');
     MarketplaceListingSyncRun::create(['sales_platform_shop_id' => $shop->id, 'trigger' => 'schedule', 'status' => 'running', 'started_at' => now()->subMinutes(5)]);
 
-    $request = Request::create('/catalog/marketplace/product-matching/sync', 'POST', ['shop_id' => $shop->id]);
+    $request = Request::create('/catalog/marketplace/listing-sync', 'POST', ['shop_id' => $shop->id]);
     $request->setUserResolver(fn () => $user);
     $request->setLaravelSession(app('session.store'));
     $this->actingAs($user);
-    app(ProductMatchingController::class)->sync($request);
+    app(MarketplaceListingSyncController::class)->sync($request);
 
     Queue::assertNothingPushed();
     expect(session('warning'))->toContain('กำลังซิงค์');

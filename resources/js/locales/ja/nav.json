@@ -36,5 +36,12 @@
     "quickCreateExport": "Export",
     "quickCreateFamilyBinding": "Family binding by product group",
     "settings": "Settings",
-    "productGroupFamilies": "商品グループ別属性ファミリー"
+    "productGroupFamilies": "商品グループ別属性ファミリー",
+    "productMatching": "商品マッチング",
+    "listingSync": "マーケットプレイス商品同期",
+    "listingSyncHistory": "マーケットプレイス同期履歴",
+    "productCategoryMapping": "商品カテゴリマッピング",
+    "marketplace": "マーケットプレイス",
+    "marketplaceConnect": "接続一覧",
+    "marketplaceProductMaster": "Marketplace Product Master"
 }

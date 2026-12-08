@@ -36,5 +36,12 @@
     "quickCreateExport": "Export",
     "quickCreateFamilyBinding": "Family binding by product group",
     "settings": "Settings",
-    "productGroupFamilies": "ຕະກູນແອັດທຣິບິວຕາມກຸ່ມສິນຄ້າ"
+    "productGroupFamilies": "ຕະກູນແອັດທຣິບິວຕາມກຸ່ມສິນຄ້າ",
+    "productMatching": "ຈັບຄູ່ສິນຄ້າ",
+    "listingSync": "ຊິ້ງສິນຄ້າມາເກັດເພລດ",
+    "listingSyncHistory": "ປະຫວັດການຊິ້ງສິນຄ້າມາເກັດເພລດ",
+    "productCategoryMapping": "ຈັບຄູ່ໝວດໝູ່ສິນຄ້າ",
+    "marketplace": "ມາເກັດເພລດ",
+    "marketplaceConnect": "ລາຍການການເຊື່ອມຕໍ່",
+    "marketplaceProductMaster": "Marketplace Product Master"
 }

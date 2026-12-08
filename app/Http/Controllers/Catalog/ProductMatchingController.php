@@ -2,20 +2,17 @@
 
 namespace App\Http\Controllers\Catalog;
 
+use App\Http\Controllers\Catalog\Concerns\ListsMarketplaceListingShops;
 use App\Http\Controllers\Controller;
-use App\Jobs\SyncMarketplaceListingsJob;
 use App\Models\Attribute;
 use App\Models\MarketplaceListing;
 use App\Models\MarketplaceListingDetail;
 use App\Models\MarketplaceListingSyncRun;
 use App\Models\Product;
-use App\Models\SalesPlatformShop;
+use App\Services\Catalog\ProductNameLookup;
 use App\Services\Marketplace\Listings\ListingMatchSuggester;
 use App\Services\Marketplace\Listings\ListingScoreSuggester;
-use App\Services\Marketplace\Listings\MarketplaceListingFetcherResolver;
-use App\Services\Marketplace\Listings\MarketplaceListingSyncRunner;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -23,16 +20,20 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * "จับคู่สินค้า (Product Matching)": per shop, which marketplace listings
- * (marketplace_listings, filled by MarketplaceListingSyncService) are linked
- * to PIM (single product / pack / bundle), which are not (with
- * ListingMatchSuggester rule suggestions, else the stored score-based
- * ListingScoreSuggester ones), which were hidden, and which PIM
- * products aren't listed on that shop at all. The write actions live in
- * ProductMatchingActionsController.
+ * "จับคู่สินค้า (Product Matching)": the marketplace listings of every shop
+ * the user can access (marketplace_listings, filled by
+ * MarketplaceListingSyncService) in one table, narrowed by platform / shop:
+ * which are linked to PIM (single product / pack / bundle), which are not
+ * (with ListingMatchSuggester rule suggestions, else the stored score-based
+ * ListingScoreSuggester ones), which were hidden, and which PIM products
+ * aren't listed on those shops at all. The write actions live in
+ * ProductMatchingActionsController; syncing and its history live in
+ * MarketplaceListingSyncController.
  */
 class ProductMatchingController extends Controller
 {
+    use ListsMarketplaceListingShops;
+
     private const TABS = ['matched', 'unmatched', 'suggested', 'ignored', 'not_listed'];
 
     /** "เฉพาะคะแนน ≥ N" filter values for score-based suggestions (0 = all) */
@@ -40,86 +41,41 @@ class ProductMatchingController extends Controller
 
     public function __construct(
         private readonly ListingMatchSuggester $suggester,
-        private readonly MarketplaceListingSyncRunner $runner,
     ) {}
-
-    private const PLATFORM_ORDER = ['lazada', 'shopee', 'tiktok', 'woocommerce'];
-
-    private const PLATFORM_LABEL = ['lazada' => 'Lazada', 'shopee' => 'Shopee', 'tiktok' => 'TikTok', 'woocommerce' => 'WooCommerce'];
 
     /** ?ids= from Marketplace Product Master's selection — every listing query is limited to these (null = no limit) */
     private ?array $onlyIds = null;
 
     public function index(Request $request): Response
     {
-        $shops = $this->accessibleShops($request);
+        $shopRows = $this->shopRows($this->accessibleShops($request));
 
-        $stats = MarketplaceListing::query()
-            ->whereIn('sales_platform_shop_id', $shops->pluck('id'))
-            ->groupBy('sales_platform_shop_id')
-            ->selectRaw('sales_platform_shop_id,
-                count(*) as listing_count,
-                sum(case when product_id is not null or exists (select 1 from marketplace_listing_components c where c.marketplace_listing_id = marketplace_listings.id) then 1 else 0 end) as matched_count,
-                sum(case when ignored_at is not null then 1 else 0 end) as ignored_count,
-                sum(case when is_active then 1 else 0 end) as active_count,
-                max(last_synced_at) as last_synced_at')
-            ->get()
-            ->keyBy('sales_platform_shop_id');
+        // Filters: platform narrows the shops, shop picks one of them (0 / missing = every shop)
+        $platform = (string) $request->input('platform', '');
+        if (! in_array($platform, self::PLATFORM_ORDER, true)) {
+            $platform = '';
+        }
+        $scope = $platform === '' ? $shopRows : $shopRows->where('platform', $platform)->values();
+        $shopId = (int) $request->input('shop_id', 0);
+        if ($shopId && ! $scope->contains('id', $shopId)) {
+            $shopId = 0;
+        }
+        if ($shopId) {
+            $scope = $scope->where('id', $shopId)->values();
+        }
+        $shopIds = $scope->pluck('id')->all();
+        $shopsById = $shopRows->keyBy('id');
 
-        $lastRuns = MarketplaceListingSyncRun::query()
-            ->whereIn('id', MarketplaceListingSyncRun::query()
-                ->whereIn('sales_platform_shop_id', $shops->pluck('id'))
-                ->groupBy('sales_platform_shop_id')
-                ->selectRaw('max(id)'))
-            ->get()
-            ->keyBy('sales_platform_shop_id');
-
-        $shopRows = $shops->map(function (SalesPlatformShop $shop) use ($stats, $lastRuns) {
-            $s = $stats->get($shop->id);
-            $run = $lastRuns->get($shop->id);
-
-            return [
-                'id' => $shop->id,
-                'name' => $shop->name,
-                'platform' => MarketplaceListingFetcherResolver::platformKey($shop),
-                'listing_count' => (int) ($s->listing_count ?? 0),
-                'matched_count' => (int) ($s->matched_count ?? 0),
-                'ignored_count' => (int) ($s->ignored_count ?? 0),
-                'active_count' => (int) ($s->active_count ?? 0),
-                'last_synced_at' => $s?->last_synced_at,
-                'last_run' => $run ? $this->runPayload($run) : null,
-            ];
-        });
-
-        $groups = collect(self::PLATFORM_ORDER)
-            ->map(fn (string $platform) => [
-                'platform' => $platform,
-                'label' => self::PLATFORM_LABEL[$platform],
-                'shops' => $shopRows->where('platform', $platform)->values()->all(),
-            ])
-            ->filter(fn (array $group) => $group['shops'] !== [])
-            ->values();
-
-        // ?ids= — listings picked on the Marketplace Product Master page: show only those
-        // (in every tab / count), open their shop and the tab they're in unless asked otherwise
+        // ?ids= — listings picked on the Marketplace Product Master page: show only those (in every tab / count)
         $selection = collect(explode(',', (string) $request->input('ids', '')))->map(fn ($v) => (int) trim($v))->filter()->unique()->take(500);
         $selected = $selection->isEmpty() ? collect() : MarketplaceListing::query()
-            ->whereIn('id', $selection)->whereIn('sales_platform_shop_id', $shops->pluck('id'))
-            ->get(['id', 'sales_platform_shop_id']);
-        $this->onlyIds = $selected->isEmpty() ? null : $selected->pluck('id')->all();
+            ->whereIn('id', $selection)->whereIn('sales_platform_shop_id', $shopRows->pluck('id'))
+            ->pluck('id');
+        $this->onlyIds = $selected->isEmpty() ? null : $selected->all();
 
-        // Filters
-        $shopId = (int) $request->input('shop_id', 0);
-        if ($this->onlyIds && ! $request->filled('shop_id')) {
-            $shopId = (int) $selected->countBy('sales_platform_shop_id')->sortDesc()->keys()->first();
-        }
-        if (! $shopRows->contains('id', $shopId)) {
-            $platform = (string) $request->input('platform', '');
-            $shopId = (int) ($shopRows->firstWhere('platform', $platform)['id'] ?? $shopRows->first()['id'] ?? 0);
-        }
         $tab = in_array($request->input('tab'), self::TABS, true) ? $request->input('tab') : 'matched';
         if ($this->onlyIds && ! $request->filled('tab')) {
-            $tab = MarketplaceListing::whereIn('id', $this->onlyIds)->where('sales_platform_shop_id', $shopId)->linked()->exists() ? 'matched' : 'unmatched';
+            $tab = MarketplaceListing::whereIn('id', $this->onlyIds)->whereIn('sales_platform_shop_id', $shopIds ?: [0])->linked()->exists() ? 'matched' : 'unmatched';
         }
         $search = trim((string) $request->input('search', ''));
         // a picked listing may be inactive — don't hide it behind the default "active only"
@@ -134,6 +90,7 @@ class ProductMatchingController extends Controller
         }
 
         $filters = [
+            'platform' => $platform,
             'shop_id' => $shopId ?: null,
             'tab' => $tab,
             'search' => $search,
@@ -146,104 +103,63 @@ class ProductMatchingController extends Controller
         $summary = ['matched' => 0, 'unmatched' => 0, 'suggested' => 0, 'ignored' => 0, 'not_listed' => 0];
         $rows = null;
 
-        if ($shopId) {
-            // Suggestions for this shop's whole unmatched queue in one batched
+        if ($shopIds !== []) {
+            // Suggestions for the whole unmatched queue of these shops in one batched
             // pass (a few queries) — needed for the "มีคำแนะนำ" count/filter
             // anyway; the page rows below reuse it.
             $suggestions = $this->suggester->suggest(
-                $this->listingQuery($shopId, $activeOnly, '')->unlinked()->pluck('seller_sku', 'id')->all()
+                $this->listingQuery($shopIds, $activeOnly, '')->unlinked()->pluck('seller_sku', 'id')->all()
             );
             // rule-based suggestions take precedence; listings without one
             // get their stored score-based suggestions (phase 3A)
-            $suggestions += $this->scoreSuggestions($shopId, $activeOnly, $minScore, array_keys($suggestions));
+            $suggestions += $this->scoreSuggestions($shopIds, $activeOnly, $minScore, array_keys($suggestions));
 
             $summary = [
-                'matched' => $this->listingQuery($shopId, $activeOnly, '')->linked()->count(),
-                'unmatched' => $this->listingQuery($shopId, $activeOnly, '')->unlinked()->count(),
+                'matched' => $this->listingQuery($shopIds, $activeOnly, '')->linked()->count(),
+                'unmatched' => $this->listingQuery($shopIds, $activeOnly, '')->unlinked()->count(),
                 'suggested' => count($suggestions),
-                'ignored' => $this->listingQuery($shopId, $activeOnly, '')->whereNotNull('ignored_at')->count(),
-                'not_listed' => $this->notListedQuery($shopId, '')->count(),
+                'ignored' => $this->listingQuery($shopIds, $activeOnly, '')->whereNotNull('ignored_at')->count(),
+                'not_listed' => $this->notListedQuery($shopIds, '')->count(),
             ];
 
             $rows = $tab === 'not_listed'
-                ? $this->notListedRows($shopId, $search, $perPage)
-                : $this->listingRows($shopId, $tab, $activeOnly, $search, $perPage, $suggestions);
+                ? $this->notListedRows($shopIds, $search, $perPage)
+                : $this->listingRows($shopIds, $shopsById, $tab, $activeOnly, $search, $perPage, $suggestions);
         }
 
         return Inertia::render('catalog/marketplace/product-matching', [
-            'shopGroups' => $groups,
+            'shops' => $shopRows->map(fn (array $shop) => [
+                'id' => $shop['id'],
+                'name' => $shop['name'],
+                'platform' => $shop['platform'],
+                'platform_label' => $shop['platform_label'],
+                'listing_count' => $shop['listing_count'],
+            ])->all(),
+            'platforms' => $this->platformOptions($shopRows),
+            // the KPI strip: the shops in the current platform / shop filter together
+            'totals' => [
+                'shops' => $scope->count(),
+                'listing_count' => $scope->sum('listing_count'),
+                'matched_count' => $scope->sum('matched_count'),
+                'ignored_count' => $scope->sum('ignored_count'),
+                'last_synced_at' => $scope->pluck('last_synced_at')->filter()->max(),
+                'failed_shops' => $scope->filter(fn (array $shop) => ($shop['last_run']['status'] ?? null) === MarketplaceListingSyncRun::STATUS_FAILED)
+                    ->map(fn (array $shop) => ['id' => $shop['id'], 'name' => $shop['name'], 'error' => $shop['last_run']['error']])
+                    ->values()->all(),
+            ],
             'filters' => $filters,
-            // selected listings per shop — the page says how many are in other shops
-            'selection' => $selected->countBy('sales_platform_shop_id')->all(),
             'summary' => $summary,
             'rows' => $rows,
-            'syncRuns' => $shopId ? MarketplaceListingSyncRun::where('sales_platform_shop_id', $shopId)
-                ->orderByDesc('started_at')->orderByDesc('id')->limit(10)->get()
-                ->map(fn (MarketplaceListingSyncRun $r) => $this->runPayload($r))->all() : [],
         ]);
     }
 
     /**
-     * Queues a listing re-sync (read-only marketplace calls + exact-SKU
-     * auto-match) for one shop, or for every shop the user can access.
+     * @param  list<int>  $shopIds
      */
-    public function sync(Request $request): RedirectResponse
-    {
-        $validated = $request->validate([
-            'shop_id' => ['nullable', 'integer', 'exists:sales_platform_shops,id'],
-        ]);
-
-        $shops = $this->accessibleShops($request);
-        if (! empty($validated['shop_id'])) {
-            $shops = $shops->where('id', (int) $validated['shop_id'])->values();
-            if ($shops->isEmpty()) {
-                abort(403);
-            }
-        }
-
-        // a shop whose sync is already running (button pressed twice, or the
-        // nightly run is on it right now) isn't queued again
-        $busy = $shops->filter(fn (SalesPlatformShop $shop) => $this->runner->isRunning($shop->id))->values();
-        if ($busy->count() === $shops->count()) {
-            return back()->with('warning', $shops->count() === 1
-                ? "กำลังซิงค์ร้าน {$shops->first()->name} อยู่ — รอให้เสร็จแล้วรีเฟรชหน้านี้"
-                : 'ทุกร้านกำลังซิงค์อยู่ — รอให้เสร็จก่อน');
-        }
-        $shops = $shops->reject(fn (SalesPlatformShop $shop) => $busy->contains('id', $shop->id))->values();
-
-        foreach ($shops as $shop) {
-            SyncMarketplaceListingsJob::dispatch($shop->id);
-        }
-
-        $message = $shops->count() === 1
-            ? "เริ่มซิงค์ร้าน {$shops->first()->name} แล้ว — ข้อมูลจะอัปเดตเมื่อเสร็จ (อาจใช้เวลาหลายนาที) รีเฟรชหน้านี้เพื่อดูผล"
-            : "เริ่มซิงค์ {$shops->count()} ร้านแล้ว — ข้อมูลจะอัปเดตเมื่อเสร็จ (อาจใช้เวลาหลายนาที)";
-        if ($busy->isNotEmpty()) {
-            $message .= ' — ข้าม '.$busy->pluck('name')->implode(', ').' (กำลังซิงค์อยู่)';
-        }
-
-        return back()->with('success', $message);
-    }
-
-    /**
-     * @return Collection<int, SalesPlatformShop>
-     */
-    private function accessibleShops(Request $request): Collection
-    {
-        $user = $request->user();
-
-        return SalesPlatformShop::with('platform:id,name')
-            ->orderBy('name')
-            ->get(['id', 'name', 'sales_platform_id', 'lazada_seller_account_id', 'shopee_seller_account_id', 'tiktok_seller_account_id', 'marketplace_token_id', 'marketplace_shop_id'])
-            ->filter(fn (SalesPlatformShop $shop) => MarketplaceListingFetcherResolver::platformKey($shop) !== null
-                && $user?->canAccessShop($shop))
-            ->values();
-    }
-
-    private function listingQuery(int $shopId, bool $activeOnly, string $search): Builder
+    private function listingQuery(array $shopIds, bool $activeOnly, string $search): Builder
     {
         return MarketplaceListing::query()
-            ->where('marketplace_listings.sales_platform_shop_id', $shopId)
+            ->whereIn('marketplace_listings.sales_platform_shop_id', $shopIds)
             ->when($this->onlyIds !== null, fn ($q) => $q->whereIn('marketplace_listings.id', $this->onlyIds))
             ->when($activeOnly, fn ($q) => $q->where('marketplace_listings.is_active', true))
             ->when($search !== '', function ($q) use ($search) {
@@ -260,18 +176,21 @@ class ProductMatchingController extends Controller
     }
 
     /**
+     * @param  list<int>  $shopIds
+     * @param  Collection<int, array<string, mixed>>  $shopsById  shop rows (shopRows()) by id
      * @param  array<int, list<array<string, mixed>>>  $suggestions  listing id => suggestions (unmatched queue only)
      */
-    private function listingRows(int $shopId, string $tab, bool $activeOnly, string $search, int $perPage, array $suggestions)
+    private function listingRows(array $shopIds, Collection $shopsById, string $tab, bool $activeOnly, string $search, int $perPage, array $suggestions)
     {
-        $query = $this->listingQuery($shopId, $activeOnly, $search)
+        $query = $this->listingQuery($shopIds, $activeOnly, $search)
             ->with(['product:id,sku,parent_id', 'product.parent:id,sku', 'components.product:id,sku', 'ignoredBy:id,name'])
             ->when($tab === 'matched', fn ($q) => $q->linked())
             ->when($tab === 'unmatched', fn ($q) => $q->unlinked())
             ->when($tab === 'suggested', fn ($q) => $q->unlinked()->whereIn('marketplace_listings.id', array_keys($suggestions) ?: [0]))
             ->when($tab === 'ignored', fn ($q) => $q->whereNotNull('marketplace_listings.ignored_at'))
-            ->orderBy('seller_sku')
-            ->orderBy('id');
+            ->orderBy('marketplace_listings.seller_sku')
+            ->orderBy('marketplace_listings.sales_platform_shop_id')
+            ->orderBy('marketplace_listings.id');
 
         $paginator = $query->paginate($perPage)->withQueryString();
         $page = $paginator->getCollection();
@@ -286,14 +205,19 @@ class ProductMatchingController extends Controller
         // preselect it; platform category tables are keyed by the platform's own id
         $categoryByItem = $tab === 'matched'
             ? MarketplaceListingDetail::query()
-                ->where('sales_platform_shop_id', $shopId)
+                ->whereIn('sales_platform_shop_id', $page->pluck('sales_platform_shop_id')->unique()->values())
                 ->whereIn('item_id', $page->pluck('item_id')->unique()->values())
                 ->whereNotNull('category_id')
-                ->pluck('category_id', 'item_id')
+                ->get(['sales_platform_shop_id', 'item_id', 'category_id'])
+                ->mapWithKeys(fn (MarketplaceListingDetail $d) => [$d->sales_platform_shop_id.':'.$d->item_id => $d->category_id])
             : collect();
 
         return $paginator->through(fn (MarketplaceListing $l) => [
             'id' => $l->id,
+            'shop_id' => $l->sales_platform_shop_id,
+            'shop_name' => $shopsById[$l->sales_platform_shop_id]['name'] ?? null,
+            'platform' => $shopsById[$l->sales_platform_shop_id]['platform'] ?? $l->platform,
+            'platform_label' => $shopsById[$l->sales_platform_shop_id]['platform_label'] ?? $l->platform,
             'item_id' => $l->item_id,
             'variant_id' => $l->variant_id,
             'seller_sku' => $l->seller_sku,
@@ -319,7 +243,9 @@ class ProductMatchingController extends Controller
                 ],
             ] : null,
             'pack_quantity' => $l->pack_quantity,
-            'listing_category_id' => ctype_digit((string) $categoryByItem->get($l->item_id)) ? (int) $categoryByItem->get($l->item_id) : null,
+            'listing_category_id' => ctype_digit((string) $categoryByItem->get($l->sales_platform_shop_id.':'.$l->item_id))
+                ? (int) $categoryByItem->get($l->sales_platform_shop_id.':'.$l->item_id)
+                : null,
             'components' => $l->components->filter(fn ($c) => $c->product !== null)->map(fn ($c) => [
                 'product_id' => $c->product_id,
                 'sku' => $c->product->sku,
@@ -345,14 +271,15 @@ class ProductMatchingController extends Controller
      * shop's unlinked queue, in ListingMatchSuggester's shape (type
      * 'similar', confidence always 'low') plus score / reasons.
      *
+     * @param  list<int>  $shopIds
      * @param  list<int>  $exclude  listings that already have a rule-based suggestion
      * @return array<int, list<array<string, mixed>>>
      */
-    private function scoreSuggestions(int $shopId, bool $activeOnly, int $minScore, array $exclude): array
+    private function scoreSuggestions(array $shopIds, bool $activeOnly, int $minScore, array $exclude): array
     {
         $rows = DB::table('marketplace_listing_suggestions as s')
             ->join('products', 'products.id', '=', 's.product_id')
-            ->whereIn('s.marketplace_listing_id', $this->listingQuery($shopId, $activeOnly, '')->unlinked()->select('marketplace_listings.id'))
+            ->whereIn('s.marketplace_listing_id', $this->listingQuery($shopIds, $activeOnly, '')->unlinked()->select('marketplace_listings.id'))
             ->when($exclude !== [], fn ($q) => $q->whereNotIn('s.marketplace_listing_id', $exclude))
             ->where('s.score', '>=', $minScore)
             ->orderBy('s.marketplace_listing_id')
@@ -376,27 +303,18 @@ class ProductMatchingController extends Controller
         return $out;
     }
 
-    private function runPayload(MarketplaceListingSyncRun $run): array
-    {
-        return [
-            'id' => $run->id,
-            'trigger' => $run->trigger,
-            'status' => $run->status,
-            'started_at' => $run->started_at,
-            'finished_at' => $run->finished_at,
-            'duration_ms' => $run->duration_ms,
-            'stats' => $run->stats,
-            'error' => $run->error,
-        ];
-    }
-
-    private function notListedQuery(int $shopId, string $search): Builder
+    /**
+     * PIM products with no listing on any of these shops.
+     *
+     * @param  list<int>  $shopIds
+     */
+    private function notListedQuery(array $shopIds, string $search): Builder
     {
         $nameAttrId = $search !== '' ? Attribute::idForCode('pname') : null;
 
         return Product::query()
             ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('marketplace_listings')
-                ->where('marketplace_listings.sales_platform_shop_id', $shopId)
+                ->whereIn('marketplace_listings.sales_platform_shop_id', $shopIds)
                 ->whereColumn('marketplace_listings.product_id', 'products.id'))
             ->when($search !== '', function ($q) use ($search, $nameAttrId) {
                 $like = '%'.addcslashes($search, '%_\\').'%';
@@ -412,9 +330,12 @@ class ProductMatchingController extends Controller
             });
     }
 
-    private function notListedRows(int $shopId, string $search, int $perPage)
+    /**
+     * @param  list<int>  $shopIds
+     */
+    private function notListedRows(array $shopIds, string $search, int $perPage)
     {
-        $paginator = $this->notListedQuery($shopId, $search)
+        $paginator = $this->notListedQuery($shopIds, $search)
             ->orderBy('products.sku')
             ->paginate($perPage, ['products.id', 'products.sku'])
             ->withQueryString();
@@ -437,6 +358,6 @@ class ProductMatchingController extends Controller
      */
     private function productNames(Collection $productIds): array
     {
-        return \App\Services\Catalog\ProductNameLookup::names($productIds);
+        return ProductNameLookup::names($productIds);
     }
 }

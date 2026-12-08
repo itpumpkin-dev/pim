@@ -1,6 +1,6 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { useFioriConfirm } from '@/components/fiori-message-box';
-import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
@@ -40,6 +40,7 @@ import {
 } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 
+import { PlatformBadge } from './listing-sync-ui';
 import { Body, Caption, HStack, TONE_TEXT } from './marketplace-ui';
 import { ProductMatchingDetailDialog } from './product-matching-detail-dialog';
 import { ProductMatchingLinkDialog } from './product-matching-link-dialog';
@@ -49,33 +50,22 @@ type Platform = 'lazada' | 'shopee' | 'tiktok' | 'woocommerce';
 type MatchTab = 'matched' | 'unmatched' | 'suggested' | 'ignored' | 'not_listed';
 type SuggestionType = 'normalized' | 'trimmed' | 'prefix' | 'pack' | 'bundle' | 'barcode' | 'similar';
 
-interface ShopRow {
+interface ShopOption {
     id: number;
     name: string;
     platform: Platform;
+    platform_label: string;
+    listing_count: number;
+}
+
+interface Totals {
+    shops: number;
     listing_count: number;
     matched_count: number;
     ignored_count: number;
-    active_count: number;
     last_synced_at: string | null;
-    last_run: SyncRun | null;
-}
-
-interface SyncRun {
-    id: number;
-    trigger: 'schedule' | 'manual' | 'command';
-    status: 'running' | 'success' | 'failed';
-    started_at: string;
-    finished_at: string | null;
-    duration_ms: number | null;
-    stats: Record<string, number | string> | null;
-    error: string | null;
-}
-
-interface ShopGroup {
-    platform: Platform;
-    label: string;
-    shops: ShopRow[];
+    /** shops in the filter whose last sync failed */
+    failed_shops: { id: number; name: string; error: string | null }[];
 }
 
 interface ProductRef {
@@ -106,6 +96,10 @@ interface Suggestion {
 
 interface ListingRow {
     id: number;
+    shop_id: number;
+    shop_name: string | null;
+    platform: Platform;
+    platform_label: string;
     item_id: string;
     variant_id: string;
     seller_sku: string | null;
@@ -145,6 +139,9 @@ interface Paginated<T> {
 }
 
 interface Filters {
+    /** '' = every platform */
+    platform: Platform | '';
+    /** null = every shop (of the platform) */
     shop_id: number | null;
     tab: MatchTab;
     search: string;
@@ -156,16 +153,16 @@ interface Filters {
 }
 
 interface Props {
-    shopGroups: ShopGroup[];
+    shops: ShopOption[];
+    platforms: { value: Platform; label: string }[];
+    totals: Totals;
     filters: Filters;
     summary: Record<MatchTab, number>;
     rows: Paginated<ListingRow | NotListedRow> | null;
-    syncRuns: SyncRun[];
-    /** shop id => how many of the picked listings (?ids=) are in that shop */
-    selection?: Record<string, number>;
 }
 
 const PAGE_URL = '/catalog/marketplace/product-matching';
+const SYNC_URL = '/catalog/marketplace/listing-sync';
 const TABS: MatchTab[] = ['matched', 'unmatched', 'suggested', 'ignored', 'not_listed'];
 const TAB_LABEL: Record<MatchTab, string> = {
     matched: 'ผูกแล้ว',
@@ -182,14 +179,6 @@ const MATCH_METHOD_LABEL: Record<NonNullable<ListingRow['match_method']>, string
     pushed: 'Pushed',
 };
 const MIN_SCORES = [0, 50, 60, 70, 80];
-const TRIGGER_LABEL: Record<SyncRun['trigger'], string> = { schedule: 'อัตโนมัติ (กลางคืน)', manual: 'กดซิงค์', command: 'คำสั่ง' };
-const RUN_STATUS_LABEL: Record<SyncRun['status'], string> = { running: 'กำลังซิงค์', success: 'สำเร็จ', failed: 'ล้มเหลว' };
-const formatDuration = (ms: number | null) => {
-    if (ms === null) return '—';
-    const s = Math.round(ms / 1000);
-    return s >= 60 ? `${Math.floor(s / 60)} นาที ${s % 60} วินาที` : `${s} วินาที`;
-};
-const runTagDesign = (status: SyncRun['status']) => (status === 'success' ? 'Positive' : status === 'failed' ? 'Negative' : 'Information');
 const CONFIDENCE_LABEL: Record<Suggestion['confidence'], string> = { high: 'มั่นใจสูง', medium: 'ปานกลาง', low: 'ต่ำ' };
 
 const formatDateTime = (value: string | null) => (value ? new Date(value).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
@@ -204,23 +193,23 @@ const suggestionTag = (s: Suggestion) => {
 };
 
 /**
- * "จับคู่สินค้า (Product Matching)": per shop, which marketplace listings are
+ * "จับคู่สินค้า (Product Matching)": the listings of every shop and platform in one
+ * table (platform / shop columns and filters) — which marketplace listings are
  * linked to PIM (auto by exact SKU, by hand, from a confirmed suggestion, as
  * a pack ×N or as a bundle), which aren't (with suggestions), which were
- * hidden, and which PIM products aren't listed on that shop. Data comes from
+ * hidden, and which PIM products aren't listed on those shops. Syncing and its
+ * history have their own pages (listing-sync.tsx / listing-sync-history.tsx). Data comes from
  * marketplace_listings — see ProductMatchingController /
  * ProductMatchingActionsController / ListingMatchSuggester. Every action here
  * only changes PIM's own link table, never the marketplace.
  */
-export default function ProductMatching({ shopGroups, filters, summary, rows, syncRuns, selection = {} }: Props) {
+export default function ProductMatching({ shops, platforms, totals, filters, summary, rows }: Props) {
     const { auth } = usePage<SharedData>().props;
     const permissions = auth.permissions || [];
-    const canSync = permissions.includes('products.edit_products');
     const canEditProducts = permissions.includes('products.edit_products');
     const canMatch = permissions.includes('products.edit_products');
 
     const [search, setSearch] = useState(filters.search ?? '');
-    const [syncing, setSyncing] = useState(false);
     const [busyId, setBusyId] = useState<number | null>(null);
     const [selected, setSelected] = useState<string[]>([]);
     const [bulkBusy, setBulkBusy] = useState(false);
@@ -228,13 +217,10 @@ export default function ProductMatching({ shopGroups, filters, summary, rows, sy
     const [detailTarget, setDetailTarget] = useState<ListingRow | null>(null);
     const [ignoreTarget, setIgnoreTarget] = useState<ListingRow | null>(null);
     const [ignoreReason, setIgnoreReason] = useState('');
-    const [historyOpen, setHistoryOpen] = useState(false);
     const firstRender = useRef(true);
     const { confirm, confirmElement } = useFioriConfirm();
 
-    const allShops = shopGroups.flatMap((group) => group.shops);
-    const shop = allShops.find((s) => s.id === filters.shop_id) ?? null;
-    const platformLabel = shopGroups.find((g) => g.platform === shop?.platform)?.label ?? '';
+    const shopOptions = filters.platform ? shops.filter((s) => s.platform === filters.platform) : shops;
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Catalog', href: '#' },
@@ -243,16 +229,17 @@ export default function ProductMatching({ shopGroups, filters, summary, rows, sy
         { title: 'จับคู่สินค้า', href: PAGE_URL },
     ];
 
-    // selection only makes sense within one tab/page of one shop
+    // selection only makes sense within one tab/page of one filter
     useEffect(() => {
         setSelected([]);
-    }, [filters.shop_id, filters.tab, rows?.current_page]);
+    }, [filters.platform, filters.shop_id, filters.tab, rows?.current_page]);
 
     const visit = (overrides: Partial<Filters> & { page?: number }, options: { replace?: boolean } = {}) => {
         const next = { ...filters, search, ...overrides };
         router.get(
             PAGE_URL,
             {
+                platform: next.platform || undefined,
                 shop_id: next.shop_id ?? undefined,
                 tab: next.tab,
                 search: next.search || undefined,
@@ -275,12 +262,6 @@ export default function ProductMatching({ shopGroups, filters, summary, rows, sy
         return () => clearTimeout(timeout);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [search]);
-
-    const syncShop = () => {
-        if (!shop) return;
-        setSyncing(true);
-        router.post(PAGE_URL + '/sync', { shop_id: shop.id }, { preserveScroll: true, onFinish: () => setSyncing(false) });
-    };
 
     const postAction = (row: ListingRow, action: string, data: Record<string, unknown> = {}, onSuccess?: () => void) => {
         setBusyId(row.id);
@@ -323,18 +304,18 @@ export default function ProductMatching({ shopGroups, filters, summary, rows, sy
         );
     };
 
-    const matchedPct = shop && shop.listing_count > 0 ? Math.round((shop.matched_count / shop.listing_count) * 1000) / 10 : 0;
+    const matchedPct = totals.listing_count > 0 ? Math.round((totals.matched_count / totals.listing_count) * 1000) / 10 : 0;
 
     const kpis: { label: string; value: string; small?: boolean; tone?: keyof typeof TONE_TEXT }[] = [
-        { label: 'Listing ทั้งหมด', value: formatNumber(shop?.listing_count ?? 0) },
+        { label: 'Listing ทั้งหมด', value: formatNumber(totals.listing_count) },
         { label: 'ผูกแล้ว', value: `${matchedPct}%`, tone: matchedPct >= 90 ? 'success' : matchedPct > 0 ? 'warning' : undefined },
         {
             label: 'ยังไม่มีคู่',
-            value: formatNumber(shop ? shop.listing_count - shop.matched_count - shop.ignored_count : 0),
+            value: formatNumber(Math.max(0, totals.listing_count - totals.matched_count - totals.ignored_count)),
             tone: 'warning',
         },
         { label: 'PIM ที่ยังไม่ลงขาย', value: formatNumber(summary.not_listed) },
-        { label: 'ซิงค์ล่าสุด', value: formatDateTime(shop?.last_synced_at ?? null), small: true },
+        { label: 'ซิงค์ล่าสุด', value: formatDateTime(totals.last_synced_at), small: true },
     ];
 
     const listingCell = (row: ListingRow) => (
@@ -482,8 +463,8 @@ export default function ProductMatching({ shopGroups, filters, summary, rows, sy
                 <Button
                     design="Transparent"
                     icon="action"
-                    tooltip={`เปิดบน ${platformLabel}`}
-                    accessibleName={`Open on ${platformLabel}`}
+                    tooltip={`เปิดบน ${row.platform_label}`}
+                    accessibleName={`Open on ${row.platform_label}`}
                     onClick={() => window.open(row.url ?? undefined, '_blank', 'noopener,noreferrer')}
                 />
             )}
@@ -528,14 +509,14 @@ export default function ProductMatching({ shopGroups, filters, summary, rows, sy
     // เฉพาะการผูกแบบสินค้าเดียว (bundle มีหลายสินค้า เลยไม่มีปุ่มนี้)
     const mappingButton = (row: ListingRow) => {
         const target = row.product?.mapping_product;
-        if (!target || !shop) return null;
-        const url = `/catalog/marketplace/${shop.platform}/products?search=${encodeURIComponent(target.sku)}&open=${target.id}${row.listing_category_id ? `&category=${row.listing_category_id}` : ''}`;
+        if (!target) return null;
+        const url = `/catalog/marketplace/${row.platform}/products?search=${encodeURIComponent(target.sku)}&open=${target.id}${row.listing_category_id ? `&category=${row.listing_category_id}` : ''}`;
 
         return (
             <Button
                 design="Transparent"
                 icon="map-2"
-                tooltip={`ไปหน้าแมพสินค้า (Product Mapping) บน ${platformLabel}`}
+                tooltip={`ไปหน้าแมพสินค้า (Product Mapping) บน ${row.platform_label}`}
                 accessibleName="ไปหน้าแมพสินค้า"
                 onClick={() => router.visit(url)}
             />
@@ -581,6 +562,17 @@ export default function ProductMatching({ shopGroups, filters, summary, rows, sy
             </div>
         ) : null;
 
+    const shopColumns: FioriResponsiveColumn<ListingRow>[] = [
+        {
+            key: 'platform',
+            header: 'แพลตฟอร์ม',
+            priority: 'medium',
+            minWidth: 110,
+            render: (row) => <PlatformBadge platform={row.platform} label={row.platform_label} />,
+        },
+        { key: 'shop', header: 'ร้าน', priority: 'high', minWidth: 150, render: (row) => <Body>{row.shop_name ?? '—'}</Body> },
+    ];
+
     const commonListingColumns: FioriResponsiveColumn<ListingRow>[] = [
         { key: 'status', header: 'สถานะ', priority: 'low', minWidth: 110, render: statusCell },
         { key: 'price', header: 'ราคา', priority: 'low', align: 'right', minWidth: 90, render: (row) => <Body>{row.price ?? '—'}</Body> },
@@ -589,7 +581,8 @@ export default function ProductMatching({ shopGroups, filters, summary, rows, sy
     ];
 
     const matchedColumns: FioriResponsiveColumn<ListingRow>[] = [
-        { key: 'listing', header: `Listing บน ${platformLabel}`, priority: 'always', minWidth: 260, render: listingCell },
+        ...shopColumns,
+        { key: 'listing', header: 'Listing', priority: 'always', minWidth: 260, render: listingCell },
         { key: 'product', header: 'สินค้าใน PIM', priority: 'high', minWidth: 200, render: linkedCell },
         {
             key: 'match',
@@ -616,14 +609,16 @@ export default function ProductMatching({ shopGroups, filters, summary, rows, sy
     ];
 
     const unmatchedColumns: FioriResponsiveColumn<ListingRow>[] = [
-        { key: 'listing', header: `Listing บน ${platformLabel}`, priority: 'always', minWidth: 260, render: listingCell },
+        ...shopColumns,
+        { key: 'listing', header: 'Listing', priority: 'always', minWidth: 260, render: listingCell },
         { key: 'suggestion', header: 'คำแนะนำ', priority: 'high', minWidth: 280, render: suggestionCell },
         { key: 'actions', header: '', popinText: 'จัดการ', priority: 'high', minWidth: 240, render: unmatchedActions },
         ...commonListingColumns,
     ];
 
     const ignoredColumns: FioriResponsiveColumn<ListingRow>[] = [
-        { key: 'listing', header: `Listing บน ${platformLabel}`, priority: 'always', minWidth: 260, render: listingCell },
+        ...shopColumns,
+        { key: 'listing', header: 'Listing', priority: 'always', minWidth: 260, render: listingCell },
         {
             key: 'reason',
             header: 'เหตุผลที่ซ่อน',
@@ -664,47 +659,38 @@ export default function ProductMatching({ shopGroups, filters, summary, rows, sy
             <Head title="จับคู่สินค้า (Product Matching)" />
             <ListReportPage
                 title="จับคู่สินค้า (Product Matching)"
-                description="Listing จริงบนแต่ละร้าน เทียบกับสินค้าใน PIM — จับคู่อัตโนมัติด้วย SKU ที่ตรงกัน พร้อมคำแนะนำสำหรับแพ็ก / ชุดรวม / SKU ใกล้เคียง (แก้เฉพาะข้อมูลใน PIM ไม่แก้อะไรบนร้าน)"
+                description="Listing จริงของทุกร้านทุกแพลตฟอร์ม เทียบกับสินค้าใน PIM — จับคู่อัตโนมัติด้วย SKU ที่ตรงกัน พร้อมคำแนะนำสำหรับแพ็ก / ชุดรวม / SKU ใกล้เคียง (แก้เฉพาะข้อมูลใน PIM ไม่แก้อะไรบนร้าน)"
                 actions={
                     <>
-                        {shop?.last_run && (
-                            <Tag
-                                design={runTagDesign(shop.last_run.status)}
-                                title={
-                                    shop.last_run.error ??
-                                    `${TRIGGER_LABEL[shop.last_run.trigger]} · เริ่ม ${formatDateTime(shop.last_run.started_at)} · ใช้เวลา ${formatDuration(shop.last_run.duration_ms)}`
-                                }
-                            >
-                                ซิงค์ล่าสุด: {RUN_STATUS_LABEL[shop.last_run.status]} ·{' '}
-                                {formatDateTime(shop.last_run.finished_at ?? shop.last_run.started_at)}
-                                {shop.last_run.duration_ms !== null ? ` · ${formatDuration(shop.last_run.duration_ms)}` : ''}
-                            </Tag>
-                        )}
-                        {shop && (
-                            <Button design="Transparent" icon="history" onClick={() => setHistoryOpen(true)}>
-                                ประวัติการซิงค์
-                            </Button>
-                        )}
-                        {canSync && shop && (
-                            <Button design="Emphasized" icon="synchronize" disabled={syncing} loading={syncing} loadingDelay={0} onClick={syncShop}>
-                                ซิงค์ร้านนี้
-                            </Button>
-                        )}
+                        <Button design="Transparent" icon="history" onClick={() => router.visit(`${SYNC_URL}/history`)}>
+                            ประวัติการซิงค์
+                        </Button>
+                        <Button design="Transparent" icon="synchronize" onClick={() => router.visit(SYNC_URL)}>
+                            ซิงค์สินค้า
+                        </Button>
                     </>
                 }
                 filterBar={
-                    allShops.length > 0 && (
+                    shops.length > 0 && (
                         <SearchFilterBar
                             id="product-matching"
                             search={search}
                             onSearchChange={setSearch}
                             searchPlaceholder={filters.tab === 'not_listed' ? 'ค้นหา SKU หรือชื่อสินค้า...' : 'ค้นหา SKU, ชื่อ หรือ Item ID...'}
-                            activeCount={(filters.active_only ? 1 : 0) + (filters.min_score ? 1 : 0)}
-                            variantValue={{ shop_id: filters.shop_id ?? null, active_only: filters.active_only, min_score: filters.min_score ?? 0 }}
-                            variantStandard={{ shop_id: filters.shop_id ?? null, active_only: false, min_score: 0 }}
+                            activeCount={
+                                (filters.platform ? 1 : 0) + (filters.shop_id ? 1 : 0) + (filters.active_only ? 1 : 0) + (filters.min_score ? 1 : 0)
+                            }
+                            variantValue={{
+                                platform: filters.platform,
+                                shop_id: filters.shop_id ?? null,
+                                active_only: filters.active_only,
+                                min_score: filters.min_score ?? 0,
+                            }}
+                            variantStandard={{ platform: '', shop_id: null, active_only: false, min_score: 0 }}
                             onApplyVariant={(v) =>
                                 visit({
-                                    shop_id: typeof v.shop_id === 'number' ? v.shop_id : filters.shop_id,
+                                    platform: typeof v.platform === 'string' ? (v.platform as Platform | '') : '',
+                                    shop_id: typeof v.shop_id === 'number' ? v.shop_id : null,
                                     active_only: Boolean(v.active_only),
                                     min_score: typeof v.min_score === 'number' ? v.min_score : 0,
                                     page: 1,
@@ -712,28 +698,54 @@ export default function ProductMatching({ shopGroups, filters, summary, rows, sy
                             }
                             filters={
                                 <>
-                                    <FilterGroupItem filterKey="shop_id" label="ร้าน" required>
+                                    <FilterGroupItem filterKey="platform" label="แพลตฟอร์ม" active={filters.platform !== ''}>
                                         <Select
-                                            value={shop ? String(shop.id) : ''}
+                                            value={filters.platform}
+                                            accessibleName="แพลตฟอร์ม"
+                                            onChange={(e) => {
+                                                const platform = (e.detail.selectedOption.value ?? '') as Platform | '';
+                                                // a shop of another platform no longer applies
+                                                const keepShop = shops.some(
+                                                    (s) => s.id === filters.shop_id && (!platform || s.platform === platform),
+                                                );
+                                                visit({ platform, shop_id: keepShop ? filters.shop_id : null, page: 1 });
+                                            }}
+                                        >
+                                            <Option value="">ทุกแพลตฟอร์ม</Option>
+                                            {platforms.map((p) => (
+                                                <Option key={p.value} value={p.value}>
+                                                    {p.label}
+                                                </Option>
+                                            ))}
+                                        </Select>
+                                    </FilterGroupItem>
+                                    <FilterGroupItem filterKey="shop_id" label="ร้าน" active={filters.shop_id !== null}>
+                                        <Select
+                                            value={filters.shop_id ? String(filters.shop_id) : ''}
                                             accessibleName="ร้าน"
                                             onChange={(e) => {
                                                 const v = Number(e.detail.selectedOption.value);
-                                                if (v) visit({ shop_id: v, page: 1 });
+                                                visit({ shop_id: v || null, page: 1 });
                                             }}
                                         >
-                                            {shopGroups.map((group) => (
-                                                <OptionGroup key={group.platform} headerText={group.label}>
-                                                    {group.shops.map((s) => (
-                                                        <Option
-                                                            key={s.id}
-                                                            value={String(s.id)}
-                                                            additionalText={s.listing_count ? formatNumber(s.listing_count) : 'ยังไม่ซิงค์'}
-                                                        >
-                                                            {s.name}
-                                                        </Option>
-                                                    ))}
-                                                </OptionGroup>
-                                            ))}
+                                            <Option value="">ทุกร้าน</Option>
+                                            {platforms
+                                                .filter((p) => !filters.platform || p.value === filters.platform)
+                                                .map((p) => (
+                                                    <OptionGroup key={p.value} headerText={p.label}>
+                                                        {shopOptions
+                                                            .filter((s) => s.platform === p.value)
+                                                            .map((s) => (
+                                                                <Option
+                                                                    key={s.id}
+                                                                    value={String(s.id)}
+                                                                    additionalText={s.listing_count ? formatNumber(s.listing_count) : 'ยังไม่ซิงค์'}
+                                                                >
+                                                                    {s.name}
+                                                                </Option>
+                                                            ))}
+                                                    </OptionGroup>
+                                                ))}
                                         </Select>
                                     </FilterGroupItem>
                                     <FilterGroupItem filterKey="active_only" label="สถานะบนร้าน" active={filters.active_only}>
@@ -767,32 +779,26 @@ export default function ProductMatching({ shopGroups, filters, summary, rows, sy
                     )
                 }
             >
-                {allShops.length === 0 ? (
+                {shops.length === 0 ? (
                     <FioriMessageStrip severity="information">ไม่มีร้านที่คุณมีสิทธิ์เข้าถึง</FioriMessageStrip>
                 ) : (
                     <>
                         {filters.ids && filters.ids.length > 0 && (
                             <FioriMessageStrip severity="information">
-                                แสดงเฉพาะสินค้าที่เลือกมาจาก Marketplace Product Master — ร้านนี้ {selection[String(shop?.id)] ?? 0} จาก{' '}
-                                {filters.ids.length} รายการ
-                                {Object.entries(selection)
-                                    .filter(([id]) => Number(id) !== shop?.id)
-                                    .map(([id, count]) => `${allShops.find((s) => s.id === Number(id))?.name ?? 'ร้าน #' + id} ${count} รายการ`)
-                                    .join(', ')
-                                    .replace(/^(.+)$/, ' (อยู่ร้านอื่น: $1 — เลือกร้านด้านบนเพื่อดู)')}{' '}
+                                แสดงเฉพาะ {formatNumber(filters.ids.length)} รายการที่เลือกมาจาก Marketplace Product Master{' '}
                                 <Link onClick={() => visit({ ids: [] })}>แสดงทั้งหมด</Link>
                             </FioriMessageStrip>
                         )}
-                        {shop?.last_run?.status === 'failed' && shop.last_run.error && (
+                        {totals.failed_shops.length > 0 && (
                             <FioriMessageStrip severity="error">
-                                ซิงค์ล่าสุดล้มเหลว ({formatDateTime(shop.last_run.started_at)}): {shop.last_run.error}
+                                ซิงค์ล่าสุดล้มเหลว: {totals.failed_shops.map((f) => (f.error ? `${f.name} (${f.error})` : f.name)).join(', ')}{' '}
+                                <Link onClick={() => router.visit(SYNC_URL)}>ไปหน้าซิงค์สินค้า</Link>
                             </FioriMessageStrip>
                         )}
-                        {shop && shop.listing_count === 0 && (
+                        {totals.listing_count === 0 && (
                             <FioriMessageStrip severity="information">
-                                {canSync
-                                    ? 'ร้านนี้ยังไม่มีข้อมูล listing — กด "ซิงค์ร้านนี้" เพื่อดึงข้อมูลจากแพลตฟอร์ม (อ่านอย่างเดียว ไม่แก้ไขอะไรบนร้าน)'
-                                    : 'ร้านนี้ยังไม่มีข้อมูล listing — ให้ผู้มีสิทธิ์ซิงค์ดึงข้อมูลจากแพลตฟอร์มก่อน'}
+                                {totals.shops === 1 ? 'ร้านนี้' : 'ร้านที่เลือก'}ยังไม่มีข้อมูล listing — ซิงค์เพื่อดึงข้อมูลจากแพลตฟอร์มก่อน
+                                (อ่านอย่างเดียว ไม่แก้ไขอะไรบนร้าน) <Link onClick={() => router.visit(SYNC_URL)}>ไปหน้าซิงค์สินค้า</Link>
                             </FioriMessageStrip>
                         )}
                         <div className={pm.kpiGrid}>
@@ -960,70 +966,6 @@ export default function ProductMatching({ shopGroups, filters, summary, rows, sy
                         />
                     </div>
                 </div>
-            </Dialog>
-
-            <Dialog
-                open={historyOpen}
-                onClose={() => setHistoryOpen(false)}
-                style={{ width: 'min(760px, calc(100vw - 2rem))' }}
-                header={
-                    <div style={{ width: '100%', padding: '0.5rem 0' }}>
-                        <Title level="H5" size="H5" wrappingType="Normal">
-                            ประวัติการซิงค์
-                        </Title>
-                        <Body style={{ color: TONE_TEXT.neutral, marginTop: '0.125rem' }}>{shop?.name} · 10 ครั้งล่าสุด</Body>
-                    </div>
-                }
-                footer={
-                    <Bar
-                        design="Footer"
-                        endContent={
-                            <Button design="Transparent" onClick={() => setHistoryOpen(false)}>
-                                ปิด
-                            </Button>
-                        }
-                    />
-                }
-            >
-                {syncRuns.length === 0 ? (
-                    <Caption block>ยังไม่มีประวัติการซิงค์ของร้านนี้</Caption>
-                ) : (
-                    <FioriResponsiveTable
-                        variant="plain"
-                        columns={[
-                            { key: 'started', header: 'เริ่ม', render: (run) => formatDateTime(run.started_at) },
-                            { key: 'trigger', header: 'ที่มา', priority: 'medium', render: (run) => TRIGGER_LABEL[run.trigger] },
-                            {
-                                key: 'status',
-                                header: 'สถานะ',
-                                priority: 'high',
-                                render: (run) => (
-                                    <Tag design={runTagDesign(run.status)} title={run.error ?? undefined}>
-                                        {RUN_STATUS_LABEL[run.status]}
-                                    </Tag>
-                                ),
-                            },
-                            { key: 'duration', header: 'ใช้เวลา', priority: 'low', render: (run) => formatDuration(run.duration_ms) },
-                            {
-                                key: 'result',
-                                header: 'ผล',
-                                priority: 'medium',
-                                minWidth: '16rem',
-                                render: (run) =>
-                                    run.error ? (
-                                        <span style={{ color: TONE_TEXT.error }}>{run.error}</span>
-                                    ) : run.stats ? (
-                                        `ดึงมา ${run.stats.fetched ?? 0} · ผูกแล้ว ${run.stats.matched ?? 0} · ยังไม่มีคู่ ${run.stats.unmatched ?? 0}` +
-                                        (run.stats.score_suggested !== undefined ? ` · แนะนำจากชื่อ ${run.stats.score_suggested}` : '')
-                                    ) : (
-                                        '—'
-                                    ),
-                            },
-                        ]}
-                        rows={syncRuns}
-                        getRowKey={(run) => run.id}
-                    />
-                )}
             </Dialog>
 
             {confirmElement}

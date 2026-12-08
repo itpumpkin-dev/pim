@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Catalog\MarketplaceListingSyncController;
 use App\Http\Controllers\Catalog\ProductMatchingController;
 use App\Jobs\SyncMarketplaceListingsJob;
 use App\Models\MarketplaceListing;
@@ -74,19 +75,40 @@ test('index returns per-tab counts and rows for the selected shop', function () 
     expect(collect($props['rows']->items())->pluck('sku')->all())->toBe(['PMC-C']);
 });
 
+function pmcSync(User $user, array $data)
+{
+    $request = Request::create('/catalog/marketplace/listing-sync', 'POST', $data);
+    $request->setUserResolver(fn () => $user);
+    $request->setLaravelSession(app('session.store'));
+    test()->actingAs($user);
+
+    return app(MarketplaceListingSyncController::class)->sync($request);
+}
+
 test('sync queues one job for the requested shop', function () {
     Queue::fake();
     $user = User::factory()->create();
     $shop = pmcShop();
 
-    $request = Request::create('/catalog/marketplace/product-matching/sync', 'POST', ['shop_id' => $shop->id]);
-    $request->setUserResolver(fn () => $user);
-    $this->actingAs($user);
-    $response = app(ProductMatchingController::class)->sync($request);
+    $response = pmcSync($user, ['shop_id' => $shop->id]);
 
     expect($response->getStatusCode())->toBe(302);
     Queue::assertPushed(SyncMarketplaceListingsJob::class, 1);
     Queue::assertPushed(SyncMarketplaceListingsJob::class, fn ($job) => $job->shopId === $shop->id);
+});
+
+test('sync queues the ticked shops only', function () {
+    Queue::fake();
+    $user = User::factory()->create();
+    $a = pmcShop();
+    $b = pmcShop('Lazada');
+    pmcShop();
+
+    pmcSync($user, ['shop_ids' => [$a->id, $b->id]]);
+
+    Queue::assertPushed(SyncMarketplaceListingsJob::class, 2);
+    expect(Queue::pushed(SyncMarketplaceListingsJob::class)->pluck('shopId')->sort()->values()->all())
+        ->toBe(collect([$a->id, $b->id])->sort()->values()->all());
 });
 
 test('matched rows carry the parent product and the cached listing category for the Product Mapping link', function () {
@@ -108,7 +130,7 @@ test('matched rows carry the parent product and the cached listing category for 
         ->and($rows['11']['listing_category_id'])->toBeNull();
 });
 
-test('?ids= (picked on Marketplace Product Master) shows only those listings, opening their shop and tab', function () {
+test('?ids= (picked on Marketplace Product Master) shows only those listings, across shops', function () {
     $user = User::factory()->create();
     $shopA = pmcShop();
     $shopB = pmcShop();
@@ -117,20 +139,51 @@ test('?ids= (picked on Marketplace Product Master) shows only those listings, op
     pmcListing($shopA, ['item_id' => '2', 'seller_sku' => 'A2']);
     $pickedB = pmcListing($shopB, ['item_id' => '3', 'seller_sku' => 'B1', 'product_id' => $p->id, 'match_method' => 'manual']);
 
+    // one of them is linked → the matched tab; inactive not hidden
     $props = pmcProps($user, ['ids' => "{$picked->id},{$pickedB->id}"]);
-    expect($props['filters']['shop_id'])->toBeIn([$shopA->id, $shopB->id])
+    expect($props['filters']['shop_id'])->toBeNull()
         ->and($props['filters']['ids'])->toEqualCanonicalizing([$picked->id, $pickedB->id])
-        ->and($props['selection'])->toEqual([$shopA->id => 1, $shopB->id => 1]);
-
-    // shop A: the picked (inactive, unmatched) listing only — tab defaults to unmatched, inactive not hidden
-    $props = pmcProps($user, ['ids' => "{$picked->id},{$pickedB->id}", 'shop_id' => $shopA->id]);
-    expect($props['filters']['tab'])->toBe('unmatched')
+        ->and($props['filters']['tab'])->toBe('matched')
         ->and($props['filters']['active_only'])->toBeFalse()
-        ->and(collect($props['rows']->items())->pluck('item_id')->all())->toBe(['1'])
+        ->and(collect($props['rows']->items())->pluck('item_id')->all())->toBe(['3'])
         ->and($props['summary']['unmatched'])->toBe(1);
 
-    // shop B: the matched one → matched tab
-    $props = pmcProps($user, ['ids' => (string) $pickedB->id]);
-    expect($props['filters']['tab'])->toBe('matched')
-        ->and(collect($props['rows']->items())->pluck('item_id')->all())->toBe(['3']);
+    $props = pmcProps($user, ['ids' => "{$picked->id},{$pickedB->id}", 'tab' => 'unmatched']);
+    expect(collect($props['rows']->items())->pluck('item_id')->all())->toBe(['1']);
+
+    // only an unmatched one picked → the unmatched tab
+    $props = pmcProps($user, ['ids' => (string) $picked->id]);
+    expect($props['filters']['tab'])->toBe('unmatched');
+});
+
+test('without a shop every shop is listed, with its platform and shop; platform / shop filters narrow it', function () {
+    $user = User::factory()->create();
+    $shopee = pmcShop('Shopee');
+    $lazada = pmcShop('Lazada');
+    pmcListing($shopee, ['item_id' => '1', 'seller_sku' => 'PMC-ALL-1']);
+    pmcListing($lazada, ['item_id' => '2', 'seller_sku' => 'PMC-ALL-2', 'platform' => 'lazada']);
+
+    $props = pmcProps($user, ['tab' => 'unmatched', 'search' => 'PMC-ALL']);
+    $rows = collect($props['rows']->items())->keyBy('item_id');
+    expect($props['filters']['shop_id'])->toBeNull()
+        ->and($rows->keys()->map(fn ($k) => (string) $k)->sort()->values()->all())->toBe(['1', '2'])
+        ->and($rows['1']['platform'])->toBe('shopee')
+        ->and($rows['1']['platform_label'])->toBe('Shopee')
+        ->and($rows['1']['shop_name'])->toBe($shopee->name)
+        ->and($rows['2']['platform'])->toBe('lazada')
+        ->and($rows['2']['shop_id'])->toBe($lazada->id)
+        ->and(collect($props['platforms'])->pluck('value')->all())->toContain('lazada', 'shopee');
+
+    $props = pmcProps($user, ['tab' => 'unmatched', 'search' => 'PMC-ALL', 'platform' => 'lazada']);
+    expect(collect($props['rows']->items())->pluck('item_id')->all())->toBe(['2'])
+        ->and($props['filters']['platform'])->toBe('lazada');
+
+    $props = pmcProps($user, ['tab' => 'unmatched', 'search' => 'PMC-ALL', 'shop_id' => $shopee->id]);
+    expect(collect($props['rows']->items())->pluck('item_id')->all())->toBe(['1'])
+        ->and($props['totals']['shops'])->toBe(1);
+
+    // a shop outside the chosen platform is dropped, not mixed in
+    $props = pmcProps($user, ['tab' => 'unmatched', 'search' => 'PMC-ALL', 'platform' => 'lazada', 'shop_id' => $shopee->id]);
+    expect($props['filters']['shop_id'])->toBeNull()
+        ->and(collect($props['rows']->items())->pluck('item_id')->all())->toBe(['2']);
 });

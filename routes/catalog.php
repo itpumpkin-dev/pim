@@ -10,17 +10,18 @@ use App\Http\Controllers\Catalog\BomController;
 use App\Http\Controllers\Catalog\BrandController;
 use App\Http\Controllers\Catalog\BusinessTypeController;
 use App\Http\Controllers\Catalog\CategoryController;
-use App\Http\Controllers\Catalog\FamilyBindingController;
-use App\Http\Controllers\Catalog\ProductGroupFamilyController;
 use App\Http\Controllers\Catalog\CategoryFieldController;
 use App\Http\Controllers\Catalog\ChannelController;
 use App\Http\Controllers\Catalog\CommissionGroupController;
 use App\Http\Controllers\Catalog\CurrencyController;
+use App\Http\Controllers\Catalog\FamilyBindingController;
 use App\Http\Controllers\Catalog\LazadaAttributeMappingController;
 use App\Http\Controllers\Catalog\LazadaConnectionController;
 use App\Http\Controllers\Catalog\LazadaMasterProductsController;
 use App\Http\Controllers\Catalog\ListingImportController;
 use App\Http\Controllers\Catalog\MarketplaceAttributeMappingController;
+use App\Http\Controllers\Catalog\MarketplaceListingSyncController;
+use App\Http\Controllers\Catalog\MarketplaceProductMappingController;
 use App\Http\Controllers\Catalog\MarketplaceProductMasterController;
 use App\Http\Controllers\Catalog\MarketplaceSettingsController;
 use App\Http\Controllers\Catalog\MasterExportController;
@@ -29,6 +30,7 @@ use App\Http\Controllers\Catalog\PointController;
 use App\Http\Controllers\Catalog\ProductController;
 use App\Http\Controllers\Catalog\ProductGradeController;
 use App\Http\Controllers\Catalog\ProductGroupController;
+use App\Http\Controllers\Catalog\ProductGroupFamilyController;
 use App\Http\Controllers\Catalog\ProductMatchingActionsController;
 use App\Http\Controllers\Catalog\ProductMatchingController;
 use App\Http\Controllers\Catalog\ProductMatchingDetailController;
@@ -236,8 +238,13 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::get('marketplace', fn () => Inertia::render('catalog/marketplace/marketplace-hub'))->name('marketplace.hub')->middleware('permission:products,list_products');
     Route::get('marketplace/product-master', [MarketplaceProductMasterController::class, 'index'])->name('marketplace.productMaster')->middleware('permission:products,list_products');
     Route::get('marketplace/product-master/export', [MarketplaceProductMasterController::class, 'export'])->name('marketplace.productMaster.export')->middleware('permission:products,list_products');
+    // "สินค้า (Product Mapping)" ทุก platform ในตารางเดียว — ดู MarketplaceProductMappingController
+    Route::get('marketplace/product-mapping', [MarketplaceProductMappingController::class, 'index'])->name('marketplace.productMapping')->middleware('permission:products,list_products');
     Route::get('marketplace/product-matching', [ProductMatchingController::class, 'index'])->name('marketplace.productMatching')->middleware('permission:products,list_products');
-    Route::post('marketplace/product-matching/sync', [ProductMatchingController::class, 'sync'])->name('marketplace.productMatching.sync')->middleware('permission:products,edit_products');
+    // "ซิงค์สินค้ามาร์เก็ตเพลส" + "ประวัติการซิงค์สินค้ามาร์เก็ตเพลส" — ดู MarketplaceListingSyncController
+    Route::get('marketplace/listing-sync', [MarketplaceListingSyncController::class, 'index'])->name('marketplace.listingSync')->middleware('permission:products,list_products');
+    Route::get('marketplace/listing-sync/history', [MarketplaceListingSyncController::class, 'history'])->name('marketplace.listingSync.history')->middleware('permission:products,list_products');
+    Route::post('marketplace/listing-sync', [MarketplaceListingSyncController::class, 'sync'])->name('marketplace.listingSync.sync')->middleware('permission:products,edit_products');
     // phase 2 — ผูก/ชุดรวม/ยืนยันคำแนะนำ/ยกเลิกการผูก/ซ่อน (แก้แค่ DB ไม่ยิง API
     // marketplace) — ดู ProductMatchingActionsController
     Route::post('marketplace/product-matching/bulk-accept', [ProductMatchingActionsController::class, 'bulkAccept'])->name('marketplace.productMatching.bulkAccept')->middleware('permission:products,edit_products');
