@@ -489,7 +489,7 @@
     "useTemplateFromEmpty": "ตระกูลนี้ไม่มีกลุ่มหรือแอตทริบิวต์ให้คัดลอก",
     "useTemplateFromApply": "เพิ่มเข้าตระกูลนี้",
     "generateFromProductGroups": "สร้างตามกลุ่มสินค้า",
-    "generateFromProductGroupsDialogTitle": "สร้างตระกูลแอตทริบิวต์ตามกลุ่มสินค้า",
+    "generateFromProductGroupsDialogTitle": "สร้างตระกูลฯ กลุ่มสินค้า",
     "generateFromProductGroupsHelp": "เลือกกลุ่มสินค้า แล้วสร้างตระกูลแอตทริบิวต์เพิ่มเติมให้ทีละกลุ่มพร้อมกัน โดยตั้งชื่อตามรูปแบบด้านล่าง — จะเพิ่มต่อท้ายตระกูลเดิมที่กลุ่มนั้นมีอยู่แล้ว ไม่ได้แทนที่ตระกูลเดิม",
     "namePatternLabel": "รูปแบบชื่อ",
     "namePatternHelp": "ใช้ token {name} แทนตำแหน่งที่จะใส่ชื่อกลุ่มสินค้า เช่น \"สเปค-{name}\"",
