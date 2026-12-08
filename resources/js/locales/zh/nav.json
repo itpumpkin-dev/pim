@@ -58,5 +58,6 @@
     "quickCreateImport": "导入",
     "quickCreateExport": "导出",
     "quickCreateFamilyBinding": "按产品组绑定属性族",
-    "settings": "设置"
+    "settings": "设置",
+    "productGroupFamilies": "按产品组的属性族"
 }

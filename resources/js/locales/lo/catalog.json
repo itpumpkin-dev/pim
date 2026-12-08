@@ -402,5 +402,35 @@
         "availableEmpty": "No unassigned attributes",
         "noMatches": "No attributes match \"{{query}}\"",
         "hint": "Drag rows to reorder or move them between the tables — drag a group header to reorder groups, or select a row and use → ← ↑ ↓"
-    }
+    },
+    "productGroupFamilies": {
+        "title": "ລາຍການຕະກູນແອັດທຣິບິວຕາມກຸ່ມສິນຄ້າ",
+        "family": "ຕະກູນແອັດທຣິບິວ",
+        "search": "ຄົ້ນຫາຕະກູນແອັດທຣິບິວ ຫຼື ກຸ່ມສິນຄ້າ",
+        "binding": "ການຜູກກັບກຸ່ມ",
+        "bound": "ຜູກຢູ່",
+        "notBound": "ບໍ່ໄດ້ຜູກແລ້ວ — ຜູກໃໝ່",
+        "attributesCount": "ຈຳນວນແອັດທຣິບິວ",
+        "empty": "ຍັງບໍ່ມີຕະກູນແອັດທຣິບິວທີ່ສ້າງຕາມກຸ່ມສິນຄ້າ",
+        "confirmDelete": "ລຶບຕະກູນແອັດທຣິບິວ \"{{name}}\" ຂອງກຸ່ມສິນຄ້າ \"{{group}}\" ບໍ? ການຜູກກັບກຸ່ມສິນຄ້າຈະຫາຍໄປນຳ ແລະ ກູ້ຄືນບໍ່ໄດ້",
+        "stepSettings": "1. ຕັ້ງຊື່ ແລະ ແມ່ແບບ",
+        "stepGroups": "2. ເລືອກກຸ່ມສິນຄ້າ",
+        "stepGroupsHelp": "ແຕ່ລະກຸ່ມທີ່ເລືອກຈະໄດ້ຕະກູນໃໝ່ 1 ຕະກູນ ຕໍ່ທ້າຍຕະກູນເດີມ ປ້າຍສີສົ້ມໝາຍເຖິງກຸ່ມທີ່ເຄີຍສ້າງຕະກູນແລ້ວ",
+        "preview": "ຕົວຢ່າງຊື່",
+        "previewEmpty": "ເລືອກກຸ່ມສິນຄ້າເພື່ອເບິ່ງຕົວຢ່າງຊື່",
+        "hideGenerated": "ເຊື່ອງກຸ່ມທີ່ສ້າງຕະກູນແລ້ວ",
+        "generatedFamilies": "ຕະກູນທີ່ສ້າງແລ້ວ",
+        "groupsRequired": "ເລືອກກຸ່ມສິນຄ້າຢ່າງໜ້ອຍ 1 ກຸ່ມ",
+        "submit": "ສ້າງ {{count}} ຕະກູນ",
+        "groupsTitle": "ກຸ່ມສິນຄ້າ ({{count}})",
+        "loadedOf": "ໂຫຼດແລ້ວ {{loaded}} ຈາກ {{total}} ກຸ່ມ — ເລື່ອນຕາຕະລາງລົງເພື່ອໂຫຼດເພີ່ມ"
+    },
+    "exportSelectionSome": "ເລືອກໄວ້ {{count}} ລາຍການ — ສົ່ງອອກດ່ວນຈະສົ່ງອອກສະເພາະລາຍການທີ່ເລືອກ",
+    "exportSelectionSelectAll": "ເລືອກທັງໝົດ {{count}} ລາຍການທີ່ກົງກັບຕົວກັ່ນຕອງ",
+    "exportSelectionAllMatching": "ເລືອກສິນຄ້າທັງໝົດ {{count}} ລາຍການທີ່ກົງກັບຕົວກັ່ນຕອງແລ້ວ — ສົ່ງອອກດ່ວນຈະສົ່ງອອກທັງໝົດນີ້",
+    "exportSelectionClear": "ລ້າງການເລືອກ",
+    "exportSelectedTooltip": "ສົ່ງອອກທີ່ເລືອກ ({{count}} ລາຍການ)",
+    "exportScopeLabel": "ສິນຄ້າທີ່ສົ່ງອອກ",
+    "exportScopeSelected": "ລາຍການທີ່ເລືອກ ({{count}})",
+    "exportScopeAllMatching": "ທັງໝົດທີ່ກົງກັບຕົວກັ່ນຕອງ ({{count}})"
 }

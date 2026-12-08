@@ -35,5 +35,6 @@
     "quickCreateImport": "Import",
     "quickCreateExport": "Export",
     "quickCreateFamilyBinding": "Family binding by product group",
-    "settings": "Settings"
+    "settings": "Settings",
+    "productGroupFamilies": "ຕະກູນແອັດທຣິບິວຕາມກຸ່ມສິນຄ້າ"
 }

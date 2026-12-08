@@ -402,5 +402,35 @@
         "availableEmpty": "No unassigned attributes",
         "noMatches": "No attributes match \"{{query}}\"",
         "hint": "Drag rows to reorder or move them between the tables — drag a group header to reorder groups, or select a row and use → ← ↑ ↓"
-    }
+    },
+    "productGroupFamilies": {
+        "title": "商品グループ別属性ファミリー一覧",
+        "family": "属性ファミリー",
+        "search": "属性ファミリーまたは商品グループを検索",
+        "binding": "グループへの紐付け",
+        "bound": "紐付け済み",
+        "notBound": "未紐付け — 再度紐付け",
+        "attributesCount": "属性数",
+        "empty": "商品グループ別に作成された属性ファミリーはまだありません",
+        "confirmDelete": "商品グループ「{{group}}」の属性ファミリー「{{name}}」を削除しますか？商品グループとの紐付けも削除され、元に戻せません。",
+        "stepSettings": "1. 名前とテンプレート",
+        "stepGroups": "2. 商品グループを選択",
+        "stepGroupsHelp": "選択した各グループに新しいファミリーが1つ作成され、既存のファミリーの後ろに追加されます。オレンジのタグは作成済みのグループです。",
+        "preview": "名前のプレビュー",
+        "previewEmpty": "商品グループを選択すると名前をプレビューできます",
+        "hideGenerated": "作成済みのグループを非表示",
+        "generatedFamilies": "作成済みファミリー",
+        "groupsRequired": "商品グループを1つ以上選択してください",
+        "submit": "{{count}} 件のファミリーを作成",
+        "groupsTitle": "商品グループ ({{count}})",
+        "loadedOf": "{{total}} 件中 {{loaded}} 件を読み込み済み — 表をスクロールすると続きを読み込みます"
+    },
+    "exportSelectionSome": "{{count}} 件選択中 — クイックエクスポートは選択した商品のみを出力します",
+    "exportSelectionSelectAll": "フィルターに一致する {{count}} 件をすべて選択",
+    "exportSelectionAllMatching": "フィルターに一致する {{count}} 件をすべて選択しました — クイックエクスポートはすべてを出力します",
+    "exportSelectionClear": "選択を解除",
+    "exportSelectedTooltip": "選択をエクスポート ({{count}} 件)",
+    "exportScopeLabel": "エクスポートする商品",
+    "exportScopeSelected": "選択した商品 ({{count}})",
+    "exportScopeAllMatching": "フィルターに一致するすべて ({{count}})"
 }

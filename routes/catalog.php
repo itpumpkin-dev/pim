@@ -11,6 +11,7 @@ use App\Http\Controllers\Catalog\BrandController;
 use App\Http\Controllers\Catalog\BusinessTypeController;
 use App\Http\Controllers\Catalog\CategoryController;
 use App\Http\Controllers\Catalog\FamilyBindingController;
+use App\Http\Controllers\Catalog\ProductGroupFamilyController;
 use App\Http\Controllers\Catalog\CategoryFieldController;
 use App\Http\Controllers\Catalog\ChannelController;
 use App\Http\Controllers\Catalog\CommissionGroupController;
@@ -443,6 +444,8 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // tree. `{category}` route-model-binds to Category; the controller 404s
     // any row that isn't a depth-3 node.
     // ตั้งค่าผูกตระกูลแอตทริบิวต์ตามกลุ่มสินค้า — สิทธิ์เดียวกับแท็บ "จัดการ" ของหน้าตระกูลแอตทริบิวต์
+    Route::get('product-group-families', [ProductGroupFamilyController::class, 'index'])->name('productGroupFamilies.index')->middleware('permission:attribute_families,list_attribute_families');
+    Route::get('product-group-families/create', [ProductGroupFamilyController::class, 'create'])->name('productGroupFamilies.create')->middleware('permission:attribute_families,create_attribute_families');
     Route::get('family-bindings', [FamilyBindingController::class, 'index'])->name('familyBindings.index')->middleware('permission:attribute_families,list_attribute_families');
     Route::get('family-bindings/create', [FamilyBindingController::class, 'create'])->name('familyBindings.create')->middleware('permission:attribute_families,assign_default_family');
     Route::post('family-bindings', [FamilyBindingController::class, 'store'])->name('familyBindings.store')->middleware('permission:attribute_families,assign_default_family');

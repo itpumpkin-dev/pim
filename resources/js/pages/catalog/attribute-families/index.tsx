@@ -21,7 +21,6 @@ import '@ui5/webcomponents-icons/dist/sys-last-page.js';
 import { Button, FlexBox, Tab, TabContainer, Text } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BulkGenerateDialog } from './bulk-generate-dialog';
 import { ManageDefaultsTab } from './manage-defaults-tab';
 
 interface GridColumn {
@@ -91,7 +90,6 @@ export default function AttributeFamilyIndex({ gridConfig, gridData, filters, ot
     const [duplicateFamilyId, setDuplicateFamilyId] = useState<number | null>(null);
     const [duplicating, setDuplicating] = useState(false);
     const [activeFilters, setActiveFilters] = useState<Record<string, FilterValue>>(filters.filters ?? {});
-    const [bulkGenerateOpen, setBulkGenerateOpen] = useState(false);
     const [tab, setTab] = useState<'list' | 'manage'>('list');
     const firstRender = useRef(true);
 
@@ -204,13 +202,11 @@ export default function AttributeFamilyIndex({ gridConfig, gridData, filters, ot
             <ListReportPage
                 title={tCatalog('attributeFamiliesTitle')}
                 actions={
+                    // "create by product group" lives on its own page: รายการตระกูลแอตทริบิวต์ตามกลุ่มสินค้า
                     canCreate && (
-                        <>
-                            <Button onClick={() => setBulkGenerateOpen(true)}>{tCatalog('generateFromProductGroups')}</Button>
-                            <Button design="Emphasized" icon="add" onClick={() => router.visit('/catalog/attributeFamilies/create')}>
-                                {tCatalog('createAttributeFamily')}
-                            </Button>
-                        </>
+                        <Button design="Emphasized" icon="add" onClick={() => router.visit('/catalog/attributeFamilies/create')}>
+                            {tCatalog('createAttributeFamily')}
+                        </Button>
                     )
                 }
                 filterBar={
@@ -328,8 +324,6 @@ export default function AttributeFamilyIndex({ gridConfig, gridData, filters, ot
             >
                 {tCatalog('confirmDuplicateAttributeFamilyMessage')}
             </FioriMessageBox>
-
-            <BulkGenerateDialog open={bulkGenerateOpen} onClose={() => setBulkGenerateOpen(false)} otherFamilies={otherFamilies} />
         </AppLayout>
     );
 }

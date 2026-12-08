@@ -402,5 +402,35 @@
         "availableEmpty": "No unassigned attributes",
         "noMatches": "No attributes match \"{{query}}\"",
         "hint": "Drag rows to reorder or move them between the tables — drag a group header to reorder groups, or select a row and use → ← ↑ ↓"
-    }
+    },
+    "productGroupFamilies": {
+        "title": "Famílias de atributos por grupo de produtos",
+        "family": "Família de atributos",
+        "search": "Pesquisar famílias de atributos ou grupos de produtos",
+        "binding": "Vinculada ao grupo",
+        "bound": "Vinculada",
+        "notBound": "Não vinculada — vincular novamente",
+        "attributesCount": "Atributos",
+        "empty": "Ainda não há famílias de atributos criadas por grupo de produtos",
+        "confirmDelete": "Excluir a família de atributos \"{{name}}\" do grupo de produtos \"{{group}}\"? O vínculo com o grupo também é removido. Não pode ser desfeito.",
+        "stepSettings": "1. Nome e modelo",
+        "stepGroups": "2. Escolher grupos de produtos",
+        "stepGroupsHelp": "Cada grupo escolhido recebe uma nova família, adicionada após as que já tem. Uma etiqueta laranja indica um grupo que já tem uma família gerada.",
+        "preview": "Prévia do nome",
+        "previewEmpty": "Escolha grupos de produtos para ver os nomes",
+        "hideGenerated": "Ocultar grupos que já têm uma família gerada",
+        "generatedFamilies": "Famílias geradas",
+        "groupsRequired": "Escolha pelo menos um grupo de produtos",
+        "submit": "Criar {{count}} famílias",
+        "groupsTitle": "Grupos de produtos ({{count}})",
+        "loadedOf": "Carregados {{loaded}} de {{total}} grupos — role a tabela para carregar mais"
+    },
+    "exportSelectionSome": "{{count}} selecionados — a exportação rápida exporta apenas os selecionados",
+    "exportSelectionSelectAll": "Selecionar todos os {{count}} produtos que correspondem ao filtro",
+    "exportSelectionAllMatching": "Todos os {{count}} produtos que correspondem ao filtro estão selecionados — a exportação rápida exporta todos",
+    "exportSelectionClear": "Limpar seleção",
+    "exportSelectedTooltip": "Exportar selecionados ({{count}})",
+    "exportScopeLabel": "Produtos a exportar",
+    "exportScopeSelected": "Selecionados ({{count}})",
+    "exportScopeAllMatching": "Todos que correspondem ao filtro ({{count}})"
 }

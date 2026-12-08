@@ -158,11 +158,11 @@ class AttributeFamilyController extends Controller
         $this->syncTranslations($family, $translations);
 
         $newTranslations = $this->currentTranslations($family);
-        if (!empty($newTranslations)) {
+        if (! empty($newTranslations)) {
             AuditLog::record('labels_set', $family, null, $newTranslations);
         }
 
-        if (!empty($validated['group_attributes'])) {
+        if (! empty($validated['group_attributes'])) {
             foreach ($validated['group_attributes'] as $index => $item) {
                 FamilyAttribute::create([
                     'family_id' => $family->id,
@@ -174,7 +174,7 @@ class AttributeFamilyController extends Controller
         }
 
         $newAssignments = $this->familyAttributesSnapshot($family->id);
-        if (!empty($newAssignments)) {
+        if (! empty($newAssignments)) {
             AuditLog::record('attributes_set', $family, null, ['attributes' => $newAssignments]);
         }
 
@@ -293,7 +293,7 @@ class AttributeFamilyController extends Controller
         // ซิงก์ความสัมพันธ์ pivot ของ family_attributes ให้ตรงกับข้อมูลใหม่
         FamilyAttribute::where('family_id', $attributeFamily->id)->delete();
 
-        if (!empty($validated['group_attributes'])) {
+        if (! empty($validated['group_attributes'])) {
             foreach ($validated['group_attributes'] as $index => $item) {
                 FamilyAttribute::create([
                     'family_id' => $attributeFamily->id,
@@ -616,15 +616,25 @@ class AttributeFamilyController extends Controller
             $perPage = 15;
         }
 
-        $groups = $this->productGroupsForBulkGenerateQuery($request->input('search'))
+        $groups = $this->productGroupsForBulkGenerateQuery($request->input('search'), $request->boolean('without_generated'))
             ->paginate($perPage)
             ->withQueryString();
 
+        // families already generated for each group — the page flags them so a group isn't generated twice by mistake
+        $generated = AttributeFamily::whereIn('product_group_id', $groups->getCollection()->pluck('id'))
+            ->get(['id', 'code', 'name', 'product_group_id'])
+            ->groupBy('product_group_id');
+
         $groups->getCollection()->transform(fn (Category $group) => [
             'id' => $group->id,
+            'code' => $group->code,
             'name' => $group->name,
             'subcategory_name' => $group->parent?->name,
             'category_name' => $group->parent?->parent?->name,
+            'generated_families' => $generated->get($group->id, collect())
+                ->map(fn (AttributeFamily $f) => ['id' => $f->id, 'code' => $f->code, 'name' => $f->name])
+                ->values()
+                ->all(),
         ]);
 
         return response()->json($groups);
@@ -638,13 +648,13 @@ class AttributeFamilyController extends Controller
      */
     public function productGroupsForBulkGenerateIds(Request $request): JsonResponse
     {
-        $ids = $this->productGroupsForBulkGenerateQuery($request->input('search'))
+        $ids = $this->productGroupsForBulkGenerateQuery($request->input('search'), $request->boolean('without_generated'))
             ->pluck('categories.id');
 
         return response()->json(['ids' => $ids]);
     }
 
-    private function productGroupsForBulkGenerateQuery(?string $search): Builder
+    private function productGroupsForBulkGenerateQuery(?string $search, bool $withoutGenerated = false): Builder
     {
         return Category::query()
             ->select('categories.*')
@@ -659,6 +669,9 @@ class AttributeFamilyController extends Controller
                         ->orWhereHas('translations', fn ($tq) => $tq->where('label', 'ilike', "%{$search}%"));
                 });
             })
+            // only the groups no family has been generated for yet
+            ->when($withoutGenerated, fn ($q) => $q->whereNotExists(fn ($eq) => $eq->from('attribute_families as gen')
+                ->whereColumn('gen.product_group_id', 'categories.id')))
             ->orderBy('root.name')
             ->orderBy('sub.name')
             ->orderBy('categories.name');
@@ -700,7 +713,8 @@ class AttributeFamilyController extends Controller
 
         $result = $generator->generate($validCategoryIds, $validated['name_pattern'], $template, $request->user()?->id);
 
-        return back()->with('success', "Created {$result['created']} attribute family/families.");
+        // the create page's list: รายการตระกูลแอตทริบิวต์ตามกลุ่มสินค้า
+        return to_route('catalog.productGroupFamilies.index')->with('success', "Created {$result['created']} attribute family/families.");
     }
 
     /**
@@ -796,7 +810,7 @@ class AttributeFamilyController extends Controller
     {
         $defaultLocaleId = Locale::where('code', config('app.locale'))->value('id');
 
-        if ($defaultLocaleId !== null && !empty(trim((string) ($translations[$defaultLocaleId] ?? '')))) {
+        if ($defaultLocaleId !== null && ! empty(trim((string) ($translations[$defaultLocaleId] ?? '')))) {
             return trim($translations[$defaultLocaleId]);
         }
 
@@ -890,12 +904,17 @@ class AttributeFamilyController extends Controller
         ]);
     }
 
-    public function destroy(AttributeFamily $attributeFamily): RedirectResponse
+    public function destroy(Request $request, AttributeFamily $attributeFamily): RedirectResponse
     {
         FamilyAttribute::where('family_id', $attributeFamily->id)->delete();
         $attributeFamily->delete();
 
         AttributeFamily::bumpListVersion();
+
+        // deleted from "รายการตระกูลแอตทริบิวต์ตามกลุ่มสินค้า": stay on that list (its filters / page too)
+        if ($request->input('from') === 'product-group-families') {
+            return back()->with('success', 'Attribute Family deleted successfully.');
+        }
 
         return to_route('catalog.attributeFamilies.index')->with('success', 'Attribute Family deleted successfully.');
     }

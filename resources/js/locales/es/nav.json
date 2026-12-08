@@ -58,5 +58,6 @@
     "quickCreateImport": "Importación",
     "quickCreateExport": "Exportación",
     "quickCreateFamilyBinding": "Familias por grupo de productos",
-    "settings": "Configuración"
+    "settings": "Configuración",
+    "productGroupFamilies": "Familias por grupo de productos"
 }

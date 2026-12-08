@@ -57,6 +57,7 @@ class AttributeFamilyBulkGenerator
                     fn ($code) => AttributeFamily::create([
                         'code' => $code,
                         'name' => $name,
+                        'product_group_id' => $group->id,
                         'created_by' => $userId,
                         'updated_by' => $userId,
                     ]),

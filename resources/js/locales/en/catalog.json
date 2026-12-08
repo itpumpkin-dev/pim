@@ -1121,5 +1121,35 @@
         "availableEmpty": "No unassigned attributes",
         "noMatches": "No attributes match \"{{query}}\"",
         "hint": "Drag rows to reorder or move them between the tables — drag a group header to reorder groups, or select a row and use → ← ↑ ↓"
-    }
+    },
+    "productGroupFamilies": {
+        "title": "Attribute Families by Product Group",
+        "family": "Attribute family",
+        "search": "Search attribute families or product groups",
+        "binding": "Bound to group",
+        "bound": "Bound",
+        "notBound": "Not bound — bind again",
+        "attributesCount": "Attributes",
+        "empty": "No attribute families created by product group yet",
+        "confirmDelete": "Delete attribute family \"{{name}}\" of product group \"{{group}}\"? Its binding to the product group goes too. This cannot be undone.",
+        "stepSettings": "1. Name and template",
+        "stepGroups": "2. Choose product groups",
+        "stepGroupsHelp": "Each chosen group gets one new family, appended after the families it already has. An orange tag marks a group that already has a generated family.",
+        "preview": "Name preview",
+        "previewEmpty": "Choose product groups to preview the names",
+        "hideGenerated": "Hide groups that already have a generated family",
+        "generatedFamilies": "Generated families",
+        "groupsRequired": "Choose at least one product group",
+        "submit": "Create {{count}} families",
+        "groupsTitle": "Product groups ({{count}})",
+        "loadedOf": "Loaded {{loaded}} of {{total}} groups — scroll the table to load more"
+    },
+    "exportSelectionSome": "{{count}} selected — Quick Export exports only the selected products",
+    "exportSelectionSelectAll": "Select all {{count}} products matching the filter",
+    "exportSelectionAllMatching": "All {{count}} products matching the filter are selected — Quick Export exports all of them",
+    "exportSelectionClear": "Clear selection",
+    "exportSelectedTooltip": "Export selected ({{count}})",
+    "exportScopeLabel": "Products to export",
+    "exportScopeSelected": "Selected ({{count}})",
+    "exportScopeAllMatching": "All matching the filter ({{count}})"
 }

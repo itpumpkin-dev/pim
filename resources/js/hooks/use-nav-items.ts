@@ -177,6 +177,11 @@ export function useMainNavItems(): NavItem[] {
                                 permission: 'attribute_families.list_attribute_families',
                             },
                             {
+                                title: t('productGroupFamilies'),
+                                url: '/catalog/product-group-families',
+                                permission: 'attribute_families.list_attribute_families',
+                            },
+                            {
                                 title: t('familyBindings'),
                                 url: '/catalog/family-bindings',
                                 permission: 'attribute_families.list_attribute_families',

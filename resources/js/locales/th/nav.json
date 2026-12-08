@@ -58,5 +58,6 @@
     "quickCreateImport": "การนำเข้าข้อมูล",
     "quickCreateExport": "การส่งออกข้อมูล",
     "quickCreateFamilyBinding": "ผูกตระกูลแอตทริบิวต์ตามกลุ่มสินค้า",
-    "settings": "ตั้งค่า"
+    "settings": "ตั้งค่า",
+    "productGroupFamilies": "ตระกูลแอตทริบิวต์ตามกลุ่มสินค้า"
 }

@@ -1035,5 +1035,35 @@
         "availableEmpty": "没有未分组的属性",
         "noMatches": "没有与“{{query}}”匹配的属性",
         "hint": "拖动行以排序或在两表之间移动——拖动分组标题可调整分组顺序，或选中一行后使用 → ← ↑ ↓"
-    }
+    },
+    "productGroupFamilies": {
+        "title": "按产品组的属性族列表",
+        "family": "属性族",
+        "search": "搜索属性族或产品组",
+        "binding": "与产品组绑定",
+        "bound": "已绑定",
+        "notBound": "未绑定 — 重新绑定",
+        "attributesCount": "属性数",
+        "empty": "尚无按产品组创建的属性族",
+        "confirmDelete": "删除产品组“{{group}}”的属性族“{{name}}”吗？与产品组的绑定也会一并删除，且无法恢复。",
+        "stepSettings": "1. 名称和模板",
+        "stepGroups": "2. 选择产品组",
+        "stepGroupsHelp": "每个选中的产品组会新建一个属性族，追加在已有属性族之后。橙色标签表示该组已生成过属性族。",
+        "preview": "名称预览",
+        "previewEmpty": "选择产品组以预览名称",
+        "hideGenerated": "隐藏已生成属性族的组",
+        "generatedFamilies": "已生成的属性族",
+        "groupsRequired": "请至少选择一个产品组",
+        "submit": "创建 {{count}} 个属性族",
+        "groupsTitle": "产品组 ({{count}})",
+        "loadedOf": "已加载 {{loaded}} / {{total}} 个组 — 滚动表格以加载更多"
+    },
+    "exportSelectionSome": "已选择 {{count}} 项 — 快速导出仅导出所选商品",
+    "exportSelectionSelectAll": "选择全部 {{count}} 个符合筛选条件的商品",
+    "exportSelectionAllMatching": "已选择全部 {{count}} 个符合筛选条件的商品 — 快速导出将全部导出",
+    "exportSelectionClear": "清除选择",
+    "exportSelectedTooltip": "导出所选（{{count}} 项）",
+    "exportScopeLabel": "要导出的商品",
+    "exportScopeSelected": "所选商品（{{count}}）",
+    "exportScopeAllMatching": "全部符合筛选条件（{{count}}）"
 }

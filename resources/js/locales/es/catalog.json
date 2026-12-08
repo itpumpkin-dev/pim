@@ -1019,5 +1019,35 @@
         "availableEmpty": "No hay atributos sin asignar",
         "noMatches": "Ningún atributo coincide con \"{{query}}\"",
         "hint": "Arrastre filas para reordenarlas o moverlas entre las tablas; arrastre el encabezado de un grupo para reordenar grupos, o seleccione una fila y use → ← ↑ ↓"
-    }
+    },
+    "productGroupFamilies": {
+        "title": "Familias de atributos por grupo de productos",
+        "family": "Familia de atributos",
+        "search": "Buscar familias de atributos o grupos de productos",
+        "binding": "Vinculada al grupo",
+        "bound": "Vinculada",
+        "notBound": "Sin vincular — volver a vincular",
+        "attributesCount": "Atributos",
+        "empty": "Aún no hay familias de atributos creadas por grupo de productos",
+        "confirmDelete": "¿Eliminar la familia de atributos \"{{name}}\" del grupo de productos \"{{group}}\"? También se elimina su vínculo con el grupo. No se puede deshacer.",
+        "stepSettings": "1. Nombre y plantilla",
+        "stepGroups": "2. Elegir grupos de productos",
+        "stepGroupsHelp": "Cada grupo elegido recibe una familia nueva, añadida tras las que ya tiene. Una etiqueta naranja indica un grupo que ya tiene una familia generada.",
+        "preview": "Vista previa del nombre",
+        "previewEmpty": "Elija grupos de productos para ver los nombres",
+        "hideGenerated": "Ocultar grupos que ya tienen una familia generada",
+        "generatedFamilies": "Familias generadas",
+        "groupsRequired": "Elija al menos un grupo de productos",
+        "submit": "Crear {{count}} familias",
+        "groupsTitle": "Grupos de productos ({{count}})",
+        "loadedOf": "Cargados {{loaded}} de {{total}} grupos — desplace la tabla para cargar más"
+    },
+    "exportSelectionSome": "{{count}} seleccionados — la exportación rápida exporta solo los seleccionados",
+    "exportSelectionSelectAll": "Seleccionar los {{count}} productos que coinciden con el filtro",
+    "exportSelectionAllMatching": "Están seleccionados los {{count}} productos que coinciden con el filtro — la exportación rápida los exporta todos",
+    "exportSelectionClear": "Borrar selección",
+    "exportSelectedTooltip": "Exportar seleccionados ({{count}})",
+    "exportScopeLabel": "Productos a exportar",
+    "exportScopeSelected": "Seleccionados ({{count}})",
+    "exportScopeAllMatching": "Todos los que coinciden con el filtro ({{count}})"
 }

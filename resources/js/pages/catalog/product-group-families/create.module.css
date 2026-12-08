@@ -1,0 +1,49 @@
+/* the picker's toolbar sits in the grid table's header (sap.ui.table "extension") */
+.toolbar {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.search {
+    width: min(18rem, 100%);
+}
+
+.table {
+    margin-bottom: 0.25rem;
+}
+
+.groupCell {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    line-height: 1.25;
+}
+
+.groupName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--sapTextColor);
+    font-weight: 600;
+}
+
+.muted {
+    color: var(--sapContent_LabelColor);
+    font-size: var(--sapFontSmallSize);
+}
+
+.chips {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0.25rem;
+    align-items: center;
+    overflow: hidden;
+}
+
+.error {
+    display: block;
+    margin-bottom: 0.5rem;
+    color: var(--sapNegativeTextColor, var(--sapNegativeColor));
+    font-size: var(--sapFontSmallSize);
+}
