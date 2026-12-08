@@ -1,8 +1,20 @@
-import AppLayout from '@/layouts/app-layout';
 import { TwoLineListItem } from '@/components/two-line-list-item';
+import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
-import { ComboBox, ComboBoxItemCustom, FilterGroupItem, Link, Option, Select, Tag } from '@ui5/webcomponents-react';
+import '@ui5/webcomponents-icons/dist/chain-link.js';
+import {
+    Button,
+    ComboBox,
+    ComboBoxItemCustom,
+    FilterGroupItem,
+    Link,
+    Option,
+    SegmentedButton,
+    SegmentedButtonItem,
+    Select,
+    Tag,
+} from '@ui5/webcomponents-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -37,17 +49,23 @@ interface PaginatedData<T> {
     total: number;
 }
 
+/** bound = has a family (default), unbound = product groups with no family yet, all = every product group */
+type BindingStatus = 'bound' | 'unbound' | 'all';
+const STATUSES: BindingStatus[] = ['bound', 'unbound', 'all'];
+const isStatus = (v: unknown): v is BindingStatus => typeof v === 'string' && (STATUSES as string[]).includes(v);
+
 interface Props {
     bindings: PaginatedData<BindingRow>;
+    statusCounts: Record<BindingStatus, number>;
     categories: { id: number; name: string }[];
     subcategories: { id: number; name: string; parent_id: number }[];
     families: FamilyRef[];
-    filters: { search?: string; category?: number | ''; subcategory?: number | ''; family?: number | '' };
+    filters: { status?: BindingStatus; search?: string; category?: number | ''; subcategory?: number | ''; family?: number | '' };
 }
 
 const URL = '/catalog/family-bindings';
 
-export default function FamilyBindingIndex({ bindings, categories, subcategories, families, filters }: Props) {
+export default function FamilyBindingIndex({ bindings, statusCounts, categories, subcategories, families, filters }: Props) {
     const { t } = useTranslation('catalog');
     const { t: tGrid } = useTranslation('grid');
     const { t: tNav } = useTranslation('nav');
@@ -60,6 +78,7 @@ export default function FamilyBindingIndex({ bindings, categories, subcategories
         { title: t('familyBindings.title'), href: URL },
     ];
 
+    const [status, setStatus] = useState<BindingStatus>(isStatus(filters.status) ? filters.status : 'bound');
     const [search, setSearch] = useState(filters.search ?? '');
     const [category, setCategory] = useState(filters.category ? String(filters.category) : '');
     const [subcategory, setSubcategory] = useState(filters.subcategory ? String(filters.subcategory) : '');
@@ -69,8 +88,8 @@ export default function FamilyBindingIndex({ bindings, categories, subcategories
     const [deleting, setDeleting] = useState(false);
     const firstRender = useRef(true);
 
-    type Query = { search: string; category: string; subcategory: string; family: string; per_page: number; page?: number };
-    const current = (): Query => ({ search, category, subcategory, family, per_page: perPage });
+    type Query = { status: BindingStatus; search: string; category: string; subcategory: string; family: string; per_page: number; page?: number };
+    const current = (): Query => ({ status, search, category, subcategory, family, per_page: perPage });
     const load = (next: Partial<Query>) => router.get(URL, { ...current(), ...next }, { preserveState: true, replace: true });
 
     useEffect(() => {
@@ -102,6 +121,14 @@ export default function FamilyBindingIndex({ bindings, categories, subcategories
         setFamily(nextFamily);
         load({ category: nextCategory, subcategory: nextSubcategory, family: nextFamily, page: 1 });
     };
+
+    const chooseStatus = (next: BindingStatus) => {
+        if (next === status) return;
+        setStatus(next);
+        load({ status: next, page: 1 });
+    };
+    // groups with nothing bound can't match a family
+    const familyFilterApplies = status !== 'unbound';
 
     const clearAll = () => {
         setCategory('');
@@ -154,6 +181,11 @@ export default function FamilyBindingIndex({ bindings, categories, subcategories
             priority: 'always',
             render: (row) => (
                 <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap', padding: '0.25rem 0' }}>
+                    {row.families.length === 0 && (
+                        <Tag design="Critical" hideStateIcon>
+                            {t('familyBindings.notBound')}
+                        </Tag>
+                    )}
                     {row.families.map((f, index) => (
                         <Tag key={f.id} design={index === 0 ? 'Information' : 'Neutral'} hideStateIcon title={familyLabel(f)}>
                             {`${index + 1}. ${f.name || f.code}`}
@@ -190,9 +222,21 @@ export default function FamilyBindingIndex({ bindings, categories, subcategories
                       header: tGrid('actionsHeader'),
                       priority: 'always' as const,
                       align: 'right' as const,
-                      render: (row: BindingRow) => (
-                          <RowActions onEdit={() => router.visit(`${URL}/${row.id}/edit`)} onDelete={() => setDeleteRow(row)} />
-                      ),
+                      render: (row: BindingRow) =>
+                          row.families.length === 0 ? (
+                              // nothing to edit or remove yet — open the create form with this group picked
+                              <RowActions>
+                                  <Button
+                                      design="Transparent"
+                                      icon="chain-link"
+                                      tooltip={t('familyBindings.bindNow')}
+                                      accessibleName={t('familyBindings.bindNow')}
+                                      onClick={() => router.visit(`${URL}/create?group=${row.id}`)}
+                                  />
+                              </RowActions>
+                          ) : (
+                              <RowActions onEdit={() => router.visit(`${URL}/${row.id}/edit`)} onDelete={() => setDeleteRow(row)} />
+                          ),
                   },
               ]
             : []),
@@ -210,7 +254,7 @@ export default function FamilyBindingIndex({ bindings, categories, subcategories
                         search={search}
                         onSearchChange={setSearch}
                         searchPlaceholder={t('familyBindings.search')}
-                        activeCount={(category ? 1 : 0) + (subcategory ? 1 : 0) + (family ? 1 : 0)}
+                        activeCount={(category ? 1 : 0) + (subcategory ? 1 : 0) + (family && familyFilterApplies ? 1 : 0)}
                         onClear={clearAll}
                         variantValue={{ category, subcategory, family }}
                         variantStandard={{ category: '', subcategory: '', family: '' }}
@@ -251,8 +295,10 @@ export default function FamilyBindingIndex({ bindings, categories, subcategories
                                         ))}
                                     </Select>
                                 </FilterGroupItem>
-                                <FilterGroupItem filterKey="family" label={t('attributeFamily')} active={family !== ''}>
+                                <FilterGroupItem filterKey="family" label={t('attributeFamily')} active={family !== '' && familyFilterApplies}>
                                     <ComboBox
+                                        disabled={!familyFilterApplies}
+                                        title={familyFilterApplies ? undefined : t('familyBindings.familyFilterUnbound')}
                                         placeholder={t('familyBindings.allFamilies')}
                                         accessibleName={t('attributeFamily')}
                                         showClearIcon
@@ -284,7 +330,25 @@ export default function FamilyBindingIndex({ bindings, categories, subcategories
                     columns={columns}
                     rows={bindings.data}
                     getRowKey={(row) => row.id}
-                    emptyMessage={t('familyBindings.empty')}
+                    rowHighlight={(row) => (row.families.length === 0 ? 'Critical' : 'None')}
+                    emptyMessage={t(
+                        status === 'unbound' ? 'familyBindings.emptyUnbound' : status === 'all' ? 'familyBindings.emptyAll' : 'familyBindings.empty',
+                    )}
+                    actions={
+                        <SegmentedButton
+                            accessibleName={t('familyBindings.status')}
+                            onSelectionChange={(e) => {
+                                const v = (e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.value;
+                                if (isStatus(v)) chooseStatus(v);
+                            }}
+                        >
+                            {STATUSES.map((s) => (
+                                <SegmentedButtonItem key={s} data-value={s} selected={status === s}>
+                                    {`${t(`familyBindings.status_${s}`)} (${statusCounts[s].toLocaleString('th-TH')})`}
+                                </SegmentedButtonItem>
+                            ))}
+                        </SegmentedButton>
+                    }
                     toolbarEnd={
                         <MasterPagination
                             currentPage={bindings.current_page ?? 1}

@@ -1095,7 +1095,16 @@
         "selectGroupFirst": "Choose a product group first",
         "groupRequired": "Please choose a product group",
         "familyRequired": "Choose at least one attribute family",
-        "dragHint": "Drag to reorder, or use the arrow buttons"
+        "dragHint": "Drag to reorder, or use the arrow buttons",
+        "status": "Binding status",
+        "status_bound": "Bound",
+        "status_unbound": "Not bound",
+        "status_all": "All",
+        "notBound": "No family yet",
+        "bindNow": "Bind attribute families",
+        "familyFilterUnbound": "Product groups with nothing bound have no family to filter by",
+        "emptyUnbound": "Every product group has attribute families bound",
+        "emptyAll": "No product groups found"
     },
     "familyStructure": {
         "availableTitle": "Unassigned Attributes",

@@ -376,7 +376,16 @@
         "selectGroupFirst": "Choose a product group first",
         "groupRequired": "Please choose a product group",
         "familyRequired": "Choose at least one attribute family",
-        "dragHint": "Drag to reorder, or use the arrow buttons"
+        "dragHint": "Drag to reorder, or use the arrow buttons",
+        "status": "Status de vínculo",
+        "status_bound": "Vinculados",
+        "status_unbound": "Não vinculados",
+        "status_all": "Todos",
+        "notBound": "Sem família",
+        "bindNow": "Vincular famílias de atributos",
+        "familyFilterUnbound": "Grupos sem vínculo não têm família para filtrar",
+        "emptyUnbound": "Todos os grupos de produtos têm famílias vinculadas",
+        "emptyAll": "Nenhum grupo de produtos encontrado"
     },
     "familyStructure": {
         "availableTitle": "Unassigned Attributes",

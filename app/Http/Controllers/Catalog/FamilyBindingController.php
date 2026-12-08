@@ -25,6 +25,9 @@ class FamilyBindingController extends Controller
 {
     private const PER_PAGE = [10, 15, 25, 50];
 
+    /** bound = has at least one family (the default), unbound = has none yet, all = every product group */
+    private const STATUSES = ['bound', 'unbound', 'all'];
+
     public function index(Request $request): Response
     {
         $search = trim((string) $request->input('search', ''));
@@ -36,10 +39,13 @@ class FamilyBindingController extends Controller
             $perPage = 15;
         }
 
-        $groups = $this->productGroupQuery()
-            ->whereExists(fn ($q) => $q->from('category_attribute_family as caf')
-                ->whereColumn('caf.category_id', 'categories.id')
-                ->when($familyId, fn ($qq, $id) => $qq->where('caf.family_id', $id)))
+        $status = (string) $request->input('status', 'bound');
+        if (! in_array($status, self::STATUSES, true)) {
+            $status = 'bound';
+        }
+
+        // product groups under the category / subcategory / search filters, before the binding status
+        $base = $this->productGroupQuery()
             ->when($categoryId, fn ($q, $id) => $q->where('root.id', $id))
             ->when($subcategoryId, fn ($q, $id) => $q->where('sub.id', $id))
             ->when($search !== '', function ($q) use ($search) {
@@ -58,7 +64,25 @@ class FamilyBindingController extends Controller
                                     ->whereColumn('aft.attribute_family_id', 'af.id')
                                     ->where('aft.label', 'ilike', $like))));
                 });
-            })
+            });
+
+        $hasBinding = fn ($q) => $q->from('category_attribute_family as caf')
+            ->whereColumn('caf.category_id', 'categories.id')
+            ->when($familyId, fn ($qq, $id) => $qq->where('caf.family_id', $id));
+        $counts = [
+            'bound' => (clone $base)->whereExists($hasBinding)->count(),
+            // the family filter doesn't apply to groups with nothing bound
+            'unbound' => (clone $base)->whereNotExists(fn ($q) => $q->from('category_attribute_family as caf')
+                ->whereColumn('caf.category_id', 'categories.id'))->count(),
+        ];
+        // with a family chosen, "all" lists only the groups that have it (= bound)
+        $counts['all'] = $familyId ? $counts['bound'] : $counts['bound'] + $counts['unbound'];
+
+        $groups = $base
+            ->when($status === 'bound', fn ($q) => $q->whereExists($hasBinding))
+            ->when($status === 'unbound', fn ($q) => $q->whereNotExists(fn ($qq) => $qq->from('category_attribute_family as caf')
+                ->whereColumn('caf.category_id', 'categories.id')))
+            ->when($status === 'all' && $familyId, fn ($q) => $q->whereExists($hasBinding))
             ->with(['parent:id,name,parent_id', 'parent.parent:id,name'])
             ->withCount('products')
             ->orderBy('root.code')
@@ -85,7 +109,9 @@ class FamilyBindingController extends Controller
                 ->map(fn (Category $c) => ['id' => $c->id, 'name' => $c->name]),
             'subcategories' => $this->subcategoryOptions(),
             'families' => $this->familyOptions(),
+            'statusCounts' => $counts,
             'filters' => [
+                'status' => $status,
                 'search' => $search,
                 'category' => $categoryId ?? '',
                 'subcategory' => $subcategoryId ?? '',

@@ -1009,7 +1009,16 @@
         "selectGroupFirst": "请先选择产品组",
         "groupRequired": "请选择产品组",
         "familyRequired": "请至少选择一个属性族",
-        "dragHint": "拖动排序，或使用箭头按钮"
+        "dragHint": "拖动排序，或使用箭头按钮",
+        "status": "绑定状态",
+        "status_bound": "已绑定",
+        "status_unbound": "未绑定",
+        "status_all": "全部",
+        "notBound": "尚未绑定属性族",
+        "bindNow": "绑定属性族",
+        "familyFilterUnbound": "未绑定的商品组没有可筛选的属性族",
+        "emptyUnbound": "所有商品组都已绑定属性族",
+        "emptyAll": "未找到商品组"
     },
     "familyStructure": {
         "availableTitle": "未分组的属性",

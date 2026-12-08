@@ -376,7 +376,16 @@
         "selectGroupFirst": "Choose a product group first",
         "groupRequired": "Please choose a product group",
         "familyRequired": "Choose at least one attribute family",
-        "dragHint": "Drag to reorder, or use the arrow buttons"
+        "dragHint": "Drag to reorder, or use the arrow buttons",
+        "status": "ສະຖານະການຜູກ",
+        "status_bound": "ຜູກແລ້ວ",
+        "status_unbound": "ຍັງບໍ່ຜູກ",
+        "status_all": "ທັງໝົດ",
+        "notBound": "ຍັງບໍ່ຜູກຕະກູນ",
+        "bindNow": "ຜູກຕະກູນແອັດທຣິບິວ",
+        "familyFilterUnbound": "ກຸ່ມສິນຄ້າທີ່ຍັງບໍ່ຜູກບໍ່ມີຕະກູນໃຫ້ກັ່ນຕອງ",
+        "emptyUnbound": "ທຸກກຸ່ມສິນຄ້າຜູກຕະກູນແອັດທຣິບິວແລ້ວ",
+        "emptyAll": "ບໍ່ພົບກຸ່ມສິນຄ້າ"
     },
     "familyStructure": {
         "availableTitle": "Unassigned Attributes",
