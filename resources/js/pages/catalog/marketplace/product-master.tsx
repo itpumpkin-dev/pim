@@ -46,6 +46,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import lr from '@/components/list-report/list-report.module.css';
+import { ColumnWidthModeButtons, useTableColumnWidths } from '@/components/list-report/table-column-widths';
 import { TableSettingsDialog, type TableColumnPrefs } from '@/components/list-report/table-settings-dialog';
 import { Pager, lastMappingPlatform } from './marketplace-ui';
 import styles from './marketplace.module.css';
@@ -669,20 +670,39 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
         None: undefined,
     };
     const tableSortBy = filters.sort ? [{ id: filters.sort, desc: filters.dir === 'desc' }] : [];
-    const tableColumns: AnalyticalTableColumnDefinition[] = visibleColumns.map((c) => ({
-        id: c.key,
-        accessor: 'id',
-        Header: typeof c.header === 'string' ? c.header : '',
-        headerLabel: c.popinText ?? (typeof c.header === 'string' ? c.header : undefined),
-        Cell: ({ row }: AnalyticalTableCellInstance) => c.render(row.original as Row),
-        minWidth: typeof c.minWidth === 'number' ? c.minWidth : undefined,
-        width: c.key === 'actions' ? 96 : undefined,
-        hAlign: c.align === 'right' ? 'End' : 'Begin',
-        vAlign: 'Middle',
-        disableSortBy: !c.sort,
-        disableResizing: c.key === 'actions',
-        disableDragAndDrop: c.key === 'actions',
-    }));
+    // column widths (sap.ui.table ColumnResizing): drag a header edge, double-click to fit,
+    // "Column Widths" static / flexible / mixed in the footer — remembered per browser
+    const tableAreaRef = useRef<HTMLDivElement>(null);
+    const columnWidths = useTableColumnWidths({
+        tableId: 'marketplace-product-master',
+        gridActive: tableType === 'grid',
+        resizableKeys: visibleColumns.filter((c) => c.key !== 'actions').map((c) => c.key),
+        areaRef: tableAreaRef,
+    });
+    const tableColumns: AnalyticalTableColumnDefinition[] = visibleColumns.map((c) => {
+        const userWidth = c.key === 'actions' ? undefined : columnWidths.gridWidths[c.key];
+        return {
+            id: c.key,
+            accessor: 'id',
+            Header: typeof c.header === 'string' ? c.header : '',
+            headerLabel: c.popinText ?? (typeof c.header === 'string' ? c.header : undefined),
+            // data-column-id-cell-text: the table's double-click auto-fit and the width modes measure it
+            Cell: ({ row }: AnalyticalTableCellInstance) => (
+                <span data-column-id-cell-text={c.key} className={lr.gridCell}>
+                    {c.render(row.original as Row)}
+                </span>
+            ),
+            // a user-set width may go below the column's own min width — down to the drag minimum
+            minWidth: userWidth !== undefined ? 48 : typeof c.minWidth === 'number' ? c.minWidth : undefined,
+            width: c.key === 'actions' ? 96 : userWidth,
+            hAlign: c.align === 'right' ? 'End' : 'Begin',
+            vAlign: 'Middle',
+            disableSortBy: !c.sort,
+            disableResizing: c.key === 'actions',
+            autoResizable: c.key !== 'actions',
+            disableDragAndDrop: c.key === 'actions',
+        };
+    });
     const columnLabels: Record<string, string> = {
         platform: 'Platform',
         listing: 'สินค้า',
@@ -1013,7 +1033,7 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
 
                             <div className={styles.divider} />
 
-                            <div className={`${styles.busyArea} ${pm.tableArea}`} aria-busy={navigating}>
+                            <div ref={tableAreaRef} className={`${styles.busyArea} ${pm.tableArea}`} aria-busy={navigating}>
                                 {dirty && !navigating && (
                                     <div className={pm.staleOverlay}>
                                         <div className={pm.staleMessage}>
@@ -1042,7 +1062,7 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
                                         visibleRowCountMode="Auto"
                                         style={{ height: '100%' }}
                                         rowHeight={64}
-                                        scaleWidthMode="Smart"
+                                        {...columnWidths.gridTableProps}
                                         sortable
                                         filterable={false}
                                         groupable={false}
@@ -1085,6 +1105,9 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
                                     // Responsive Table (sap.m.Table): columns pop in below the row on narrow screens
                                     <div className={pm.responsiveScroll}>
                                         <FioriResponsiveTable
+                                            key={columnWidths.responsiveTableProps.key}
+                                            columnWidthsKey={columnWidths.responsiveTableProps.columnWidthsKey}
+                                            widthMode={columnWidths.widthMode}
                                             variant="plain"
                                             columns={visibleColumns}
                                             rows={rows.data}
@@ -1107,6 +1130,7 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
                                 <Label>
                                     แสดง {rows.data.length} จาก {number(rows.total)} รายการ
                                 </Label>
+                                <ColumnWidthModeButtons value={columnWidths.widthMode} onChange={columnWidths.chooseWidthMode} />
                             </div>
                         </div>
                     )}
@@ -1120,6 +1144,7 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
                 defaults={DEFAULT_COLUMN_PREFS}
                 onClose={() => setSettingsOpen(false)}
                 onSave={saveColumnPrefs}
+                onResetWidths={columnWidths.resetWidths}
             />
 
             <ProductMatchingDetailDialog

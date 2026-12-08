@@ -2,9 +2,6 @@ import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/f
 import { useFioriBusy } from '@/lib/fiori-style';
 import { router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/action-settings.js';
-import '@ui5/webcomponents-icons/dist/business-objects-mobile.js';
-import '@ui5/webcomponents-icons/dist/color-fill.js';
-import '@ui5/webcomponents-icons/dist/overlay.js';
 import '@ui5/webcomponents-icons/dist/excel-attachment.js';
 import '@ui5/webcomponents-icons/dist/list.js';
 import '@ui5/webcomponents-icons/dist/table-view.js';
@@ -21,20 +18,12 @@ import {
     Title,
     type AnalyticalTableCellInstance,
     type AnalyticalTableColumnDefinition,
-    type AnalyticalTableInstance,
-    type ReactTableHooks,
 } from '@ui5/webcomponents-react';
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import {
-    clampContentWidth,
-    clearColumnWidths,
-    isColumnWidthMode,
-    measureGridContentWidths,
-    type ColumnWidthMode,
-} from '../table-column-resize';
 import { ExportAsDialog, type ExportFormat } from './export-as-dialog';
 import styles from './list-report.module.css';
+import { ColumnWidthModeButtons, useTableColumnWidths } from './table-column-widths';
 import { TableSettingsDialog, type TableColumnPrefs } from './table-settings-dialog';
 
 export type SmartTableCriticality = 'Negative' | 'Critical' | 'Positive' | 'Information' | 'None';
@@ -119,12 +108,6 @@ export interface SmartTableProps<Row> {
     /** "Column Widths: static / flexible / mixed" buttons in the footer (sap.ui.table ColumnResizing). @default true */
     widthModes?: boolean;
 }
-
-const WIDTH_MODE_BUTTONS: { mode: ColumnWidthMode; icon: string; tooltip: string }[] = [
-    { mode: 'static', icon: 'color-fill', tooltip: 'คงที่ (Static) — ทุกคอลัมน์กว้างตามเนื้อหา ไม่ยืดให้เต็มตาราง' },
-    { mode: 'flexible', icon: 'overlay', tooltip: 'ยืดหยุ่น (Flexible) — ทุกคอลัมน์แบ่งความกว้างตาราง ยืด/หดตามหน้าจอ' },
-    { mode: 'mixed', icon: 'business-objects-mobile', tooltip: 'ผสม (Mixed) — คอลัมน์แรกยืดเต็มที่ว่าง คอลัมน์อื่นกว้างตามเนื้อหา' },
-];
 
 const HIGHLIGHT_CLASS: Record<SmartTableCriticality, string | undefined> = {
     Negative: styles.rowNegative,
@@ -262,66 +245,6 @@ export function SmartTable<Row>({
                 Boolean(c) && (isRequired(c as SmartTableColumn<Row>) || !prefs.hidden.includes((c as SmartTableColumn<Row>).key)),
         );
 
-    // ---- column widths (sap.ui.table ColumnResizing): drag a header edge, double-click to fit ----
-    // grid: react-table keeps the widths; we save them when a drag / auto-fit ends and hand them
-    // back as column widths on the next visit. responsive: FioriResponsiveTable saves its own.
-    const gridWidthsKey = `pim:smart-table:${tableId}:widths`;
-    const [gridWidths, setGridWidths] = useState<Record<string, number>>(() => readStorage<Record<string, number>>(gridWidthsKey, {}));
-    const [widthsVersion, setWidthsVersion] = useState(0);
-    const widthModeKey = `pim:smart-table:${tableId}:widthMode`;
-    const [widthMode, setWidthMode] = useState<ColumnWidthMode>(() => {
-        const saved = readStorage<unknown>(widthModeKey, null);
-        return isColumnWidthMode(saved) ? saved : 'flexible';
-    });
-    const chooseWidthMode = (mode: ColumnWidthMode) => {
-        setWidthMode(mode);
-        writeStorage(widthModeKey, mode);
-    };
-    // the mode the saved grid widths were laid out for — a different chosen mode lays them out again
-    const gridModeKey = `pim:smart-table:${tableId}:widths-mode`;
-    // nothing recorded = flexible (the default) — so a first visit keeps the widths already dragged
-    const [gridAppliedMode, setGridAppliedMode] = useState<string | null>(() => readStorage<string | null>(gridModeKey, 'flexible'));
-    const gridInstanceRef = useRef<AnalyticalTableInstance>(null);
-    const saveGridWidthsRef = useRef<(widths: Record<string, number>) => void>(() => {});
-    saveGridWidthsRef.current = (widths) => {
-        const next = { ...gridWidths, ...widths };
-        if (JSON.stringify(next) === JSON.stringify(gridWidths)) return;
-        setGridWidths(next);
-        writeStorage(gridWidthsKey, next);
-    };
-    const gridTableHooks = useMemo(
-        () => [
-            (hooks: ReactTableHooks) => {
-                hooks.useInstance.push((instance: AnalyticalTableInstance) => {
-                    const resizing = instance.state.columnResizing as
-                        | { columnWidths?: Record<string, number>; isResizingColumn?: string | null }
-                        | undefined;
-                    const columnWidths = resizing?.columnWidths;
-                    const busyResizing = Boolean(resizing?.isResizingColumn);
-                    // a plugin hook — runs on every table render, always in the same order
-                    // eslint-disable-next-line react-hooks/rules-of-hooks
-                    useEffect(() => {
-                        if (!busyResizing && columnWidths && Object.keys(columnWidths).length > 0) {
-                            saveGridWidthsRef.current(
-                                Object.fromEntries(Object.entries(columnWidths).map(([key, width]) => [key, Math.round(width)])),
-                            );
-                        }
-                    }, [busyResizing, columnWidths]);
-                });
-            },
-        ],
-        [],
-    );
-    const resetColumnWidths = () => {
-        setGridWidths({});
-        writeStorage(gridWidthsKey, {});
-        setGridAppliedMode(null); // lays the chosen mode out again
-        writeStorage(gridModeKey, null);
-        gridInstanceRef.current?.resetResizing?.();
-        clearColumnWidths(`smart-table:${tableId}`);
-        setWidthsVersion((v) => v + 1); // remount the responsive table so it drops its widths too
-    };
-
     const navigating = useInertiaNavigating();
     const busy = useFioriBusy(loading ?? navigating, 150);
 
@@ -367,6 +290,16 @@ export function SmartTable<Row>({
             page?.removeEventListener('pin-button-toggle', later);
         };
     }, [fill, measure]);
+
+    // ---- column widths (sap.ui.table ColumnResizing): drag a header edge, double-click to fit,
+    // "Column Widths" static / flexible / mixed in the footer ----
+    const columnWidths = useTableColumnWidths({
+        tableId,
+        gridActive: tableType === 'grid',
+        resizableKeys: visibleColumns.filter((c) => c.key !== 'actions' && c.resizable !== false).map((c) => c.key),
+        areaRef: tableAreaRef,
+    });
+    const { gridWidths } = columnWidths;
 
     // ---- grid table (AnalyticalTable) ----
     const [actionsWidth, setActionsWidth] = useState<number | null>(null);
@@ -423,32 +356,6 @@ export function SmartTable<Row>({
         };
     });
     const rowKeys = new Set(rows.map((r) => String(getRowKey(r))));
-
-    // lay the grid columns out for the chosen "Column Widths" mode (once per mode change)
-    const resizableGridKeys = visibleColumns.filter((c) => c.key !== 'actions' && c.resizable !== false).map((c) => c.key);
-    const resizableGridKeysRef = useRef(resizableGridKeys);
-    resizableGridKeysRef.current = resizableGridKeys;
-    useEffect(() => {
-        if (tableType !== 'grid' || gridAppliedMode === widthMode) return;
-        const timer = window.setTimeout(() => {
-            const next: Record<string, number> = {};
-            const area = tableAreaRef.current;
-            if (widthMode !== 'flexible' && area) {
-                const keys = resizableGridKeysRef.current;
-                const content = measureGridContentWidths(area, keys);
-                // mixed: the first column has no width, so the table gives it the room left over
-                keys.forEach((key, index) => {
-                    if (!(widthMode === 'mixed' && index === 0) && content[key]) next[key] = clampContentWidth(content[key]);
-                });
-            }
-            gridInstanceRef.current?.resetResizing?.();
-            setGridWidths(next);
-            writeStorage(gridWidthsKey, next);
-            setGridAppliedMode(widthMode);
-            writeStorage(gridModeKey, widthMode);
-        }, 150);
-        return () => window.clearTimeout(timer);
-    }, [tableType, widthMode, gridAppliedMode, gridWidthsKey, gridModeKey]);
 
     const shownCount = count ?? rows.length;
     // ---- Export / Export As… ----
@@ -551,10 +458,7 @@ export function SmartTable<Row>({
                         data={rows as Record<string, unknown>[]}
                         columns={gridColumns}
                         columnOrder={visibleColumns.map((c) => c.key)}
-                        tableHooks={gridTableHooks}
-                        tableInstance={gridInstanceRef}
-                        // keep the widths the user dragged when the card resizes (sidebar, window)
-                        retainColumnWidth
+                        {...columnWidths.gridTableProps}
                         onColumnsReorder={(e) => {
                             const moved = e.detail.columnsNewOrder.map((c) => String(c.id)).filter((k) => allKeys.includes(k));
                             savePrefs({ ...prefs, order: [...moved, ...prefs.order.filter((k) => !moved.includes(k))] });
@@ -566,9 +470,7 @@ export function SmartTable<Row>({
                         // rows down to the bottom of the screen (AutoWithEmptyRows look)
                         minRows={fill ? gridRows : undefined}
                         rowHeight={rowHeight}
-                        // flexible: share the width by content; static / mixed: fixed columns, the rest
-                        // (mixed: the first column) takes the room left
-                        scaleWidthMode={widthModes && widthMode !== 'flexible' ? 'Default' : 'Smart'}
+                        scaleWidthMode={widthModes ? columnWidths.gridTableProps.scaleWidthMode : 'Smart'}
                         sortable
                         filterable={false}
                         groupable={false}
@@ -605,7 +507,7 @@ export function SmartTable<Row>({
                 ) : (
                     <div className={fill ? styles.responsiveScroll : undefined}>
                         <FioriResponsiveTable
-                            key={widthsVersion}
+                            key={columnWidths.responsiveTableProps.key}
                             variant="plain"
                             stickyHeader={fill}
                             columns={visibleColumns}
@@ -618,8 +520,8 @@ export function SmartTable<Row>({
                             loading={busy}
                             loadingDelay={0}
                             emptyMessage={emptyMessage}
-                            columnWidthsKey={`smart-table:${tableId}`}
-                            widthMode={widthModes ? widthMode : undefined}
+                            columnWidthsKey={columnWidths.responsiveTableProps.columnWidthsKey}
+                            widthMode={widthModes ? columnWidths.widthMode : undefined}
                         />
                     </div>
                 )}
@@ -628,28 +530,7 @@ export function SmartTable<Row>({
             {(footerNode || widthModes) && (
                 <div className={styles.footer}>
                     {footerNode ?? <span />}
-                    {widthModes && (
-                        <span className={styles.widthModes}>
-                            <Label>ความกว้างคอลัมน์:</Label>
-                            <SegmentedButton
-                                accessibleName="ความกว้างคอลัมน์"
-                                onSelectionChange={(e) => {
-                                    const v = (e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.value;
-                                    if (isColumnWidthMode(v)) chooseWidthMode(v);
-                                }}
-                            >
-                                {WIDTH_MODE_BUTTONS.map((b) => (
-                                    <SegmentedButtonItem
-                                        key={b.mode}
-                                        data-value={b.mode}
-                                        icon={b.icon}
-                                        tooltip={b.tooltip}
-                                        selected={widthMode === b.mode}
-                                    />
-                                ))}
-                            </SegmentedButton>
-                        </span>
-                    )}
+                    {widthModes && <ColumnWidthModeButtons value={columnWidths.widthMode} onChange={columnWidths.chooseWidthMode} />}
                 </div>
             )}
 
@@ -674,7 +555,7 @@ export function SmartTable<Row>({
                 defaults={defaults}
                 onClose={() => setSettingsOpen(false)}
                 onSave={savePrefs}
-                onResetWidths={resetColumnWidths}
+                onResetWidths={columnWidths.resetWidths}
             />
         </div>
     );
