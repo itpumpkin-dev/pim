@@ -404,3 +404,45 @@
     background: var(--sapBackgroundColor);
     border-bottom: 1px solid var(--sapGroup_ContentBorderColor);
 }
+
+/* Object Page header content (sap.uxap headerContent): columns of "label: value" attributes */
+.headerFacts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 3rem;
+    padding-block: 0.25rem;
+}
+
+.headerFactColumn {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 14rem;
+    max-width: 32rem;
+}
+
+.headerFact {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.5rem;
+}
+
+.headerFactValue {
+    color: var(--sapTextColor);
+    font-size: var(--sapFontSize);
+}
+
+.headerFactEmpty {
+    color: var(--sapContent_LabelColor);
+}
+
+/* object page heading + status tag on one baseline (the tag follows the title's text, not its box) */
+.titleRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.5rem;
+    row-gap: 0.25rem;
+    min-width: 0;
+}
