@@ -206,7 +206,7 @@ export default function TikTokConnections({ app, tokens, callbackUrl, canManage 
             key: 'shop',
             header: t('tiktokTokenSeller'),
             render: (row) => (
-                <div className={styles.shopCell}>
+                <div className={`${styles.shopCell} ${styles.tableShopCell}`}>
                     <span className={styles.shopName}>
                         {row.shop_name ?? '—'}
                         {row.region ? ` · ${row.region}` : ''}
@@ -300,6 +300,8 @@ export default function TikTokConnections({ app, tokens, callbackUrl, canManage 
                     getRowKey={(row) => row.id}
                     emptyMessage={t('shopeeTokenNoShops')}
                     fill={false}
+                    // the shop cell is three lines (name / ID / linked shop) — taller than the default 48px row
+                    rowHeight={64}
                     footer={<span className={styles.muted}>{t('lazadaTokenAutoRefreshNote')}</span>}
                 />
             </MasterListPage>

@@ -70,6 +70,14 @@
     color: var(--sapTextColor);
 }
 
+/* the token tables' shop cell: one line each, tighter lines, so the three fit the row height — a long text runs
+   to the column edge (widen the column to read it all; double-click its edge fits it) */
+.tableShopCell > span {
+    margin-top: 0;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+
 .muted {
     display: block;
     margin-top: 0.25rem;

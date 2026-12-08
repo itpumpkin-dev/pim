@@ -183,7 +183,7 @@ export default function LazadaConnections({ app, tokens, callbackUrl, canManage 
             key: 'shop',
             header: t('shopeeTokenShop'),
             render: (row) => (
-                <div className={styles.shopCell}>
+                <div className={`${styles.shopCell} ${styles.tableShopCell}`}>
                     <span className={styles.shopName}>{row.shop_name ?? '—'}</span>
                     <span className={styles.muted}>
                         Seller ID {row.shop_id}
@@ -274,6 +274,8 @@ export default function LazadaConnections({ app, tokens, callbackUrl, canManage 
                     getRowKey={(row) => row.id}
                     emptyMessage={t('shopeeTokenNoShops')}
                     fill={false}
+                    // the shop cell is three lines (name / ID / linked shop) — taller than the default 48px row
+                    rowHeight={64}
                     footer={<span className={styles.muted}>{t('lazadaTokenAutoRefreshNote')}</span>}
                 />
             </MasterListPage>
