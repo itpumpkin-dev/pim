@@ -48,5 +48,18 @@
         "statusRows": "{{formatted}} linhas processadas",
         "statusDownloading": "Baixando arquivo…",
         "noWorker": "Nenhum processador de fila (queue worker) está em execução, então o trabalho ainda não começou. Ele começará quando o processador voltar; se demorar demais, contate o administrador do sistema."
+    },
+    "messageBox": {
+        "alert": "Alerta",
+        "ok": "OK",
+        "cancel": "Cancelar",
+        "close": "Fechar",
+        "yes": "Sim",
+        "no": "Não",
+        "abort": "Abortar",
+        "retry": "Tentar novamente",
+        "ignore": "Ignorar",
+        "delete": "Excluir",
+        "leavePage": "Sair da página"
     }
 }

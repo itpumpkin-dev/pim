@@ -10,6 +10,7 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createElement, useEffect, type ComponentType, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { route as routeFn } from 'ziggy-js';
+import { MessageBoxHost } from './components/fiori-message-box';
 import { PermissionsChangedToast } from './components/permissions-changed-toast';
 import { AppearanceProvider, useResolvedAppearance } from './hooks/use-appearance';
 import { useLocale, useSyncI18nLanguage } from './hooks/use-locale';
@@ -56,6 +57,8 @@ function ThemedPage({ children }: { children: ReactNode }) {
         <Ui5ThemeProvider>
             <PermissionsChangedToast />
             {children}
+            {/* messageBox.confirm / alert / error … (sap.m.MessageBox) */}
+            <MessageBoxHost />
         </Ui5ThemeProvider>
     );
 }

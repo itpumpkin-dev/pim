@@ -48,5 +48,18 @@
         "statusRows": "{{formatted}} 行を処理済み",
         "statusDownloading": "ファイルをダウンロード中…",
         "noWorker": "現在キューワーカー（queue worker）が動作していないため、ジョブはまだ開始されていません。ワーカーが復旧すると自動的に開始されます。長時間続く場合はシステム管理者にお問い合わせください。"
+    },
+    "messageBox": {
+        "alert": "アラート",
+        "ok": "OK",
+        "cancel": "キャンセル",
+        "close": "閉じる",
+        "yes": "はい",
+        "no": "いいえ",
+        "abort": "中止",
+        "retry": "再試行",
+        "ignore": "無視",
+        "delete": "削除",
+        "leavePage": "ページを離れる"
     }
 }

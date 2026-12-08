@@ -74,5 +74,18 @@
         "statusRows": "{{formatted}} rows processed",
         "statusDownloading": "Downloading file…",
         "noWorker": "No queue worker is running right now, so the job hasn't started. It will start once the queue worker is back — please contact your system administrator if this persists."
+    },
+    "messageBox": {
+        "alert": "Alert",
+        "ok": "OK",
+        "cancel": "Cancel",
+        "close": "Close",
+        "yes": "Yes",
+        "no": "No",
+        "abort": "Abort",
+        "retry": "Retry",
+        "ignore": "Ignore",
+        "delete": "Delete",
+        "leavePage": "Leave page"
     }
 }

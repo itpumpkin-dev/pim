@@ -74,5 +74,18 @@
         "statusRows": "{{formatted}} filas procesadas",
         "statusDownloading": "Descargando archivo…",
         "noWorker": "No hay ningún procesador de cola (queue worker) en ejecución, por lo que el trabajo aún no ha comenzado. Empezará cuando vuelva a estar disponible; si tarda demasiado, contacte con el administrador del sistema."
+    },
+    "messageBox": {
+        "alert": "Alerta",
+        "ok": "Aceptar",
+        "cancel": "Cancelar",
+        "close": "Cerrar",
+        "yes": "Sí",
+        "no": "No",
+        "abort": "Interrumpir",
+        "retry": "Reintentar",
+        "ignore": "Ignorar",
+        "delete": "Eliminar",
+        "leavePage": "Salir de la página"
     }
 }

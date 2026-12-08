@@ -73,5 +73,18 @@
         "statusRows": "已处理 {{formatted}} 行",
         "statusDownloading": "正在下载文件…",
         "noWorker": "当前没有正在运行的队列处理程序（queue worker），任务尚未开始。处理程序恢复后任务将自动开始；如长时间未开始，请联系系统管理员。"
+    },
+    "messageBox": {
+        "alert": "提醒",
+        "ok": "确定",
+        "cancel": "取消",
+        "close": "关闭",
+        "yes": "是",
+        "no": "否",
+        "abort": "中止",
+        "retry": "重试",
+        "ignore": "忽略",
+        "delete": "删除",
+        "leavePage": "离开页面"
     }
 }
