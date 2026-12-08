@@ -51,5 +51,12 @@
     "mapBrand": "映射品牌",
     "mapCategory": "映射类别",
     "mapPushData": "映射推送数据",
-    "familyBindings": "按产品组绑定属性族"
+    "familyBindings": "按产品组绑定属性族",
+    "quickCreate": "快速创建",
+    "quickCreateProduct": "产品",
+    "quickCreateCategory": "类别",
+    "quickCreateImport": "导入",
+    "quickCreateExport": "导出",
+    "quickCreateFamilyBinding": "按产品组绑定属性族",
+    "settings": "设置"
 }

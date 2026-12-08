@@ -4,7 +4,6 @@ import { Button, FlexBox, Input, Label, Text } from '@ui5/webcomponents-react';
 import { FormEventHandler, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import DeleteUser from '@/components/delete-user';
 import HeadingSmall from '@/components/heading-small';
 import InputError from '@/components/input-error';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
@@ -173,7 +172,6 @@ export default function Profile({ mustVerifyEmail, status }: { mustVerifyEmail: 
                     </form>
                 </FlexBox>
 
-                <DeleteUser />
             </SettingsLayout>
         </AppLayout>
     );

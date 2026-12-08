@@ -51,5 +51,12 @@
     "mapCategory": "Asignar categoría",
     "mapPushData": "Asignar datos de envío",
     "currencies": "Monedas",
-    "familyBindings": "Familias por grupo"
+    "familyBindings": "Familias por grupo",
+    "quickCreate": "Creación rápida",
+    "quickCreateProduct": "Producto",
+    "quickCreateCategory": "Categoría",
+    "quickCreateImport": "Importación",
+    "quickCreateExport": "Exportación",
+    "quickCreateFamilyBinding": "Familias por grupo de productos",
+    "settings": "Configuración"
 }

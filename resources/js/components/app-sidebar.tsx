@@ -3,6 +3,7 @@ import { useSidebar } from '@/hooks/use-sidebar';
 import { APP_VERSION_TEXT } from '@/lib/app-version';
 import { type NavItem, type SharedData } from '@/types';
 import { router, usePage } from '@inertiajs/react';
+import { addCustomCSS } from '@ui5/webcomponents-base/dist/Theming.js';
 // Every glyph named by NavItem.icon in hooks/use-nav-items.ts must be
 // registered once — UI5 renders nothing for an icon whose module was never
 // imported. Keep this list in sync with that file.
@@ -33,30 +34,83 @@ import '@ui5/webcomponents-icons/dist/task.js';
 import '@ui5/webcomponents-icons/dist/translate.js';
 import '@ui5/webcomponents-icons/dist/tree.js';
 import '@ui5/webcomponents-icons/dist/upload-to-cloud.js';
+import '@ui5/webcomponents-icons/dist/write-new.js';
 import {
+    Menu,
+    MenuItem,
     SideNavigation,
     SideNavigationGroup,
     SideNavigationItem,
     SideNavigationSubItem,
-    type SideNavigationDomRef,
     type SideNavigationPropTypes,
 } from '@ui5/webcomponents-react';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
-/**
- * Thin scrollbar on SideNavigation's scrolling item list. The list lives in the
- * nav's shadow DOM and `scrollbar-width` isn't inherited, so the rule has to be
- * adopted into the shadow root (one shared sheet).
+/*
+ * Extra CSS inside the side navigation's shadow DOM — UI5's official hook, applied to every
+ * instance of the tag (including the copies UI5 puts in the collapsed rail's popup):
+ *  - a thin scrollbar on the scrolling item list (`scrollbar-width` isn't inherited)
+ *  - sap.tnt "SideNavigationWrapping": long texts wrap in the collapsed rail's popup too
+ *    (UI5 keeps them on one line there and stretches the popup) — the popup is capped at
+ *    20rem and the texts break onto more lines
  */
-let thinScrollbar: CSSStyleSheet | null = null;
-const thinScrollbarSheet = () => {
-    if (!thinScrollbar) {
-        thinScrollbar = new CSSStyleSheet();
-        thinScrollbar.replaceSync('.ui5-sn-list { scrollbar-width: thin; }');
-    }
-    return thinScrollbar;
-};
+addCustomCSS(
+    'ui5-side-navigation',
+    `.ui5-sn-list { scrollbar-width: thin; }
+     .ui5-side-navigation-popover .ui5-side-navigation-in-popover { max-width: 20rem; }`,
+);
+const POPUP_WRAP_CSS = `:host([in-popover]) .ui5-sn-item-text { white-space: normal; overflow-wrap: anywhere; }
+    :host([in-popover]) .ui5-sn-item { height: auto; padding-block: 0.375rem; }`;
+// sample look: top-level items (icon + text) in bold dark text, sub-items in grey — a selected
+// or pressed sub-item turns dark again so it still stands out
+addCustomCSS(
+    'ui5-side-navigation-item',
+    `${POPUP_WRAP_CSS}
+    :host(:not([design="Action"])) .ui5-sn-item-level1:not(.ui5-sn-item-disabled) .ui5-sn-item-text {
+        font-family: var(--sapFontFamily);
+        font-weight: 700;
+        color: var(--sapList_TextColor);
+    }`,
+);
+addCustomCSS(
+    'ui5-side-navigation-sub-item',
+    `${POPUP_WRAP_CSS}
+    .ui5-sn-item-level2 .ui5-sn-item-text { color: var(--pim-nav-sub-text, var(--sapContent_LabelColor)); }
+    .ui5-sn-item-level2.ui5-sn-item-selected .ui5-sn-item-text,
+    .ui5-sn-item-level2:active .ui5-sn-item-text { color: var(--sapList_TextColor); }`,
+);
+
+/** "Quick Create" entries in the fixed area at the bottom of the nav (sap.tnt sample) — each needs its create permission */
+const QUICK_CREATE = [
+    { key: 'product', label: 'quickCreateProduct', icon: 'product', url: '/catalog/products/create', permission: 'products.create_products' },
+    { key: 'category', label: 'quickCreateCategory', icon: 'tree', url: '/catalog/categories/create', permission: 'categories.create_categories' },
+    {
+        key: 'familyBinding',
+        label: 'quickCreateFamilyBinding',
+        icon: 'chain-link',
+        url: '/catalog/family-bindings/create',
+        permission: 'attribute_families.assign_default_family',
+    },
+    {
+        key: 'import',
+        label: 'quickCreateImport',
+        icon: 'download-from-cloud',
+        url: '/import-export/imports/create',
+        permission: 'import_configs.create_import_configs',
+    },
+    {
+        key: 'export',
+        label: 'quickCreateExport',
+        icon: 'upload-to-cloud',
+        url: '/import-export/exports/create',
+        permission: 'export_configs.create_export_configs',
+    },
+] as const;
+
+const QUICK_CREATE_ID = 'pim-sidenav-quick-create';
+const SETTINGS_URL = '/settings/profile';
 
 /**
  * The nav tree as UI5's SideNavigation can render it. SideNavigation has a
@@ -291,38 +345,84 @@ export function AppSidebar({ slot }: { slot?: string }) {
         );
     };
 
-    const navRef = useRef<SideNavigationDomRef>(null);
-    useEffect(() => {
-        const root = navRef.current?.shadowRoot;
-        const sheet = thinScrollbarSheet();
-        if (root && !root.adoptedStyleSheets.includes(sheet)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
-    });
+    const quickCreate = QUICK_CREATE.filter((entry) => auth.permissions.includes(entry.permission));
+    const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+    const onSettingsPage = currentPath === '/settings' || currentPath.startsWith('/settings/');
+
+    // fixed area at the bottom (sap.tnt sample): Quick Create (an action, not a page), Settings, build version
+    const fixedItems = [
+        quickCreate.length > 0 && (
+            <SideNavigationItem
+                key="quick-create"
+                id={QUICK_CREATE_ID}
+                design="Action"
+                unselectable
+                icon="write-new"
+                text={t('quickCreate')}
+                tooltip={t('quickCreate')}
+                aria-haspopup="menu"
+                // open only: a click outside (this item included) already closes the menu via onClose —
+                // toggling here would reopen it on the very click that closed it
+                onClick={() => setQuickCreateOpen(true)}
+            />
+        ),
+        <SideNavigationItem
+            key="settings"
+            icon="settings"
+            text={t('settings')}
+            tooltip={t('settings')}
+            href={SETTINGS_URL}
+            selected={onSettingsPage}
+            onClick={visit(SETTINGS_URL)}
+        />,
+        // Build version; disabled = greyed, not clickable.
+        <SideNavigationItem key="version" icon="hint" text={APP_VERSION_TEXT} tooltip={APP_VERSION_TEXT} disabled />,
+    ].filter(Boolean);
 
     return (
-        <SideNavigation
-            ref={navRef}
-            slot={slot}
-            data-ui5-compact-size
-            // desktop width from the splitter (app-shell.tsx); no width transition while dragging
-            style={
-                isMobile
-                    ? undefined
-                    : ({ '--_ui5_side_navigation_width': `${width}px`, ...(resizing ? { transition: 'none' } : {}) } as CSSProperties)
-            }
-            onItemToggle={onItemToggle}
-            accessibleName={t('mainNavigation')}
-            // Build version pinned at the bottom of the rail; disabled = greyed, not clickable.
-            fixedItems={<SideNavigationItem icon="hint" text={APP_VERSION_TEXT} tooltip={APP_VERSION_TEXT} disabled />}
-        >
-            {tree.map((node) =>
-                node.kind === 'group' ? (
-                    <SideNavigationGroup key={node.key} data-key={node.key} text={node.title} expanded={isExpanded(node)}>
-                        {node.children.map(renderItem)}
-                    </SideNavigationGroup>
-                ) : (
-                    renderItem(node)
-                ),
-            )}
-        </SideNavigation>
+        <>
+            <SideNavigation
+                slot={slot}
+                data-ui5-compact-size
+                // desktop width from the splitter (app-shell.tsx); no width transition while dragging
+                style={
+                    isMobile
+                        ? undefined
+                        : ({ '--_ui5_side_navigation_width': `${width}px`, ...(resizing ? { transition: 'none' } : {}) } as CSSProperties)
+                }
+                onItemToggle={onItemToggle}
+                accessibleName={t('mainNavigation')}
+                fixedItems={fixedItems}
+            >
+                {tree.map((node) =>
+                    node.kind === 'group' ? (
+                        <SideNavigationGroup key={node.key} data-key={node.key} text={node.title} expanded={isExpanded(node)}>
+                            {node.children.map(renderItem)}
+                        </SideNavigationGroup>
+                    ) : (
+                        renderItem(node)
+                    ),
+                )}
+            </SideNavigation>
+            {/* portal: a sibling of the nav would land in NavigationLayout's content slot */}
+            {quickCreate.length > 0 &&
+                createPortal(
+                    <Menu opener={QUICK_CREATE_ID} open={quickCreateOpen} headerText={t('quickCreate')} onClose={() => setQuickCreateOpen(false)}>
+                        {quickCreate.map((entry) => (
+                            <MenuItem
+                                key={entry.key}
+                                icon={entry.icon}
+                                text={t(entry.label)}
+                                onClick={() => {
+                                    setQuickCreateOpen(false);
+                                    if (isMobile) setOpenMobile(false);
+                                    router.visit(entry.url);
+                                }}
+                            />
+                        ))}
+                    </Menu>,
+                    document.body,
+                )}
+        </>
     );
 }

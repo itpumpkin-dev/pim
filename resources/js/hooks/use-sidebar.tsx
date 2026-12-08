@@ -14,10 +14,11 @@ const MOBILE_QUERY = '(max-width: 899.95px)';
  * expanded/collapsed flag, a chosen width is harmless to keep forever, so it
  * lives in localStorage.
  */
-export const SIDEBAR_WIDTH_DEFAULT = 224;
+export const SIDEBAR_WIDTH_DEFAULT = 224; // 20rem — sap.tnt SideNavigationWrapping sample
 export const SIDEBAR_WIDTH_MIN = 180;
 export const SIDEBAR_WIDTH_MAX = 480;
-const WIDTH_STORAGE_KEY = 'pim.sidenav.width';
+// v2: the default went 224 → 320px; a new key so widths saved under the old default don't hold it back
+const WIDTH_STORAGE_KEY = 'pim.sidenav.width.v2';
 
 export const clampSidebarWidth = (px: number) => Math.round(Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, px)));
 

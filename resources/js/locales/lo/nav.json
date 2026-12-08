@@ -28,5 +28,12 @@
     "imports": "Imports",
     "exports": "Exports",
     "jobTracker": "Job Tracker",
-    "familyBindings": "Family Bindings by Group"
+    "familyBindings": "Family Bindings by Group",
+    "quickCreate": "Quick Create",
+    "quickCreateProduct": "Product",
+    "quickCreateCategory": "Category",
+    "quickCreateImport": "Import",
+    "quickCreateExport": "Export",
+    "quickCreateFamilyBinding": "Family binding by product group",
+    "settings": "Settings"
 }

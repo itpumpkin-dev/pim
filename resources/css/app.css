@@ -78,16 +78,19 @@ body {
     --pim-crumb-label: #3c5684;
     --pim-crumb-link-hover: #0b2a66;
 
+    /* side navigation = SAP Horizon's own list colours (sap.tnt SideNavigationWrapping sample) */
     --pim-nav-bg: #ffffff;
-    --pim-nav-border: #e6edf6;
-    /* --pim-nav-text: #1b3a72; */
-    --pim-nav-text: #36454F;
-    --pim-nav-label: #5d6f8e;
-    --pim-nav-hover: #e6edf6;
-    --pim-nav-active: #d6e3f4;
+    --pim-nav-border: #d9d9d9;
+    --pim-nav-text: #131e29;
+    --pim-nav-label: #556b82; /* group headers */
+    --pim-nav-sub-text: #3d4f62; /* sub-items: grey, a shade darker than the group headers */
+    --pim-nav-icon-muted: #758ca4;
+    --pim-nav-hover: #eaecee;
+    --pim-nav-active: #dee2e5;
     --pim-nav-selected: #ebf8ff;
-    --pim-nav-selected-hover: #bcd0ec;
-    --pim-nav-highlight: #1b3a72;
+    --pim-nav-selected-hover: #dcf3ff;
+    --pim-nav-highlight: #0064d9; /* selected item's bar */
+    --pim-nav-action-text: #0064d9; /* "Quick Create" (Action item) */
 }
 
 html[data-appearance='dark'] {
@@ -115,6 +118,9 @@ html[data-appearance='dark'] {
     --pim-nav-selected: #1f427a;
     --pim-nav-selected-hover: #26508f;
     --pim-nav-highlight: #7fb0ff;
+    --pim-nav-icon-muted: #9fb3d1;
+    --pim-nav-sub-text: #b7c7de;
+    --pim-nav-action-text: #7fb0ff;
 }
 
 /* Set on the elements themselves (not :root) so they win over the UI5
@@ -135,16 +141,16 @@ ui5-shellbar {
     --sapField_Hover_BorderColor: var(--pim-shell-text);
 }
 
-/* Side navigation — SAP Easy Access style menu tree: selected item gets the
-   breadcrumb bar's blue plus a 3px navy bar on the left (UI5's own selected
-   style, recoloured). */
+/* Side navigation — SAP Horizon list colours as in the sap.tnt SideNavigationWrapping
+   sample: dark text, grey-blue group headers, pale blue selected item with a blue bar
+   on the left, blue "Quick Create" action. Dark mode keeps its navy palette. */
 ui5-side-navigation {
     --sapList_Background: var(--pim-nav-bg);
     --sapList_TextColor: var(--pim-nav-text);
     --sapTextColor: var(--pim-nav-text);
-    --sapButton_TextColor: var(--pim-nav-text);
+    --sapButton_TextColor: var(--pim-nav-action-text);
     --sapContent_LabelColor: var(--pim-nav-label);
-    --sapContent_NonInteractiveIconColor: var(--pim-nav-label);
+    --sapContent_NonInteractiveIconColor: var(--pim-nav-icon-muted);
     --sapList_Hover_Background: var(--pim-nav-hover);
     --sapButton_Hover_Background: var(--pim-nav-hover);
     --sapList_Active_Background: var(--pim-nav-active);
@@ -152,7 +158,7 @@ ui5-side-navigation {
     --sapList_Active_TextColor: var(--pim-nav-text);
     --sapList_SelectionBackgroundColor: var(--pim-nav-selected);
     --sapList_Hover_SelectionBackground: var(--pim-nav-selected-hover);
-    --sapList_SelectionBorderColor: var(--pim-nav-border);
+    --sapList_SelectionBorderColor: var(--pim-nav-highlight);
     --sapHighlightColor: var(--pim-nav-highlight);
     --sapToolbar_SeparatorColor: var(--pim-nav-border);
     --_ui5_side_navigation_box_shadow: none;
