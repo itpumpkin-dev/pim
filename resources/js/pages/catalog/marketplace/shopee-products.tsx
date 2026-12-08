@@ -6,7 +6,7 @@ import {
 } from '@/components/catalog/shopee-attribute-option-mapping-dialog';
 import { ShopeeBrandMappingPanel } from '@/components/catalog/shopee-brand-mapping-panel';
 import { FioriMessageStrip } from '@/components/fiori-form';
-import { useFioriConfirm } from '@/components/fiori-message-box';
+import { messageBox, useFioriConfirm } from '@/components/fiori-message-box';
 import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
@@ -20,6 +20,7 @@ import { FioriStatus, useFioriBusy } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/accept.js';
+import '@ui5/webcomponents-icons/dist/action.js';
 import '@ui5/webcomponents-icons/dist/ai.js';
 import '@ui5/webcomponents-icons/dist/collections-management.js';
 import '@ui5/webcomponents-icons/dist/decline.js';
@@ -27,11 +28,37 @@ import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/hide.js';
 import '@ui5/webcomponents-icons/dist/nav-back.js';
+import '@ui5/webcomponents-icons/dist/slim-arrow-down.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
+import '@ui5/webcomponents-icons/dist/slim-arrow-up.js';
 import '@ui5/webcomponents-icons/dist/synchronize.js';
 import '@ui5/webcomponents-icons/dist/upload.js';
-import { Bar, Button, CheckBox, Dialog, FilterGroupItem, Link, Option, Select, Tab, TabContainer, Title } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import {
+    Bar,
+    Breadcrumbs,
+    BreadcrumbsItem,
+    Button,
+    CheckBox,
+    Dialog,
+    FilterGroupItem,
+    Label,
+    Link,
+    ObjectPage,
+    ObjectPageHeader,
+    ObjectPageSection,
+    ObjectPageTitle,
+    ObjectStatus,
+    Option,
+    Select,
+    Tab,
+    TabContainer,
+    Tag,
+    Text,
+    Title,
+    Toolbar,
+    ToolbarButton,
+} from '@ui5/webcomponents-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -233,10 +260,27 @@ interface PayloadFieldRow {
     mapped: { id: number; name: string } | null;
 }
 
-// ความสูงของแถบแท็บ anchor ที่ sticky อยู่บนสุดของ scroll body (บวก slack เล็กน้อย)
-// ใช้เป็นทั้ง scroll-margin-top ของแต่ละ section และ threshold ของ scroll-spy —
-// mirror ของ lazada-products.tsx เป๊ะ
-const SECTION_SCROLL_MARGIN = 72;
+// the Object Page's sections, in anchor-bar order (EDIT / PUSH / HISTORY_SECTION_INDEX point into it)
+const SECTION_IDS = [
+    'section-category',
+    'section-attributes',
+    'section-brand',
+    'section-payload',
+    'section-edit',
+    'section-push',
+    'section-history',
+] as const;
+const HISTORY_SECTION_INDEX = 6;
+
+/** sap.m.ObjectAttribute in the Object Page header: "label: value" */
+function HeaderAttribute({ label, children }: { label: string; children: ReactNode }) {
+    return (
+        <div className={styles.headerFact}>
+            <Label showColon>{label}</Label>
+            <div className={styles.headerFactValue}>{children}</div>
+        </div>
+    );
+}
 
 export default function ShopeeProductsMapping({ products, stats, filters }: Props) {
     const { t: tNav } = useTranslation('nav');
@@ -376,10 +420,9 @@ export default function ShopeeProductsMapping({ products, stats, filters }: Prop
     // Object Page anchor bar — mirror ของ lazada-products.tsx เป๊ะ (scroll-spy nav
     // ไม่ใช่การสลับซ่อน/โชว์ panel)
     const [sectionIndex, setSectionIndex] = useState(0);
-    const sectionRefs = useRef<(HTMLDivElement | null)[]>([]);
-    const anchorBarRef = useRef<HTMLDivElement | null>(null);
-    const scrollBodyRef = useRef<HTMLDivElement | null>(null);
-    const suppressScrollSpy = useRef(false);
+    // a section to jump to (edit / push / history buttons) — ObjectPage scrolls there; null clears it so
+    // the same section can be asked for again after the user scrolled away
+    const [jumpSectionId, setJumpSectionId] = useState<string | null>(null);
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: tNav('catalog'), href: '#' },
@@ -490,31 +533,44 @@ export default function ShopeeProductsMapping({ products, stats, filters }: Prop
     // สินค้ายาวๆ) ไม่งั้น object page จะเปิดมาแบบเลื่อนเกินไปแล้ว header หลุดจอ / body ถูกตัด
     useEffect(() => {
         if (!activeProduct) return;
-        for (let node = scrollBodyRef.current?.parentElement ?? null; node; node = node.parentElement) {
-            if (node.scrollTop > 0) node.scrollTop = 0;
-        }
         window.scrollTo(0, 0);
     }, [activeProduct?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const scrollToSection = (idx: number) => {
-        suppressScrollSpy.current = true;
         setSectionIndex(idx);
-        // เลื่อนเฉพาะ body ของ object page เอง — scrollIntoView() เลื่อน container ชั้นนอกของแอป
-        // ไปด้วย ทำให้ header หลุดจอและเนื้อหาถูกตัดเหลือพื้นเทาด้านล่าง (overflow)
-        const body = scrollBodyRef.current;
-        const section = sectionRefs.current[idx];
-        if (body && section) {
-            const top = section.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - SECTION_SCROLL_MARGIN;
-            body.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        setJumpSectionId(null);
+        window.requestAnimationFrame(() => setJumpSectionId(SECTION_IDS[idx]));
+    };
+
+    // the sample's navigation actions: the previous / next product of the list page
+    const activeIndex = activeProduct ? products.data.findIndex((p) => p.id === activeProduct.id) : -1;
+    const previousProduct = activeIndex > 0 ? products.data[activeIndex - 1] : null;
+    const nextProduct = activeIndex >= 0 && activeIndex < products.data.length - 1 ? products.data[activeIndex + 1] : null;
+
+    // Share: a deep link that opens this product's object page (the list's ?search=&open= link)
+    const shareProductLink = () => {
+        if (!activeProduct) return;
+        const url = `${window.location.origin}${window.location.pathname}?search=${encodeURIComponent(activeProduct.sku)}&open=${activeProduct.id}`;
+        const showLink = () => void messageBox.information(url, { title: 'ลิงก์ของสินค้านี้' });
+        // no Clipboard API outside a secure context (plain http) — show the link to copy by hand
+        if (!navigator.clipboard) {
+            showLink();
+            return;
         }
-        window.setTimeout(() => {
-            suppressScrollSpy.current = false;
-        }, 700);
+        navigator.clipboard
+            .writeText(url)
+            .then(
+                () =>
+                    void messageBox.success(`คัดลอกลิงก์แล้ว
+${url}`),
+            )
+            .catch(showLink);
     };
 
     const openProduct = (product: ProductRow) => {
         setActiveProduct(product);
         setSectionIndex(0);
+        setJumpSectionId(null);
         setSelectedShopeeCatId(product.shopee_category?.id ?? null);
         // ล้าง state ค้างจากสินค้าตัวก่อนหน้าด้วย — ไม่งั้นเปิดสินค้าตัวใหม่จะ
         // ยังเห็น alert/dialog ของสินค้าตัวเก่าค้างอยู่ (พบจาก code review:
@@ -553,33 +609,6 @@ export default function ShopeeProductsMapping({ products, stats, filters }: Prop
         if (categoryId && !row.category_mapped) setSelectedShopeeCatId(categoryId);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
-
-    // Scroll-spy: เปิดทำงานเฉพาะตอนอยู่ใน Object Page (มี activeProduct)
-    useEffect(() => {
-        if (!activeProduct) return;
-        const scrollParent = scrollBodyRef.current;
-        if (!scrollParent) return;
-
-        const handleScroll = () => {
-            if (suppressScrollSpy.current) return;
-
-            const barBottom = anchorBarRef.current ? anchorBarRef.current.getBoundingClientRect().bottom : 0;
-            const threshold = barBottom + SECTION_SCROLL_MARGIN + 16;
-            let activeIdx = 0;
-            for (let i = 0; i < sectionRefs.current.length; i++) {
-                const el = sectionRefs.current[i];
-                if (!el) continue;
-                if (el.getBoundingClientRect().top <= threshold) {
-                    activeIdx = i;
-                }
-            }
-            setSectionIndex(activeIdx);
-        };
-
-        scrollParent.addEventListener('scroll', handleScroll, { passive: true });
-        handleScroll();
-        return () => scrollParent.removeEventListener('scroll', handleScroll);
-    }, [activeProduct]);
 
     // เรียกเฉพาะตอนกดปุ่มเอง (ไม่ auto-fetch ตอนเปิดสินค้า) เพราะเป็น live API
     // call ไป Shopee จริงทุกครั้ง — เผื่อ rate limit เหมือนกับฝั่ง Lazada
@@ -1063,396 +1092,471 @@ export default function ShopeeProductsMapping({ products, stats, filters }: Prop
     // Object Page — mirror ของ lazada-products.tsx เป๊ะ (ดูตัวนั้นๆ docblock)
     // ──────────────────────────────────────────────────────────────────────
     if (activeProduct) {
+        // the sample's GenericTag: this product's mapping state, on the heading's baseline
+        const mappingTag = (
+            <Tag design={activeProduct.category_mapped ? 'Positive' : 'Critical'}>
+                {activeProduct.category_mapped ? 'แมป Category แล้ว' : 'ยังไม่ได้แมป Category'}
+            </Tag>
+        );
         return (
             <AppLayout breadcrumbs={breadcrumbs}>
                 <Head title={`Shopee Mapping | ${activeProduct.sku}`} />
-                <div className={styles.objectPage}>
-                    {/* Object Page header — ไม่ scroll ไปกับเนื้อหา */}
-                    <div className={styles.objectHeader}>
-                        <div>
-                            <Button design="Transparent" icon="nav-back" onClick={() => setActiveProduct(null)} style={{ marginBottom: '0.5rem' }}>
-                                กลับไปหน้ารายการ
-                            </Button>
-                            <HStack gap="0.25rem">
-                                <Title level="H5" size="H5" wrappingType="Normal">
-                                    {activeProduct.name}
-                                </Title>
-                                {canEditProducts && (
-                                    <Button
-                                        design="Transparent"
-                                        icon="edit"
-                                        tooltip="แก้ไขสินค้า"
-                                        accessibleName="แก้ไขสินค้า"
-                                        onClick={() => scrollToSection(EDIT_SECTION_INDEX)}
-                                    />
-                                )}
-                                {activeProduct.matching.matched && (
-                                    <MatchedListingCell
-                                        matching={activeProduct.matching}
-                                        canRefresh={canEditProducts}
-                                        canOpenProduct={canEditProducts}
-                                    />
-                                )}
-                            </HStack>
-                            <Caption mono>SKU: {activeProduct.sku}</Caption>
-                            {/* Object Status facets — สถานะ mapping ของสินค้านี้ ณ ตอนนี้ */}
-                            <HStack gap="0.5rem" wrap style={{ marginTop: '0.625rem' }}>
-                                <FioriStatus
-                                    label={`PIM: ${activeProduct.master_category?.path || activeProduct.master_category?.name || 'ไม่มีหมวดหมู่'}`}
-                                    tone={activeProduct.master_category ? 'neutral' : 'warning'}
-                                />
-                                <FioriStatus
-                                    label={
-                                        activeProduct.shopee_category
-                                            ? `Shopee: ${activeProduct.shopee_category.path || activeProduct.shopee_category.name}`
-                                            : 'ยังไม่ได้แมป Category'
-                                    }
-                                    tone={activeProduct.category_mapped ? 'success' : 'warning'}
-                                />
-                                {activeProduct.attribute_stats && (
-                                    <FioriStatus
-                                        label={`Attributes ${activeProduct.attribute_stats.mapped}/${activeProduct.attribute_stats.total}`}
-                                        tone={activeProduct.attribute_stats.mapped === activeProduct.attribute_stats.total ? 'success' : 'warning'}
-                                    />
-                                )}
-                            </HStack>
-                        </div>
-                    </div>
-
-                    {/* Scrollable Body — พื้นที่เดียวในหน้านี้ที่ scroll ได้ */}
-                    <div ref={scrollBodyRef} className={styles.objectBody}>
-                        {/* Anchor bar — sticky, ทำหน้าที่เป็น scroll-spy nav ไม่ใช่สลับ panel */}
-                        <div ref={anchorBarRef} className={styles.anchorBar}>
-                            <TabContainer collapsed onTabSelect={(e) => scrollToSection(e.detail.tabIndex)}>
-                                <Tab text="1. Category Mapping" selected={sectionIndex === 0} />
-                                <Tab text="2. Attribute Mapping" disabled={!activeProduct.category_mapped} selected={sectionIndex === 1} />
-                                <Tab text="3. Brand Mapping" disabled={!activeProduct.category_mapped} selected={sectionIndex === 2} />
-                                <Tab text="4. Payload Shopee" selected={sectionIndex === 3} />
-                                <Tab text="5. นำเข้าและแก้ไขข้อมูลจาก Shopee" selected={sectionIndex === 4} />
-                                <Tab text="6. Push ไป Shopee" selected={sectionIndex === 5} />
-                                <Tab text="7. History" disabled={!activeProduct.master_category} selected={sectionIndex === 6} />
-                            </TabContainer>
-                        </div>
-
-                        <div className={styles.objectSections}>
-                            {/* Section 1 — Category Mapping */}
-                            <SectionCard
-                                ref={(el: HTMLDivElement | null) => {
-                                    sectionRefs.current[0] = el;
-                                }}
-                                scrollMarginTop={SECTION_SCROLL_MARGIN}
-                            >
-                                <VStack gap="1.25rem">
-                                    <HStack justify="space-between" align="flex-start" gap="1rem">
-                                        <SectionHeading
-                                            title="เลือก Shopee Category ปลายทางสำหรับ Master Category นี้"
-                                            description="การเปลี่ยน Category Mapping ตรงนี้ จะมีผลกับสินค้าทุกตัวที่อยู่ใน Master Category เดียวกันอัตโนมัติ"
+                <ObjectPage
+                    className={styles.objectPage}
+                    selectedSectionId={jumpSectionId ?? undefined}
+                    onSelectedSectionChange={(e) => {
+                        const idx = SECTION_IDS.indexOf(e.detail.selectedSectionId as (typeof SECTION_IDS)[number]);
+                        if (idx >= 0) setSectionIndex(idx);
+                    }}
+                    titleArea={
+                        <ObjectPageTitle
+                            breadcrumbs={
+                                <Breadcrumbs
+                                    onItemClick={(e) => {
+                                        e.preventDefault();
+                                        const href = (e.detail.item as HTMLElement).dataset.href;
+                                        if (href === 'list') setActiveProduct(null);
+                                        else if (href) router.visit(href);
+                                    }}
+                                >
+                                    <BreadcrumbsItem data-href="/catalog/marketplace">มาร์เก็ตเพลส</BreadcrumbsItem>
+                                    <BreadcrumbsItem data-href="list">สินค้า Shopee</BreadcrumbsItem>
+                                    <BreadcrumbsItem>{activeProduct.sku}</BreadcrumbsItem>
+                                </Breadcrumbs>
+                            }
+                            header={
+                                <div className={styles.titleRow}>
+                                    <Title level="H2" size="H3" wrappingType="Normal">
+                                        {activeProduct.name}
+                                    </Title>
+                                    {mappingTag}
+                                </div>
+                            }
+                            snappedHeader={
+                                <div className={styles.titleRow}>
+                                    <Title level="H2" size="H5" wrappingType="Normal">
+                                        {activeProduct.name}
+                                    </Title>
+                                    {mappingTag}
+                                </div>
+                            }
+                            subHeader={<Text>SKU: {activeProduct.sku}</Text>}
+                            snappedContent={<Text>SKU: {activeProduct.sku}</Text>}
+                            actionsBar={
+                                <Toolbar design="Transparent">
+                                    {canEditProducts && (
+                                        <ToolbarButton
+                                            design="Emphasized"
+                                            icon="edit"
+                                            text="แก้ไขสินค้า"
+                                            onClick={() => scrollToSection(EDIT_SECTION_INDEX)}
                                         />
-                                        <Button
-                                            icon="synchronize"
-                                            disabled={syncingCategoryTree}
-                                            loading={syncingCategoryTree}
-                                            loadingDelay={0}
-                                            onClick={syncCategoryTree}
-                                            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
-                                        >
-                                            Sync Categories จาก Shopee
-                                        </Button>
-                                    </HStack>
-
-                                    {categorySyncMessage && (
-                                        <FioriMessageStrip
-                                            severity={categorySyncMessage.isError ? 'error' : 'success'}
-                                            onClose={() => setCategorySyncMessage(null)}
-                                        >
-                                            {categorySyncMessage.text}
-                                        </FioriMessageStrip>
                                     )}
+                                    <ToolbarButton design="Transparent" text="Push ไป Shopee" onClick={() => scrollToSection(PUSH_SECTION_INDEX)} />
+                                    <ToolbarButton
+                                        design="Transparent"
+                                        text="Sync Categories จาก Shopee"
+                                        disabled={syncingCategoryTree}
+                                        onClick={syncCategoryTree}
+                                    />
+                                    <ToolbarButton design="Transparent" text="ประวัติ" onClick={() => scrollToSection(HISTORY_SECTION_INDEX)} />
+                                    <ToolbarButton
+                                        design="Transparent"
+                                        icon="action"
+                                        tooltip="คัดลอกลิงก์ของสินค้านี้"
+                                        accessibleName="คัดลอกลิงก์ของสินค้านี้"
+                                        onClick={shareProductLink}
+                                    />
+                                </Toolbar>
+                            }
+                            navigationBar={
+                                <Toolbar design="Transparent">
+                                    <ToolbarButton
+                                        design="Transparent"
+                                        icon="slim-arrow-up"
+                                        tooltip="สินค้าก่อนหน้า"
+                                        accessibleName="สินค้าก่อนหน้า"
+                                        disabled={!previousProduct}
+                                        onClick={() => previousProduct && openProduct(previousProduct)}
+                                    />
+                                    <ToolbarButton
+                                        design="Transparent"
+                                        icon="slim-arrow-down"
+                                        tooltip="สินค้าถัดไป"
+                                        accessibleName="สินค้าถัดไป"
+                                        disabled={!nextProduct}
+                                        onClick={() => nextProduct && openProduct(nextProduct)}
+                                    />
+                                    <ToolbarButton
+                                        design="Transparent"
+                                        icon="decline"
+                                        tooltip="กลับไปหน้ารายการ"
+                                        accessibleName="กลับไปหน้ารายการ"
+                                        onClick={() => setActiveProduct(null)}
+                                    />
+                                </Toolbar>
+                            }
+                        />
+                    }
+                    headerArea={
+                        <ObjectPageHeader>
+                            <div className={styles.headerFacts}>
+                                <div className={styles.headerFactColumn}>
+                                    <HeaderAttribute label="หมวดหมู่ PIM">
+                                        {activeProduct.master_category?.path || activeProduct.master_category?.name || (
+                                            <ObjectStatus state="Critical">ไม่มีหมวดหมู่</ObjectStatus>
+                                        )}
+                                    </HeaderAttribute>
+                                    <HeaderAttribute label="หมวดหมู่ Shopee">
+                                        {activeProduct.shopee_category ? (
+                                            activeProduct.shopee_category.path || activeProduct.shopee_category.name
+                                        ) : (
+                                            <ObjectStatus state="Critical">ยังไม่ได้แมป</ObjectStatus>
+                                        )}
+                                    </HeaderAttribute>
+                                </div>
+                                <div className={styles.headerFactColumn}>
+                                    <HeaderAttribute label="Attributes">
+                                        {activeProduct.attribute_stats ? (
+                                            <ObjectStatus
+                                                state={
+                                                    activeProduct.attribute_stats.mapped === activeProduct.attribute_stats.total
+                                                        ? 'Positive'
+                                                        : 'Critical'
+                                                }
+                                            >
+                                                {`แมปแล้ว ${activeProduct.attribute_stats.mapped}/${activeProduct.attribute_stats.total}`}
+                                            </ObjectStatus>
+                                        ) : (
+                                            <span className={styles.headerFactEmpty}>—</span>
+                                        )}
+                                    </HeaderAttribute>
+                                    <HeaderAttribute label="Listing บน Shopee">
+                                        {activeProduct.matching.matched ? (
+                                            <MatchedListingCell
+                                                matching={activeProduct.matching}
+                                                canRefresh={canEditProducts}
+                                                canOpenProduct={canEditProducts}
+                                            />
+                                        ) : (
+                                            <ObjectStatus state="None">ยังไม่ได้จับคู่</ObjectStatus>
+                                        )}
+                                    </HeaderAttribute>
+                                </div>
+                            </div>
+                        </ObjectPageHeader>
+                    }
+                >
+                    {/* Section 1 — Category Mapping */}
+                    {/* Section 1 — Category Mapping */}
+                    <ObjectPageSection id={SECTION_IDS[0]} titleText="1. Category Mapping">
+                        <SectionCard>
+                            <VStack gap="1.25rem">
+                                <HStack justify="space-between" align="flex-start" gap="1rem">
+                                    <SectionHeading
+                                        title="เลือก Shopee Category ปลายทางสำหรับ Master Category นี้"
+                                        description="การเปลี่ยน Category Mapping ตรงนี้ จะมีผลกับสินค้าทุกตัวที่อยู่ใน Master Category เดียวกันอัตโนมัติ"
+                                    />
+                                    <Button
+                                        icon="synchronize"
+                                        disabled={syncingCategoryTree}
+                                        loading={syncingCategoryTree}
+                                        loadingDelay={0}
+                                        onClick={syncCategoryTree}
+                                        style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                                    >
+                                        Sync Categories จาก Shopee
+                                    </Button>
+                                </HStack>
 
-                                    {/* สินค้ายังไม่มีหมวดหมู่ PIM เลย — ปุ่ม "บันทึก Category
+                                {categorySyncMessage && (
+                                    <FioriMessageStrip
+                                        severity={categorySyncMessage.isError ? 'error' : 'success'}
+                                        onClose={() => setCategorySyncMessage(null)}
+                                    >
+                                        {categorySyncMessage.text}
+                                    </FioriMessageStrip>
+                                )}
+
+                                {/* สินค้ายังไม่มีหมวดหมู่ PIM เลย — ปุ่ม "บันทึก Category
                                     Mapping" ด้านล่างจะกดไปก็ไม่มีผลอะไร (saveCategoryMapping()
                                     เช็ค master_category ก่อนเสมอ) เปิดทางกำหนดให้ตรงนี้เลย
                                     แทนที่จะให้กดแล้วเงียบๆ ไม่มีอะไรเกิดขึ้น — ดู
                                     AssignPimCategoryPanel's docblock */}
-                                    {!activeProduct.master_category && (
-                                        <AssignPimCategoryPanel
-                                            productId={activeProduct.id}
-                                            onAssigned={(category) =>
-                                                setActiveProduct((prev) =>
-                                                    prev
-                                                        ? {
-                                                              ...prev,
-                                                              master_category: {
-                                                                  id: category.id,
-                                                                  name: category.name,
-                                                                  path: category.path,
-                                                                  shopee_category_id: null,
-                                                              },
-                                                          }
-                                                        : prev,
-                                                )
-                                            }
-                                        />
-                                    )}
+                                {!activeProduct.master_category && (
+                                    <AssignPimCategoryPanel
+                                        productId={activeProduct.id}
+                                        onAssigned={(category) =>
+                                            setActiveProduct((prev) =>
+                                                prev
+                                                    ? {
+                                                          ...prev,
+                                                          master_category: {
+                                                              id: category.id,
+                                                              name: category.name,
+                                                              path: category.path,
+                                                              shopee_category_id: null,
+                                                          },
+                                                      }
+                                                    : prev,
+                                            )
+                                        }
+                                    />
+                                )}
 
-                                    <div style={{ maxWidth: 420 }}>
-                                        <MarketplaceCategoryPicker
-                                            platform="shopee"
-                                            label="Shopee Category"
-                                            value={selectedShopeeCatId}
-                                            onChange={setSelectedShopeeCatId}
-                                        />
-                                    </div>
-                                    {categoryPrefillNote}
+                                <div style={{ maxWidth: 420 }}>
+                                    <MarketplaceCategoryPicker
+                                        platform="shopee"
+                                        label="Shopee Category"
+                                        value={selectedShopeeCatId}
+                                        onChange={setSelectedShopeeCatId}
+                                    />
+                                </div>
+                                {categoryPrefillNote}
 
-                                    {/* แนะนำหมวดหมู่จาก Shopee จริง (v2.product.category_recommend)
+                                {/* แนะนำหมวดหมู่จาก Shopee จริง (v2.product.category_recommend)
                                     — เลือกจากชื่อสินค้าตัวนี้ กดแล้วแค่ตั้งค่า
                                     selectedShopeeCatId เหมือน picker ด้านบน ยังต้อง
                                     กด "บันทึก Category Mapping" ต่อเองเหมือนเดิม */}
-                                    <div>
-                                        <Button
-                                            icon="ai"
-                                            disabled={loadingCategorySuggestions}
-                                            loading={loadingCategorySuggestions}
-                                            loadingDelay={0}
-                                            onClick={loadCategorySuggestions}
+                                <div>
+                                    <Button
+                                        icon="ai"
+                                        disabled={loadingCategorySuggestions}
+                                        loading={loadingCategorySuggestions}
+                                        loadingDelay={0}
+                                        onClick={loadCategorySuggestions}
+                                    >
+                                        {loadingCategorySuggestions ? 'กำลังค้นหา...' : 'แนะนำหมวดหมู่จาก Shopee'}
+                                    </Button>
+
+                                    {categorySuggestionError && (
+                                        <FioriMessageStrip
+                                            severity="warning"
+                                            style={{ marginTop: '0.5rem' }}
+                                            onClose={() => setCategorySuggestionError(null)}
                                         >
-                                            {loadingCategorySuggestions ? 'กำลังค้นหา...' : 'แนะนำหมวดหมู่จาก Shopee'}
-                                        </Button>
+                                            {categorySuggestionError}
+                                        </FioriMessageStrip>
+                                    )}
 
-                                        {categorySuggestionError && (
-                                            <FioriMessageStrip
-                                                severity="warning"
-                                                style={{ marginTop: '0.5rem' }}
-                                                onClose={() => setCategorySuggestionError(null)}
-                                            >
-                                                {categorySuggestionError}
-                                            </FioriMessageStrip>
-                                        )}
-
-                                        {categorySuggestions &&
-                                            (categorySuggestions.length === 0 ? (
-                                                <Body style={{ color: TONE_TEXT.neutral, marginTop: '0.5rem' }}>
-                                                    Shopee ไม่มีคำแนะนำให้สำหรับสินค้านี้
-                                                </Body>
-                                            ) : (
-                                                <HStack wrap gap="0.5rem" style={{ marginTop: '0.5rem' }}>
-                                                    {categorySuggestions.map((s) => (
-                                                        <Button
-                                                            key={s.category_id}
-                                                            design={selectedShopeeCatId === s.category_id ? 'Emphasized' : 'Default'}
-                                                            onClick={() => setSelectedShopeeCatId(s.category_id)}
-                                                        >
-                                                            {s.path || s.name || String(s.category_id)}
-                                                        </Button>
-                                                    ))}
-                                                </HStack>
-                                            ))}
-                                    </div>
-
-                                    <HStack gap="0.75rem">
-                                        <Button
-                                            design="Emphasized"
-                                            icon="accept"
-                                            disabled={!selectedShopeeCatId || savingCatMap || clearingCatMap}
-                                            loading={savingCatMap}
-                                            loadingDelay={0}
-                                            onClick={saveCategoryMapping}
-                                        >
-                                            บันทึก Category Mapping & ดำเนินการต่อ
-                                        </Button>
-
-                                        {activeProduct.category_mapped && (
-                                            <Button
-                                                design="Negative"
-                                                icon="delete"
-                                                disabled={savingCatMap || clearingCatMap}
-                                                loading={clearingCatMap}
-                                                loadingDelay={0}
-                                                onClick={clearCategoryMapping}
-                                            >
-                                                ล้าง Category Mapping
-                                            </Button>
-                                        )}
-                                    </HStack>
-                                </VStack>
-                            </SectionCard>
-
-                            {/* Section 2 — Attribute Mapping (locked จนกว่าจะแมป Category ก่อน) */}
-                            <SectionCard
-                                ref={(el: HTMLDivElement | null) => {
-                                    sectionRefs.current[1] = el;
-                                }}
-                                scrollMarginTop={SECTION_SCROLL_MARGIN}
-                            >
-                                {!activeProduct.category_mapped || !activeProduct.shopee_category ? (
-                                    <LockedNotice>กรุณาบันทึก Category Mapping (Section 1) ก่อน ถึงจะแมป Attributes ได้</LockedNotice>
-                                ) : (
-                                    <VStack gap="1.5rem">
-                                        <HStack justify="space-between" wrap gap="1rem">
-                                            <div>
-                                                <Title level="H6" size="H6" wrappingType="Normal" style={{ display: 'block' }}>
-                                                    {activeProduct.shopee_category.path || activeProduct.shopee_category.name}
-                                                </Title>
-                                                <Caption mono>sp:{activeProduct.shopee_category.id}</Caption>
-                                            </div>
-                                            <HStack gap="0.5rem" wrap>
-                                                <span
-                                                    title={
-                                                        !syncingFamily && (shopeeAttributes ?? []).length === 0
-                                                            ? 'ยังไม่มีข้อมูล Shopee Attributes ในระบบ กด "Sync Attributes" ก่อน'
-                                                            : undefined
-                                                    }
-                                                >
-                                                    <Button
-                                                        icon="collections-management"
-                                                        disabled={syncingFamily || (shopeeAttributes ?? []).length === 0}
-                                                        loading={syncingFamily}
-                                                        loadingDelay={0}
-                                                        onClick={syncAttributeFamily}
-                                                    >
-                                                        สร้าง/อัปเดต Attribute Family
-                                                    </Button>
-                                                </span>
-                                                <Button
-                                                    icon="synchronize"
-                                                    disabled={syncingAttributes}
-                                                    loading={syncingAttributes}
-                                                    loadingDelay={0}
-                                                    onClick={syncAttributes}
-                                                >
-                                                    Sync Attributes
-                                                </Button>
-                                                {(shopeeAttributes ?? []).some((a) => a.mapped) && (
-                                                    <Button
-                                                        design="Negative"
-                                                        icon="delete"
-                                                        disabled={clearingAttributeMappings}
-                                                        loading={clearingAttributeMappings}
-                                                        loadingDelay={0}
-                                                        onClick={clearAllAttributeMappings}
-                                                    >
-                                                        ล้าง Attribute Mapping
-                                                    </Button>
-                                                )}
-                                            </HStack>
-                                        </HStack>
-
-                                        {familySyncResult && (
-                                            <FioriMessageStrip severity="success" onClose={() => setFamilySyncResult(null)}>
-                                                สร้าง/อัปเดต Attribute Family &quot;{familySyncResult.name}&quot; แล้ว ({familySyncResult.count}{' '}
-                                                attributes
-                                                {familySyncResult.newlyCreatedCount > 0 &&
-                                                    `, สร้างใหม่ ${familySyncResult.newlyCreatedCount} attribute`}
-                                                ) —{' '}
-                                                <Link href={familySyncResult.editUrl} target="_blank">
-                                                    เปิดหน้าตรวจสอบ
-                                                </Link>
-                                            </FioriMessageStrip>
-                                        )}
-                                        {familySyncError && (
-                                            <FioriMessageStrip severity="error" onClose={() => setFamilySyncError(null)}>
-                                                {familySyncError}
-                                            </FioriMessageStrip>
-                                        )}
-                                        {clearAttributeMappingsError && (
-                                            <FioriMessageStrip severity="error" onClose={() => setClearAttributeMappingsError(null)}>
-                                                {clearAttributeMappingsError}
-                                            </FioriMessageStrip>
-                                        )}
-
-                                        {unmappedMandatoryCount > 0 && (
-                                            <FioriMessageStrip severity="error">
-                                                มี {unmappedMandatoryCount} attribute ที่ Shopee บังคับ (Required) แต่ยังไม่ได้แมป —
-                                                สินค้าในหมวดหมู่นี้จะ sync ไม่ผ่าน
-                                            </FioriMessageStrip>
-                                        )}
-
-                                        {shopeeAttributes && shopeeAttributes.length > 0 && (
-                                            <CheckBox
-                                                checked={showMandatoryOnly}
-                                                onChange={(e) => setShowMandatoryOnly(e.target.checked)}
-                                                text={`แสดงเฉพาะที่ Shopee บังคับ (Required) (${mandatoryAttributesCount})`}
-                                                style={{ alignSelf: 'flex-start' }}
-                                            />
-                                        )}
-
-                                        {loadingAttributes ? (
-                                            <CenteredSpinner />
-                                        ) : visibleShopeeAttributes && visibleShopeeAttributes.length > 0 ? (
-                                            <MappingTable headers={['Shopee Attribute', 'PIM Attribute (ต้นทาง)', 'ตัวเลือก']}>
-                                                {visibleShopeeAttributes.map((attr) => {
-                                                    const isMappable =
-                                                        attr.input_type !== null && MAPPABLE_SHOPEE_INPUT_TYPES.includes(attr.input_type);
-                                                    const hasOptions =
-                                                        attr.input_type !== null && SELECT_SHOPEE_INPUT_TYPES.includes(attr.input_type);
-
-                                                    return (
-                                                        <MappingRow key={attr.id}>
-                                                            <MappingCell>
-                                                                <MappingFieldLabel
-                                                                    label={attr.name}
-                                                                    required={attr.mandatory}
-                                                                    meta={
-                                                                        attr.input_type !== null
-                                                                            ? (SHOPEE_INPUT_TYPE_LABELS[attr.input_type] ?? attr.input_type)
-                                                                            : 'ไม่ทราบชนิด'
-                                                                    }
-                                                                />
-                                                            </MappingCell>
-                                                            <MappingCell>
-                                                                {!isMappable ? (
-                                                                    <FioriStatus label="ไม่รองรับการแมปอัตโนมัติ" tone="neutral" />
-                                                                ) : (
-                                                                    <HStack gap="0.5rem">
-                                                                        <PimAttributePicker
-                                                                            value={attr.mapped}
-                                                                            disabled={savingAttributeId === attr.id}
-                                                                            onChange={(val) => {
-                                                                                if (val) {
-                                                                                    assignAttribute(attr.id, val);
-                                                                                } else if (attr.mapped) {
-                                                                                    clearAttribute(attr.id, attr.mapped.id);
-                                                                                }
-                                                                            }}
-                                                                            placeholder="เลือก PIM attribute..."
-                                                                        />
-                                                                        {savingAttributeId === attr.id && <Spinner />}
-                                                                    </HStack>
-                                                                )}
-                                                            </MappingCell>
-                                                            <MappingCell>
-                                                                <OptionMappingStatus
-                                                                    mapped={attr.option_mappings.length}
-                                                                    total={attr.options.length}
-                                                                    hint={
-                                                                        !isMappable || !hasOptions
-                                                                            ? '—'
-                                                                            : !attr.mapped
-                                                                              ? 'เลือก PIM attribute ก่อน'
-                                                                              : undefined
-                                                                    }
-                                                                    onOpen={() => setOptionMappingRow(attr)}
-                                                                />
-                                                            </MappingCell>
-                                                        </MappingRow>
-                                                    );
-                                                })}
-                                            </MappingTable>
-                                        ) : shopeeAttributes && shopeeAttributes.length > 0 ? (
-                                            <Body style={{ color: TONE_TEXT.neutral, textAlign: 'center', padding: '1.5rem 0' }}>
-                                                ไม่มี attribute ที่ Shopee บังคับ (Required) เลยในหมวดหมู่นี้
+                                    {categorySuggestions &&
+                                        (categorySuggestions.length === 0 ? (
+                                            <Body style={{ color: TONE_TEXT.neutral, marginTop: '0.5rem' }}>
+                                                Shopee ไม่มีคำแนะนำให้สำหรับสินค้านี้
                                             </Body>
                                         ) : (
-                                            <Body style={{ color: TONE_TEXT.neutral, textAlign: 'center', padding: '1.5rem 0' }}>
-                                                ยังไม่มีข้อมูล Attributes ในระบบ กรุณากด "Sync Attributes"
-                                            </Body>
-                                        )}
-                                    </VStack>
-                                )}
-                            </SectionCard>
+                                            <HStack wrap gap="0.5rem" style={{ marginTop: '0.5rem' }}>
+                                                {categorySuggestions.map((s) => (
+                                                    <Button
+                                                        key={s.category_id}
+                                                        design={selectedShopeeCatId === s.category_id ? 'Emphasized' : 'Default'}
+                                                        onClick={() => setSelectedShopeeCatId(s.category_id)}
+                                                    >
+                                                        {s.path || s.name || String(s.category_id)}
+                                                    </Button>
+                                                ))}
+                                            </HStack>
+                                        ))}
+                                </div>
 
-                            {/* Section 3 — Brand Mapping: แยกออกมาจาก Section 2 เป็นของตัวเอง
+                                <HStack gap="0.75rem">
+                                    <Button
+                                        design="Emphasized"
+                                        icon="accept"
+                                        disabled={!selectedShopeeCatId || savingCatMap || clearingCatMap}
+                                        loading={savingCatMap}
+                                        loadingDelay={0}
+                                        onClick={saveCategoryMapping}
+                                    >
+                                        บันทึก Category Mapping & ดำเนินการต่อ
+                                    </Button>
+
+                                    {activeProduct.category_mapped && (
+                                        <Button
+                                            design="Negative"
+                                            icon="delete"
+                                            disabled={savingCatMap || clearingCatMap}
+                                            loading={clearingCatMap}
+                                            loadingDelay={0}
+                                            onClick={clearCategoryMapping}
+                                        >
+                                            ล้าง Category Mapping
+                                        </Button>
+                                    )}
+                                </HStack>
+                            </VStack>
+                        </SectionCard>
+                    </ObjectPageSection>
+
+                    {/* Section 2 — Attribute Mapping (locked จนกว่าจะแมป Category ก่อน) */}
+                    <ObjectPageSection id={SECTION_IDS[1]} titleText="2. Attribute Mapping">
+                        <SectionCard>
+                            {!activeProduct.category_mapped || !activeProduct.shopee_category ? (
+                                <LockedNotice>กรุณาบันทึก Category Mapping (Section 1) ก่อน ถึงจะแมป Attributes ได้</LockedNotice>
+                            ) : (
+                                <VStack gap="1.5rem">
+                                    <HStack justify="space-between" wrap gap="1rem">
+                                        <div>
+                                            <Title level="H6" size="H6" wrappingType="Normal" style={{ display: 'block' }}>
+                                                {activeProduct.shopee_category.path || activeProduct.shopee_category.name}
+                                            </Title>
+                                            <Caption mono>sp:{activeProduct.shopee_category.id}</Caption>
+                                        </div>
+                                        <HStack gap="0.5rem" wrap>
+                                            <span
+                                                title={
+                                                    !syncingFamily && (shopeeAttributes ?? []).length === 0
+                                                        ? 'ยังไม่มีข้อมูล Shopee Attributes ในระบบ กด "Sync Attributes" ก่อน'
+                                                        : undefined
+                                                }
+                                            >
+                                                <Button
+                                                    icon="collections-management"
+                                                    disabled={syncingFamily || (shopeeAttributes ?? []).length === 0}
+                                                    loading={syncingFamily}
+                                                    loadingDelay={0}
+                                                    onClick={syncAttributeFamily}
+                                                >
+                                                    สร้าง/อัปเดต Attribute Family
+                                                </Button>
+                                            </span>
+                                            <Button
+                                                icon="synchronize"
+                                                disabled={syncingAttributes}
+                                                loading={syncingAttributes}
+                                                loadingDelay={0}
+                                                onClick={syncAttributes}
+                                            >
+                                                Sync Attributes
+                                            </Button>
+                                            {(shopeeAttributes ?? []).some((a) => a.mapped) && (
+                                                <Button
+                                                    design="Negative"
+                                                    icon="delete"
+                                                    disabled={clearingAttributeMappings}
+                                                    loading={clearingAttributeMappings}
+                                                    loadingDelay={0}
+                                                    onClick={clearAllAttributeMappings}
+                                                >
+                                                    ล้าง Attribute Mapping
+                                                </Button>
+                                            )}
+                                        </HStack>
+                                    </HStack>
+
+                                    {familySyncResult && (
+                                        <FioriMessageStrip severity="success" onClose={() => setFamilySyncResult(null)}>
+                                            สร้าง/อัปเดต Attribute Family &quot;{familySyncResult.name}&quot; แล้ว ({familySyncResult.count}{' '}
+                                            attributes
+                                            {familySyncResult.newlyCreatedCount > 0 && `, สร้างใหม่ ${familySyncResult.newlyCreatedCount} attribute`})
+                                            —{' '}
+                                            <Link href={familySyncResult.editUrl} target="_blank">
+                                                เปิดหน้าตรวจสอบ
+                                            </Link>
+                                        </FioriMessageStrip>
+                                    )}
+                                    {familySyncError && (
+                                        <FioriMessageStrip severity="error" onClose={() => setFamilySyncError(null)}>
+                                            {familySyncError}
+                                        </FioriMessageStrip>
+                                    )}
+                                    {clearAttributeMappingsError && (
+                                        <FioriMessageStrip severity="error" onClose={() => setClearAttributeMappingsError(null)}>
+                                            {clearAttributeMappingsError}
+                                        </FioriMessageStrip>
+                                    )}
+
+                                    {unmappedMandatoryCount > 0 && (
+                                        <FioriMessageStrip severity="error">
+                                            มี {unmappedMandatoryCount} attribute ที่ Shopee บังคับ (Required) แต่ยังไม่ได้แมป — สินค้าในหมวดหมู่นี้จะ
+                                            sync ไม่ผ่าน
+                                        </FioriMessageStrip>
+                                    )}
+
+                                    {shopeeAttributes && shopeeAttributes.length > 0 && (
+                                        <CheckBox
+                                            checked={showMandatoryOnly}
+                                            onChange={(e) => setShowMandatoryOnly(e.target.checked)}
+                                            text={`แสดงเฉพาะที่ Shopee บังคับ (Required) (${mandatoryAttributesCount})`}
+                                            style={{ alignSelf: 'flex-start' }}
+                                        />
+                                    )}
+
+                                    {loadingAttributes ? (
+                                        <CenteredSpinner />
+                                    ) : visibleShopeeAttributes && visibleShopeeAttributes.length > 0 ? (
+                                        <MappingTable headers={['Shopee Attribute', 'PIM Attribute (ต้นทาง)', 'ตัวเลือก']}>
+                                            {visibleShopeeAttributes.map((attr) => {
+                                                const isMappable = attr.input_type !== null && MAPPABLE_SHOPEE_INPUT_TYPES.includes(attr.input_type);
+                                                const hasOptions = attr.input_type !== null && SELECT_SHOPEE_INPUT_TYPES.includes(attr.input_type);
+
+                                                return (
+                                                    <MappingRow key={attr.id}>
+                                                        <MappingCell>
+                                                            <MappingFieldLabel
+                                                                label={attr.name}
+                                                                required={attr.mandatory}
+                                                                meta={
+                                                                    attr.input_type !== null
+                                                                        ? (SHOPEE_INPUT_TYPE_LABELS[attr.input_type] ?? attr.input_type)
+                                                                        : 'ไม่ทราบชนิด'
+                                                                }
+                                                            />
+                                                        </MappingCell>
+                                                        <MappingCell>
+                                                            {!isMappable ? (
+                                                                <FioriStatus label="ไม่รองรับการแมปอัตโนมัติ" tone="neutral" />
+                                                            ) : (
+                                                                <HStack gap="0.5rem">
+                                                                    <PimAttributePicker
+                                                                        value={attr.mapped}
+                                                                        disabled={savingAttributeId === attr.id}
+                                                                        onChange={(val) => {
+                                                                            if (val) {
+                                                                                assignAttribute(attr.id, val);
+                                                                            } else if (attr.mapped) {
+                                                                                clearAttribute(attr.id, attr.mapped.id);
+                                                                            }
+                                                                        }}
+                                                                        placeholder="เลือก PIM attribute..."
+                                                                    />
+                                                                    {savingAttributeId === attr.id && <Spinner />}
+                                                                </HStack>
+                                                            )}
+                                                        </MappingCell>
+                                                        <MappingCell>
+                                                            <OptionMappingStatus
+                                                                mapped={attr.option_mappings.length}
+                                                                total={attr.options.length}
+                                                                hint={
+                                                                    !isMappable || !hasOptions
+                                                                        ? '—'
+                                                                        : !attr.mapped
+                                                                          ? 'เลือก PIM attribute ก่อน'
+                                                                          : undefined
+                                                                }
+                                                                onOpen={() => setOptionMappingRow(attr)}
+                                                            />
+                                                        </MappingCell>
+                                                    </MappingRow>
+                                                );
+                                            })}
+                                        </MappingTable>
+                                    ) : shopeeAttributes && shopeeAttributes.length > 0 ? (
+                                        <Body style={{ color: TONE_TEXT.neutral, textAlign: 'center', padding: '1.5rem 0' }}>
+                                            ไม่มี attribute ที่ Shopee บังคับ (Required) เลยในหมวดหมู่นี้
+                                        </Body>
+                                    ) : (
+                                        <Body style={{ color: TONE_TEXT.neutral, textAlign: 'center', padding: '1.5rem 0' }}>
+                                            ยังไม่มีข้อมูล Attributes ในระบบ กรุณากด "Sync Attributes"
+                                        </Body>
+                                    )}
+                                </VStack>
+                            )}
+                        </SectionCard>
+                    </ObjectPageSection>
+
+                    {/* Section 3 — Brand Mapping: แยกออกมาจาก Section 2 เป็นของตัวเอง
                                 (ไม่ยัดรวมกัน) — Brand ของ Shopee ไม่ได้ sync มาเป็น Shopee
                                 attribute ธรรมดา (ผูกกับ pbrand + Brand master แทน — ดู
                                 ShopeeProductSyncService::resolveShopeeBrandId()) เลยไม่มีวันโผล่
@@ -1461,167 +1565,152 @@ export default function ShopeeProductsMapping({ products, stats, filters }: Prop
                                 ShopeeBrandMappingPanel's docblock) ให้จับคู่ได้ตรงนี้เลย แทนที่จะ
                                 ต้องสลับไปอีกหน้า — lock เหมือน section 2 เพราะต้องรู้ shopee_category
                                 ก่อนถึงจะรู้ว่าจะ sync/จับคู่แบรนด์ของหมวดหมู่ไหน */}
-                            <SectionCard
-                                ref={(el: HTMLDivElement | null) => {
-                                    sectionRefs.current[2] = el;
-                                }}
-                                scrollMarginTop={SECTION_SCROLL_MARGIN}
-                            >
-                                {!activeProduct.category_mapped || !activeProduct.shopee_category ? (
-                                    <LockedNotice>กรุณาบันทึก Category Mapping (Section 1) ก่อน ถึงจะแมป Brand ได้</LockedNotice>
-                                ) : (
-                                    <ShopeeBrandMappingPanel
-                                        shopeeCategoryId={activeProduct.shopee_category.id}
-                                        shopeeCategoryName={activeProduct.shopee_category.path || activeProduct.shopee_category.name}
-                                    />
-                                )}
-                            </SectionCard>
+                    <ObjectPageSection id={SECTION_IDS[2]} titleText="3. Brand Mapping">
+                        <SectionCard>
+                            {!activeProduct.category_mapped || !activeProduct.shopee_category ? (
+                                <LockedNotice>กรุณาบันทึก Category Mapping (Section 1) ก่อน ถึงจะแมป Brand ได้</LockedNotice>
+                            ) : (
+                                <ShopeeBrandMappingPanel
+                                    shopeeCategoryId={activeProduct.shopee_category.id}
+                                    shopeeCategoryName={activeProduct.shopee_category.path || activeProduct.shopee_category.name}
+                                />
+                            )}
+                        </SectionCard>
+                    </ObjectPageSection>
 
-                            {/* Section 4 — Payload Shopee: ฟิลด์ payload ตายตัวของ Shopee เอง
+                    {/* Section 4 — Payload Shopee: ฟิลด์ payload ตายตัวของ Shopee เอง
                                 (name/price/qty/weight/length/width/height/description/video)
                                 ไม่ผูกกับหมวดหมู่ไหนเลย ต่างจาก section 2 ที่เป็น category
                                 attribute — เลยไม่ต้อง lock ไว้จนกว่าจะแมป Category ก่อนเหมือน
                                 section 2 */}
-                            <SectionCard
-                                ref={(el: HTMLDivElement | null) => {
-                                    sectionRefs.current[3] = el;
-                                }}
-                                scrollMarginTop={SECTION_SCROLL_MARGIN}
-                            >
-                                <VStack gap="1.25rem">
-                                    <SectionHeading
-                                        title="แมป PIM Attribute เข้ากับฟิลด์ payload ของ Shopee"
-                                        description="ฟิลด์ตายตัวของ Shopee เอง (ไม่ใช่ attribute เฉพาะหมวดหมู่แบบ section 2) — ใช้ร่วมกันทุกสินค้า เปลี่ยนตรงนี้มีผลกับสินค้าทุกตัวในระบบ"
-                                    />
+                    <ObjectPageSection id={SECTION_IDS[3]} titleText="4. Payload Shopee">
+                        <SectionCard>
+                            <VStack gap="1.25rem">
+                                <SectionHeading
+                                    title="แมป PIM Attribute เข้ากับฟิลด์ payload ของ Shopee"
+                                    description="ฟิลด์ตายตัวของ Shopee เอง (ไม่ใช่ attribute เฉพาะหมวดหมู่แบบ section 2) — ใช้ร่วมกันทุกสินค้า เปลี่ยนตรงนี้มีผลกับสินค้าทุกตัวในระบบ"
+                                />
 
-                                    {loadingPayloadFields ? (
-                                        <CenteredSpinner />
-                                    ) : (
-                                        <MappingTable headers={['Shopee Payload Field', 'PIM Attribute (ต้นทาง)']}>
-                                            {(payloadFields ?? []).map((f) => (
-                                                <MappingRow key={f.target_field}>
-                                                    <MappingCell>
-                                                        <MappingFieldLabel label={PAYLOAD_FIELD_LABELS[f.target_field]} meta={f.target_field} />
-                                                    </MappingCell>
-                                                    <MappingCell>
-                                                        <HStack gap="0.5rem">
-                                                            <div style={{ flex: 1, minWidth: 200 }}>
-                                                                <PimAttributePicker
-                                                                    value={f.mapped}
-                                                                    disabled={savingPayloadField === f.target_field}
-                                                                    typeFilter={f.target_field === 'video' ? ['video'] : undefined}
-                                                                    onChange={(val) => {
-                                                                        if (val) {
-                                                                            assignPayloadField(f.target_field, val, f.mapped?.id ?? null);
-                                                                        } else if (f.mapped) {
-                                                                            clearPayloadField(f.target_field, f.mapped.id);
-                                                                        }
-                                                                    }}
-                                                                    placeholder="เลือก PIM attribute..."
-                                                                />
-                                                            </div>
-                                                            {savingPayloadField === f.target_field && <Spinner />}
-                                                        </HStack>
-                                                    </MappingCell>
-                                                </MappingRow>
-                                            ))}
-                                        </MappingTable>
-                                    )}
-                                </VStack>
-                            </SectionCard>
+                                {loadingPayloadFields ? (
+                                    <CenteredSpinner />
+                                ) : (
+                                    <MappingTable headers={['Shopee Payload Field', 'PIM Attribute (ต้นทาง)']}>
+                                        {(payloadFields ?? []).map((f) => (
+                                            <MappingRow key={f.target_field}>
+                                                <MappingCell>
+                                                    <MappingFieldLabel label={PAYLOAD_FIELD_LABELS[f.target_field]} meta={f.target_field} />
+                                                </MappingCell>
+                                                <MappingCell>
+                                                    <HStack gap="0.5rem">
+                                                        <div style={{ flex: 1, minWidth: 200 }}>
+                                                            <PimAttributePicker
+                                                                value={f.mapped}
+                                                                disabled={savingPayloadField === f.target_field}
+                                                                typeFilter={f.target_field === 'video' ? ['video'] : undefined}
+                                                                onChange={(val) => {
+                                                                    if (val) {
+                                                                        assignPayloadField(f.target_field, val, f.mapped?.id ?? null);
+                                                                    } else if (f.mapped) {
+                                                                        clearPayloadField(f.target_field, f.mapped.id);
+                                                                    }
+                                                                }}
+                                                                placeholder="เลือก PIM attribute..."
+                                                            />
+                                                        </div>
+                                                        {savingPayloadField === f.target_field && <Spinner />}
+                                                    </HStack>
+                                                </MappingCell>
+                                            </MappingRow>
+                                        ))}
+                                    </MappingTable>
+                                )}
+                            </VStack>
+                        </SectionCard>
+                    </ObjectPageSection>
 
-                            {/* Section 5 — นำเข้าและแก้ไขข้อมูลจาก Shopee: ฟอร์มแก้ค่าใน PIM จัดแท็บย่อยแบบหน้า
+                    {/* Section 5 — นำเข้าและแก้ไขข้อมูลจาก Shopee: ฟอร์มแก้ค่าใน PIM จัดแท็บย่อยแบบหน้า
                                 seller center ของ Shopee + ค่าจาก listing ที่จับคู่ไว้ — ดู PlatformEditPanel / ListingImportService
                                 (ปุ่มดินสอ "แก้ไข" ในตารางและบนหัวหน้าพามาที่ step นี้) */}
-                            <SectionCard
-                                ref={(el: HTMLDivElement | null) => {
-                                    sectionRefs.current[4] = el;
-                                }}
-                                scrollMarginTop={SECTION_SCROLL_MARGIN}
-                                // พื้นหลังสีแยกให้เห็นว่าเป็น step แก้ไขข้อมูล (ไม่ใช่ step ตั้งค่า mapping)
-                                style={{
-                                    ['--section-bg' as string]: '#f5f8fe',
-                                    ['--section-hover-bg' as string]: '#e8effd',
-                                }}
-                            >
-                                <VStack gap="1.25rem">
-                                    <SectionHeading
-                                        title="นำเข้าและแก้ไขข้อมูลจาก Shopee"
-                                        description='แก้ค่าใน PIM ที่ใช้ส่งขึ้น Shopee — ถ้าจับคู่ listing ไว้ จะเห็นค่าบนร้านใต้แต่ละช่องพร้อมปุ่ม "ใช้ค่านี้"'
-                                    />
-                                    {!canEditProducts ? (
-                                        <LockedNotice>ต้องมีสิทธิ์แก้ไขสินค้าจึงจะแก้ไขข้อมูลได้</LockedNotice>
-                                    ) : (
-                                        <PlatformEditPanel
-                                            key={activeProduct.id}
-                                            active={sectionIndex === 4}
-                                            productId={activeProduct.id}
-                                            platform="shopee"
-                                            platformLabel="Shopee"
-                                            listings={activeProduct.matching.listings}
-                                            platformCategoryId={activeProduct.shopee_category?.id ?? null}
-                                            platformCategoryPath={activeProduct.shopee_category?.path ?? null}
-                                            onSaved={loadPayloadFields}
-                                        />
-                                    )}
-                                </VStack>
-                            </SectionCard>
-
-                            {/* Section 6 — Push ไป Shopee: ที่เดียวที่ส่งข้อมูลขึ้นร้านได้ (Push / ปิดการขาย / ลบ /
-                                เช็คสถานะ ทีละร้าน) — ดู PlatformPushPanel / PlatformPushController */}
-                            <SectionCard
-                                ref={(el: HTMLDivElement | null) => {
-                                    sectionRefs.current[5] = el;
-                                }}
-                                scrollMarginTop={SECTION_SCROLL_MARGIN}
-                                // พื้นหลังเขียวอ่อน — แยกจาก step แก้ไขข้อมูล (ฟ้าอ่อน) ให้เห็นว่าเป็น step ที่ส่งข้อมูลขึ้นร้านจริง
-                                style={{
-                                    ['--section-bg' as string]: '#f3faf4',
-                                    ['--section-hover-bg' as string]: '#e3f3e6',
-                                }}
-                            >
-                                <VStack gap="1.25rem">
-                                    <SectionHeading
-                                        title="Push ไป Shopee"
-                                        description="ส่งข้อมูลสินค้าจาก PIM ขึ้นร้าน Shopee ทีละร้าน — การ Push / ปิดการขาย / ลบ listing ทำได้จากที่นี่เท่านั้น"
-                                    />
-                                    <PlatformPushPanel
+                    <ObjectPageSection id={SECTION_IDS[4]} titleText="5. นำเข้าและแก้ไขข้อมูลจาก Shopee">
+                        <SectionCard
+                            // พื้นหลังสีแยกให้เห็นว่าเป็น step แก้ไขข้อมูล (ไม่ใช่ step ตั้งค่า mapping)
+                            style={{
+                                ['--section-bg' as string]: '#f5f8fe',
+                                ['--section-hover-bg' as string]: '#e8effd',
+                            }}
+                        >
+                            <VStack gap="1.25rem">
+                                <SectionHeading
+                                    title="นำเข้าและแก้ไขข้อมูลจาก Shopee"
+                                    description='แก้ค่าใน PIM ที่ใช้ส่งขึ้น Shopee — ถ้าจับคู่ listing ไว้ จะเห็นค่าบนร้านใต้แต่ละช่องพร้อมปุ่ม "ใช้ค่านี้"'
+                                />
+                                {!canEditProducts ? (
+                                    <LockedNotice>ต้องมีสิทธิ์แก้ไขสินค้าจึงจะแก้ไขข้อมูลได้</LockedNotice>
+                                ) : (
+                                    <PlatformEditPanel
                                         key={activeProduct.id}
-                                        active={sectionIndex === 5}
+                                        active={sectionIndex === 4}
                                         productId={activeProduct.id}
                                         platform="shopee"
                                         platformLabel="Shopee"
+                                        listings={activeProduct.matching.listings}
+                                        platformCategoryId={activeProduct.shopee_category?.id ?? null}
+                                        platformCategoryPath={activeProduct.shopee_category?.path ?? null}
+                                        onSaved={loadPayloadFields}
                                     />
-                                </VStack>
-                            </SectionCard>
+                                )}
+                            </VStack>
+                        </SectionCard>
+                    </ObjectPageSection>
 
-                            {/* Section 7 — History: audit trail รวมของทุกขั้นตอนการแมพ Shopee
+                    {/* Section 6 — Push ไป Shopee: ที่เดียวที่ส่งข้อมูลขึ้นร้านได้ (Push / ปิดการขาย / ลบ /
+                                เช็คสถานะ ทีละร้าน) — ดู PlatformPushPanel / PlatformPushController */}
+                    <ObjectPageSection id={SECTION_IDS[5]} titleText="6. Push ไป Shopee">
+                        <SectionCard
+                            // พื้นหลังเขียวอ่อน — แยกจาก step แก้ไขข้อมูล (ฟ้าอ่อน) ให้เห็นว่าเป็น step ที่ส่งข้อมูลขึ้นร้านจริง
+                            style={{
+                                ['--section-bg' as string]: '#f3faf4',
+                                ['--section-hover-bg' as string]: '#e3f3e6',
+                            }}
+                        >
+                            <VStack gap="1.25rem">
+                                <SectionHeading
+                                    title="Push ไป Shopee"
+                                    description="ส่งข้อมูลสินค้าจาก PIM ขึ้นร้าน Shopee ทีละร้าน — การ Push / ปิดการขาย / ลบ listing ทำได้จากที่นี่เท่านั้น"
+                                />
+                                <PlatformPushPanel
+                                    key={activeProduct.id}
+                                    active={sectionIndex === 5}
+                                    productId={activeProduct.id}
+                                    platform="shopee"
+                                    platformLabel="Shopee"
+                                />
+                            </VStack>
+                        </SectionCard>
+                    </ObjectPageSection>
+
+                    {/* Section 7 — History: audit trail รวมของทุกขั้นตอนการแมพ Shopee
                                 ของ master category นี้ — ดู ShopeeMappingTimelineBuilder ฝั่ง
                                 backend สำหรับขอบเขต/ที่มาของแต่ละแหล่งข้อมูล */}
-                            <SectionCard
-                                ref={(el: HTMLDivElement | null) => {
-                                    sectionRefs.current[6] = el;
-                                }}
-                                scrollMarginTop={SECTION_SCROLL_MARGIN}
-                            >
-                                <VStack gap="1.25rem">
-                                    <SectionHeading
-                                        title="เส้นทางการแมพ Shopee ของ Master Category นี้"
-                                        description="รวมทุกการเปลี่ยนแปลงของ Category Mapping (Section 1), Attribute Mapping (Section 2) — รวมถึงตัวเลือกที่จับคู่ไว้ และการสร้าง/sync Attribute Family ที่เกี่ยวข้อง เรียงใหม่สุดก่อน"
-                                    />
+                    <ObjectPageSection id={SECTION_IDS[6]} titleText="7. History">
+                        <SectionCard>
+                            <VStack gap="1.25rem">
+                                <SectionHeading
+                                    title="เส้นทางการแมพ Shopee ของ Master Category นี้"
+                                    description="รวมทุกการเปลี่ยนแปลงของ Category Mapping (Section 1), Attribute Mapping (Section 2) — รวมถึงตัวเลือกที่จับคู่ไว้ และการสร้าง/sync Attribute Family ที่เกี่ยวข้อง เรียงใหม่สุดก่อน"
+                                />
 
-                                    {!activeProduct.master_category ? (
-                                        <LockedNotice>สินค้านี้ยังไม่มี Master Category — ไม่มีประวัติให้แสดง</LockedNotice>
-                                    ) : (
-                                        <TimelinePanel
-                                            timelineUrl={`/catalog/attributes/shopee-mapping/timeline?category_id=${activeProduct.master_category.id}`}
-                                        />
-                                    )}
-                                </VStack>
-                            </SectionCard>
-                        </div>
-                    </div>
-                </div>
+                                {!activeProduct.master_category ? (
+                                    <LockedNotice>สินค้านี้ยังไม่มี Master Category — ไม่มีประวัติให้แสดง</LockedNotice>
+                                ) : (
+                                    <TimelinePanel
+                                        timelineUrl={`/catalog/attributes/shopee-mapping/timeline?category_id=${activeProduct.master_category.id}`}
+                                    />
+                                )}
+                            </VStack>
+                        </SectionCard>
+                    </ObjectPageSection>
+                </ObjectPage>
 
                 {optionMappingRow && optionMappingRow.mapped && (
                     <ShopeeAttributeOptionMappingDialog

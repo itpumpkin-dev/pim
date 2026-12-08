@@ -1,7 +1,7 @@
 import { AssignPimCategoryPanel } from '@/components/catalog/assign-pim-category-panel';
 import { PimAttributePicker, type PimAttributeOption } from '@/components/catalog/pim-attribute-picker';
 import { FioriMessageStrip } from '@/components/fiori-form';
-import { useFioriConfirm } from '@/components/fiori-message-box';
+import { messageBox, useFioriConfirm } from '@/components/fiori-message-box';
 import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
@@ -15,13 +15,36 @@ import { FioriStatus, useFioriBusy } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/accept.js';
+import '@ui5/webcomponents-icons/dist/action.js';
 import '@ui5/webcomponents-icons/dist/collections-management.js';
 import '@ui5/webcomponents-icons/dist/decline.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/nav-back.js';
+import '@ui5/webcomponents-icons/dist/slim-arrow-down.js';
+import '@ui5/webcomponents-icons/dist/slim-arrow-up.js';
 import '@ui5/webcomponents-icons/dist/synchronize.js';
-import { Button, CheckBox, FilterGroupItem, Link, Option, Select, Tab, TabContainer, Title } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import {
+    Breadcrumbs,
+    BreadcrumbsItem,
+    Button,
+    CheckBox,
+    FilterGroupItem,
+    Label,
+    Link,
+    ObjectPage,
+    ObjectPageHeader,
+    ObjectPageSection,
+    ObjectPageTitle,
+    ObjectStatus,
+    Option,
+    Select,
+    Tag,
+    Text,
+    Title,
+    Toolbar,
+    ToolbarButton,
+} from '@ui5/webcomponents-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -144,10 +167,19 @@ interface PayloadFieldRow {
     mapped: { id: number; name: string }[];
 }
 
-// ความสูงของแถบแท็บ anchor ที่ sticky อยู่บนสุดของ scroll body (บวก slack เล็กน้อย)
-// ใช้เป็นทั้ง scroll-margin-top ของแต่ละ section และ threshold ของ scroll-spy —
-// mirror ของ shopee-products.tsx เป๊ะ
-const SECTION_SCROLL_MARGIN = 72;
+// the Object Page's sections, in anchor-bar order (EDIT / PUSH / HISTORY_SECTION_INDEX point into it)
+const SECTION_IDS = ['section-category', 'section-attributes', 'section-payload', 'section-edit', 'section-push', 'section-history'] as const;
+const HISTORY_SECTION_INDEX = 5;
+
+/** sap.m.ObjectAttribute in the Object Page header: "label: value" */
+function HeaderAttribute({ label, children }: { label: string; children: ReactNode }) {
+    return (
+        <div className={styles.headerFact}>
+            <Label showColon>{label}</Label>
+            <div className={styles.headerFactValue}>{children}</div>
+        </div>
+    );
+}
 
 export default function WooCommerceProductsMapping({ products, stats, filters }: Props) {
     const { t: tNav } = useTranslation('nav');
@@ -219,10 +251,9 @@ export default function WooCommerceProductsMapping({ products, stats, filters }:
     // Object Page anchor bar — mirror ของ shopee-products.tsx เป๊ะ (scroll-spy
     // nav ไม่ใช่การสลับซ่อน/โชว์ panel)
     const [sectionIndex, setSectionIndex] = useState(0);
-    const sectionRefs = useRef<(HTMLDivElement | null)[]>([]);
-    const anchorBarRef = useRef<HTMLDivElement | null>(null);
-    const scrollBodyRef = useRef<HTMLDivElement | null>(null);
-    const suppressScrollSpy = useRef(false);
+    // a section to jump to (edit / push / history buttons) — ObjectPage scrolls there; null clears it so
+    // the same section can be asked for again after the user scrolled away
+    const [jumpSectionId, setJumpSectionId] = useState<string | null>(null);
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: tNav('catalog'), href: '#' },
@@ -386,31 +417,44 @@ export default function WooCommerceProductsMapping({ products, stats, filters }:
     // สินค้ายาวๆ) ไม่งั้น object page จะเปิดมาแบบเลื่อนเกินไปแล้ว header หลุดจอ / body ถูกตัด
     useEffect(() => {
         if (!activeProduct) return;
-        for (let node = scrollBodyRef.current?.parentElement ?? null; node; node = node.parentElement) {
-            if (node.scrollTop > 0) node.scrollTop = 0;
-        }
         window.scrollTo(0, 0);
     }, [activeProduct?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const scrollToSection = (idx: number) => {
-        suppressScrollSpy.current = true;
         setSectionIndex(idx);
-        // เลื่อนเฉพาะ body ของ object page เอง — scrollIntoView() เลื่อน container ชั้นนอกของแอป
-        // ไปด้วย ทำให้ header หลุดจอและเนื้อหาถูกตัดเหลือพื้นเทาด้านล่าง (overflow)
-        const body = scrollBodyRef.current;
-        const section = sectionRefs.current[idx];
-        if (body && section) {
-            const top = section.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - SECTION_SCROLL_MARGIN;
-            body.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        setJumpSectionId(null);
+        window.requestAnimationFrame(() => setJumpSectionId(SECTION_IDS[idx]));
+    };
+
+    // the sample's navigation actions: the previous / next product of the list page
+    const activeIndex = activeProduct ? products.data.findIndex((p) => p.id === activeProduct.id) : -1;
+    const previousProduct = activeIndex > 0 ? products.data[activeIndex - 1] : null;
+    const nextProduct = activeIndex >= 0 && activeIndex < products.data.length - 1 ? products.data[activeIndex + 1] : null;
+
+    // Share: a deep link that opens this product's object page (the list's ?search=&open= link)
+    const shareProductLink = () => {
+        if (!activeProduct) return;
+        const url = `${window.location.origin}${window.location.pathname}?search=${encodeURIComponent(activeProduct.sku)}&open=${activeProduct.id}`;
+        const showLink = () => void messageBox.information(url, { title: 'ลิงก์ของสินค้านี้' });
+        // no Clipboard API outside a secure context (plain http) — show the link to copy by hand
+        if (!navigator.clipboard) {
+            showLink();
+            return;
         }
-        window.setTimeout(() => {
-            suppressScrollSpy.current = false;
-        }, 700);
+        navigator.clipboard
+            .writeText(url)
+            .then(
+                () =>
+                    void messageBox.success(`คัดลอกลิงก์แล้ว
+${url}`),
+            )
+            .catch(showLink);
     };
 
     const openProduct = (product: ProductRow) => {
         setActiveProduct(product);
         setSectionIndex(0);
+        setJumpSectionId(null);
         setSelectedWooCatId(product.woocommerce_category?.id ?? null);
         // ล้าง state ค้างจากสินค้าตัวก่อนหน้าด้วย — ไม่งั้นเปิดสินค้าตัวใหม่จะยัง
         // เห็น alert ของสินค้าตัวเก่าค้างอยู่ (บั๊กที่เจอจาก code review รอบ
@@ -439,33 +483,6 @@ export default function WooCommerceProductsMapping({ products, stats, filters }:
         if (categoryId && !row.category_mapped) setSelectedWooCatId(categoryId);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
-
-    // Scroll-spy: เปิดทำงานเฉพาะตอนอยู่ใน Object Page (มี activeProduct)
-    useEffect(() => {
-        if (!activeProduct) return;
-        const scrollParent = scrollBodyRef.current;
-        if (!scrollParent) return;
-
-        const handleScroll = () => {
-            if (suppressScrollSpy.current) return;
-
-            const barBottom = anchorBarRef.current ? anchorBarRef.current.getBoundingClientRect().bottom : 0;
-            const threshold = barBottom + SECTION_SCROLL_MARGIN + 16;
-            let activeIdx = 0;
-            for (let i = 0; i < sectionRefs.current.length; i++) {
-                const el = sectionRefs.current[i];
-                if (!el) continue;
-                if (el.getBoundingClientRect().top <= threshold) {
-                    activeIdx = i;
-                }
-            }
-            setSectionIndex(activeIdx);
-        };
-
-        scrollParent.addEventListener('scroll', handleScroll, { passive: true });
-        handleScroll();
-        return () => scrollParent.removeEventListener('scroll', handleScroll);
-    }, [activeProduct]);
 
     const saveCategoryMapping = () => {
         if (!activeProduct || !activeProduct.master_category || !selectedWooCatId) return;
@@ -803,431 +820,491 @@ export default function WooCommerceProductsMapping({ products, stats, filters }:
     // Object Page — mirror ของ shopee-products.tsx เป๊ะ (ดูตัวนั้นๆ docblock)
     // ──────────────────────────────────────────────────────────────────────
     if (activeProduct) {
+        // the sample's GenericTag: this product's mapping state, on the heading's baseline
+        const mappingTag = (
+            <Tag design={activeProduct.category_mapped ? 'Positive' : 'Critical'}>
+                {activeProduct.category_mapped ? 'แมป Category แล้ว' : 'ยังไม่ได้แมป Category'}
+            </Tag>
+        );
         return (
             <AppLayout breadcrumbs={breadcrumbs}>
                 <Head title={`WooCommerce Mapping | ${activeProduct.sku}`} />
-                <div className={styles.objectPage}>
-                    {/* Object Page header — ไม่ scroll ไปกับเนื้อหา */}
-                    <div className={styles.objectHeader}>
-                        <div>
-                            <Button design="Transparent" icon="nav-back" onClick={() => setActiveProduct(null)} style={{ marginBottom: '0.5rem' }}>
-                                กลับไปหน้ารายการ
-                            </Button>
-                            <HStack gap="0.25rem">
-                                <Title level="H5" size="H5" wrappingType="Normal">
-                                    {activeProduct.name}
-                                </Title>
-                                {canEditProducts && (
-                                    <Button
-                                        design="Transparent"
-                                        icon="edit"
-                                        tooltip="แก้ไขสินค้า"
-                                        accessibleName="แก้ไขสินค้า"
-                                        onClick={() => scrollToSection(EDIT_SECTION_INDEX)}
-                                    />
-                                )}
-                                {activeProduct.matching.matched && (
-                                    <MatchedListingCell
-                                        matching={activeProduct.matching}
-                                        canRefresh={canEditProducts}
-                                        canOpenProduct={canEditProducts}
-                                    />
-                                )}
-                            </HStack>
-                            <Caption mono>SKU: {activeProduct.sku}</Caption>
-                            {/* Object Status facets — สถานะ mapping ของสินค้านี้ ณ ตอนนี้ */}
-                            <HStack gap="0.5rem" wrap style={{ marginTop: '0.625rem' }}>
-                                <FioriStatus
-                                    label={`PIM: ${activeProduct.master_category?.path || activeProduct.master_category?.name || 'ไม่มีหมวดหมู่'}`}
-                                    tone={activeProduct.master_category ? 'neutral' : 'warning'}
-                                />
-                                <FioriStatus
-                                    label={
-                                        activeProduct.woocommerce_category
-                                            ? `WooCommerce: ${activeProduct.woocommerce_category.path || activeProduct.woocommerce_category.name}`
-                                            : 'ยังไม่ได้แมป Category'
-                                    }
-                                    tone={activeProduct.category_mapped ? 'success' : 'warning'}
-                                />
-                            </HStack>
-                        </div>
-                    </div>
-
-                    {/* Scrollable Body — พื้นที่เดียวในหน้านี้ที่ scroll ได้ */}
-                    <div ref={scrollBodyRef} className={styles.objectBody}>
-                        {/* Anchor bar — sticky, ทำหน้าที่เป็น scroll-spy nav ไม่ใช่สลับ panel */}
-                        <div ref={anchorBarRef} className={styles.anchorBar}>
-                            <TabContainer collapsed onTabSelect={(e) => scrollToSection(e.detail.tabIndex)}>
-                                <Tab text="1. Category Mapping" selected={sectionIndex === 0} />
-                                <Tab text="2. Attribute Mapping" selected={sectionIndex === 1} />
-                                <Tab text="3. Payload WooCommerce" selected={sectionIndex === 2} />
-                                <Tab text="4. นำเข้าและแก้ไขข้อมูลจาก WooCommerce" selected={sectionIndex === 3} />
-                                <Tab text="5. Push ไป WooCommerce" selected={sectionIndex === 4} />
-                                <Tab text="6. History" disabled={!activeProduct.master_category} selected={sectionIndex === 5} />
-                            </TabContainer>
-                        </div>
-
-                        <div className={styles.objectSections}>
-                            {/* Section 1 — Category Mapping */}
-                            <SectionCard
-                                ref={(el: HTMLDivElement | null) => {
-                                    sectionRefs.current[0] = el;
-                                }}
-                                scrollMarginTop={SECTION_SCROLL_MARGIN}
-                            >
-                                <VStack gap="1.25rem">
-                                    <HStack justify="space-between" align="flex-start" gap="1rem">
-                                        <SectionHeading
-                                            title="เลือก WooCommerce Category ปลายทางสำหรับ Master Category นี้"
-                                            description="การเปลี่ยน Category Mapping ตรงนี้ จะมีผลกับสินค้าทุกตัวที่อยู่ใน Master Category เดียวกันอัตโนมัติ"
+                <ObjectPage
+                    className={styles.objectPage}
+                    selectedSectionId={jumpSectionId ?? undefined}
+                    onSelectedSectionChange={(e) => {
+                        const idx = SECTION_IDS.indexOf(e.detail.selectedSectionId as (typeof SECTION_IDS)[number]);
+                        if (idx >= 0) setSectionIndex(idx);
+                    }}
+                    titleArea={
+                        <ObjectPageTitle
+                            breadcrumbs={
+                                <Breadcrumbs
+                                    onItemClick={(e) => {
+                                        e.preventDefault();
+                                        const href = (e.detail.item as HTMLElement).dataset.href;
+                                        if (href === 'list') setActiveProduct(null);
+                                        else if (href) router.visit(href);
+                                    }}
+                                >
+                                    <BreadcrumbsItem data-href="/catalog/marketplace">มาร์เก็ตเพลส</BreadcrumbsItem>
+                                    <BreadcrumbsItem data-href="list">สินค้า WooCommerce</BreadcrumbsItem>
+                                    <BreadcrumbsItem>{activeProduct.sku}</BreadcrumbsItem>
+                                </Breadcrumbs>
+                            }
+                            header={
+                                <div className={styles.titleRow}>
+                                    <Title level="H2" size="H3" wrappingType="Normal">
+                                        {activeProduct.name}
+                                    </Title>
+                                    {mappingTag}
+                                </div>
+                            }
+                            snappedHeader={
+                                <div className={styles.titleRow}>
+                                    <Title level="H2" size="H5" wrappingType="Normal">
+                                        {activeProduct.name}
+                                    </Title>
+                                    {mappingTag}
+                                </div>
+                            }
+                            subHeader={<Text>SKU: {activeProduct.sku}</Text>}
+                            snappedContent={<Text>SKU: {activeProduct.sku}</Text>}
+                            actionsBar={
+                                <Toolbar design="Transparent">
+                                    {canEditProducts && (
+                                        <ToolbarButton
+                                            design="Emphasized"
+                                            icon="edit"
+                                            text="แก้ไขสินค้า"
+                                            onClick={() => scrollToSection(EDIT_SECTION_INDEX)}
                                         />
-                                        <Button
-                                            icon="synchronize"
-                                            disabled={syncingCategoryTree}
-                                            loading={syncingCategoryTree}
-                                            loadingDelay={0}
-                                            onClick={syncCategoryTree}
-                                            style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
-                                        >
-                                            Sync Categories จาก WooCommerce
-                                        </Button>
-                                    </HStack>
-
-                                    {categorySyncMessage && (
-                                        <FioriMessageStrip
-                                            severity={categorySyncMessage.isError ? 'error' : 'success'}
-                                            onClose={() => setCategorySyncMessage(null)}
-                                        >
-                                            {categorySyncMessage.text}
-                                        </FioriMessageStrip>
                                     )}
+                                    <ToolbarButton
+                                        design="Transparent"
+                                        text="Push ไป WooCommerce"
+                                        onClick={() => scrollToSection(PUSH_SECTION_INDEX)}
+                                    />
+                                    <ToolbarButton
+                                        design="Transparent"
+                                        text="Sync Categories จาก WooCommerce"
+                                        disabled={syncingCategoryTree}
+                                        onClick={syncCategoryTree}
+                                    />
+                                    <ToolbarButton design="Transparent" text="ประวัติ" onClick={() => scrollToSection(HISTORY_SECTION_INDEX)} />
+                                    <ToolbarButton
+                                        design="Transparent"
+                                        icon="action"
+                                        tooltip="คัดลอกลิงก์ของสินค้านี้"
+                                        accessibleName="คัดลอกลิงก์ของสินค้านี้"
+                                        onClick={shareProductLink}
+                                    />
+                                </Toolbar>
+                            }
+                            navigationBar={
+                                <Toolbar design="Transparent">
+                                    <ToolbarButton
+                                        design="Transparent"
+                                        icon="slim-arrow-up"
+                                        tooltip="สินค้าก่อนหน้า"
+                                        accessibleName="สินค้าก่อนหน้า"
+                                        disabled={!previousProduct}
+                                        onClick={() => previousProduct && openProduct(previousProduct)}
+                                    />
+                                    <ToolbarButton
+                                        design="Transparent"
+                                        icon="slim-arrow-down"
+                                        tooltip="สินค้าถัดไป"
+                                        accessibleName="สินค้าถัดไป"
+                                        disabled={!nextProduct}
+                                        onClick={() => nextProduct && openProduct(nextProduct)}
+                                    />
+                                    <ToolbarButton
+                                        design="Transparent"
+                                        icon="decline"
+                                        tooltip="กลับไปหน้ารายการ"
+                                        accessibleName="กลับไปหน้ารายการ"
+                                        onClick={() => setActiveProduct(null)}
+                                    />
+                                </Toolbar>
+                            }
+                        />
+                    }
+                    headerArea={
+                        <ObjectPageHeader>
+                            <div className={styles.headerFacts}>
+                                <div className={styles.headerFactColumn}>
+                                    <HeaderAttribute label="หมวดหมู่ PIM">
+                                        {activeProduct.master_category?.path || activeProduct.master_category?.name || (
+                                            <ObjectStatus state="Critical">ไม่มีหมวดหมู่</ObjectStatus>
+                                        )}
+                                    </HeaderAttribute>
+                                    <HeaderAttribute label="หมวดหมู่ WooCommerce">
+                                        {activeProduct.woocommerce_category ? (
+                                            activeProduct.woocommerce_category.path || activeProduct.woocommerce_category.name
+                                        ) : (
+                                            <ObjectStatus state="Critical">ยังไม่ได้แมป</ObjectStatus>
+                                        )}
+                                    </HeaderAttribute>
+                                </div>
+                                <div className={styles.headerFactColumn}>
+                                    <HeaderAttribute label="Listing บน WooCommerce">
+                                        {activeProduct.matching.matched ? (
+                                            <MatchedListingCell
+                                                matching={activeProduct.matching}
+                                                canRefresh={canEditProducts}
+                                                canOpenProduct={canEditProducts}
+                                            />
+                                        ) : (
+                                            <ObjectStatus state="None">ยังไม่ได้จับคู่</ObjectStatus>
+                                        )}
+                                    </HeaderAttribute>
+                                </div>
+                            </div>
+                        </ObjectPageHeader>
+                    }
+                >
+                    {/* Section 1 — Category Mapping */}
+                    {/* Section 1 — Category Mapping */}
+                    <ObjectPageSection id={SECTION_IDS[0]} titleText="1. Category Mapping">
+                        <SectionCard>
+                            <VStack gap="1.25rem">
+                                <HStack justify="space-between" align="flex-start" gap="1rem">
+                                    <SectionHeading
+                                        title="เลือก WooCommerce Category ปลายทางสำหรับ Master Category นี้"
+                                        description="การเปลี่ยน Category Mapping ตรงนี้ จะมีผลกับสินค้าทุกตัวที่อยู่ใน Master Category เดียวกันอัตโนมัติ"
+                                    />
+                                    <Button
+                                        icon="synchronize"
+                                        disabled={syncingCategoryTree}
+                                        loading={syncingCategoryTree}
+                                        loadingDelay={0}
+                                        onClick={syncCategoryTree}
+                                        style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                                    >
+                                        Sync Categories จาก WooCommerce
+                                    </Button>
+                                </HStack>
 
-                                    {/* สินค้ายังไม่มีหมวดหมู่ PIM เลย — ปุ่ม "บันทึก Category
+                                {categorySyncMessage && (
+                                    <FioriMessageStrip
+                                        severity={categorySyncMessage.isError ? 'error' : 'success'}
+                                        onClose={() => setCategorySyncMessage(null)}
+                                    >
+                                        {categorySyncMessage.text}
+                                    </FioriMessageStrip>
+                                )}
+
+                                {/* สินค้ายังไม่มีหมวดหมู่ PIM เลย — ปุ่ม "บันทึก Category
                                     Mapping" ด้านล่างจะกดไปก็ไม่มีผลอะไร (saveCategoryMapping()
                                     เช็ค master_category ก่อนเสมอ) เปิดทางกำหนดให้ตรงนี้เลย
                                     แทนที่จะให้กดแล้วเงียบๆ ไม่มีอะไรเกิดขึ้น — ดู
                                     AssignPimCategoryPanel's docblock */}
-                                    {!activeProduct.master_category && (
-                                        <AssignPimCategoryPanel
-                                            productId={activeProduct.id}
-                                            onAssigned={(category) =>
-                                                setActiveProduct((prev) =>
-                                                    prev
-                                                        ? {
-                                                              ...prev,
-                                                              master_category: {
-                                                                  id: category.id,
-                                                                  name: category.name,
-                                                                  path: category.path,
-                                                                  woocommerce_category_id: null,
-                                                              },
-                                                          }
-                                                        : prev,
-                                                )
-                                            }
-                                        />
-                                    )}
+                                {!activeProduct.master_category && (
+                                    <AssignPimCategoryPanel
+                                        productId={activeProduct.id}
+                                        onAssigned={(category) =>
+                                            setActiveProduct((prev) =>
+                                                prev
+                                                    ? {
+                                                          ...prev,
+                                                          master_category: {
+                                                              id: category.id,
+                                                              name: category.name,
+                                                              path: category.path,
+                                                              woocommerce_category_id: null,
+                                                          },
+                                                      }
+                                                    : prev,
+                                            )
+                                        }
+                                    />
+                                )}
 
-                                    <div style={{ maxWidth: 420 }}>
-                                        <MarketplaceCategoryPicker
-                                            platform="woocommerce"
-                                            label="WooCommerce Category"
-                                            value={selectedWooCatId}
-                                            onChange={setSelectedWooCatId}
-                                        />
-                                    </div>
-                                    {categoryPrefillNote}
+                                <div style={{ maxWidth: 420 }}>
+                                    <MarketplaceCategoryPicker
+                                        platform="woocommerce"
+                                        label="WooCommerce Category"
+                                        value={selectedWooCatId}
+                                        onChange={setSelectedWooCatId}
+                                    />
+                                </div>
+                                {categoryPrefillNote}
 
-                                    <div>
-                                        <Button
-                                            design="Emphasized"
-                                            icon="accept"
-                                            disabled={!selectedWooCatId || savingCatMap}
-                                            loading={savingCatMap}
-                                            loadingDelay={0}
-                                            onClick={saveCategoryMapping}
-                                        >
-                                            บันทึก Category Mapping & ดำเนินการต่อ
-                                        </Button>
-                                    </div>
-                                </VStack>
-                            </SectionCard>
+                                <div>
+                                    <Button
+                                        design="Emphasized"
+                                        icon="accept"
+                                        disabled={!selectedWooCatId || savingCatMap}
+                                        loading={savingCatMap}
+                                        loadingDelay={0}
+                                        onClick={saveCategoryMapping}
+                                    >
+                                        บันทึก Category Mapping & ดำเนินการต่อ
+                                    </Button>
+                                </div>
+                            </VStack>
+                        </SectionCard>
+                    </ObjectPageSection>
 
-                            {/* Section 2 — Attribute Mapping: WooCommerce attribute เป็น global
+                    {/* Section 2 — Attribute Mapping: WooCommerce attribute เป็น global
                                 ทั้งหมด ไม่ผูก category — ไม่ lock รอ Category Mapping (section 1)
                                 เหมือน 3 platform อื่น */}
-                            <SectionCard
-                                ref={(el: HTMLDivElement | null) => {
-                                    sectionRefs.current[1] = el;
-                                }}
-                                scrollMarginTop={SECTION_SCROLL_MARGIN}
-                            >
-                                <VStack gap="1.5rem">
-                                    <HStack justify="space-between" wrap gap="1rem">
-                                        <SectionHeading
-                                            title="WooCommerce Product Attributes (global)"
-                                            description="Attribute ของ WooCommerce ไม่ผูกกับหมวดหมู่ — แมปที่นี่มีผลกับสินค้าทุกตัวในระบบ ไม่ใช่แค่ตัวนี้"
-                                        />
-                                        <HStack gap="0.5rem" wrap>
-                                            <Button
-                                                icon="collections-management"
-                                                disabled={syncingFamily || !activeProduct.master_category || (wooAttributes ?? []).length === 0}
-                                                loading={syncingFamily}
-                                                loadingDelay={0}
-                                                onClick={syncAttributeFamily}
-                                            >
-                                                สร้าง/อัปเดต Attribute Family
-                                            </Button>
-                                            <Button
-                                                icon="synchronize"
-                                                disabled={syncingAttributes}
-                                                loading={syncingAttributes}
-                                                loadingDelay={0}
-                                                onClick={syncAttributes}
-                                            >
-                                                Sync Attributes
-                                            </Button>
-                                        </HStack>
-                                    </HStack>
-
-                                    {familySyncResult && (
-                                        <FioriMessageStrip severity="success" onClose={() => setFamilySyncResult(null)}>
-                                            สร้าง/อัปเดต Attribute Family &quot;{familySyncResult.name}&quot; แล้ว ({familySyncResult.count}{' '}
-                                            attributes
-                                            {familySyncResult.newlyCreatedCount > 0 && `, สร้างใหม่ ${familySyncResult.newlyCreatedCount} attribute`})
-                                            —{' '}
-                                            <Link href={familySyncResult.editUrl} target="_blank">
-                                                เปิดหน้าตรวจสอบ
-                                            </Link>
-                                        </FioriMessageStrip>
-                                    )}
-                                    {familySyncError && (
-                                        <FioriMessageStrip severity="error" onClose={() => setFamilySyncError(null)}>
-                                            {familySyncError}
-                                        </FioriMessageStrip>
-                                    )}
-
-                                    {loadingAttributes ? (
-                                        <CenteredSpinner />
-                                    ) : wooAttributes && wooAttributes.length > 0 ? (
-                                        <MappingTable headers={['WooCommerce Attribute', 'PIM Attribute (ต้นทาง)']}>
-                                            {wooAttributes.map((attr) => (
-                                                <MappingRow key={attr.id}>
-                                                    <MappingCell>
-                                                        <MappingFieldLabel label={attr.name} />
-                                                    </MappingCell>
-                                                    <MappingCell>
-                                                        <HStack gap="0.5rem">
-                                                            <PimAttributePicker
-                                                                value={attr.mapped}
-                                                                disabled={savingAttributeId === attr.id}
-                                                                onChange={(val) => {
-                                                                    if (val) {
-                                                                        assignAttribute(attr.id, val);
-                                                                    } else if (attr.mapped) {
-                                                                        clearAttribute(attr.id, attr.mapped.id);
-                                                                    }
-                                                                }}
-                                                                placeholder="เลือก PIM attribute..."
-                                                            />
-                                                            {savingAttributeId === attr.id && <Spinner />}
-                                                        </HStack>
-                                                    </MappingCell>
-                                                </MappingRow>
-                                            ))}
-                                        </MappingTable>
-                                    ) : (
-                                        <Body style={{ color: TONE_TEXT.neutral, textAlign: 'center', padding: '1.5rem 0' }}>
-                                            ยังไม่มีข้อมูล Attributes ในระบบ กรุณากด "Sync Attributes"
-                                        </Body>
-                                    )}
-                                </VStack>
-                            </SectionCard>
-
-                            {/* Section 3 — Payload WooCommerce: ฟิลด์ payload ตายตัวของ
-                                WooCommerce เอง ไม่ผูกกับหมวดหมู่ไหนเลย */}
-                            <SectionCard
-                                ref={(el: HTMLDivElement | null) => {
-                                    sectionRefs.current[2] = el;
-                                }}
-                                scrollMarginTop={SECTION_SCROLL_MARGIN}
-                            >
-                                <VStack gap="1.25rem">
+                    <ObjectPageSection id={SECTION_IDS[1]} titleText="2. Attribute Mapping">
+                        <SectionCard>
+                            <VStack gap="1.5rem">
+                                <HStack justify="space-between" wrap gap="1rem">
                                     <SectionHeading
-                                        title="แมป PIM Attribute เข้ากับฟิลด์ payload ของ WooCommerce"
-                                        description="ฟิลด์ตายตัวของ WooCommerce เอง — ใช้ร่วมกันทุกสินค้า เปลี่ยนตรงนี้มีผลกับสินค้าทุกตัวในระบบ"
+                                        title="WooCommerce Product Attributes (global)"
+                                        description="Attribute ของ WooCommerce ไม่ผูกกับหมวดหมู่ — แมปที่นี่มีผลกับสินค้าทุกตัวในระบบ ไม่ใช่แค่ตัวนี้"
                                     />
+                                    <HStack gap="0.5rem" wrap>
+                                        <Button
+                                            icon="collections-management"
+                                            disabled={syncingFamily || !activeProduct.master_category || (wooAttributes ?? []).length === 0}
+                                            loading={syncingFamily}
+                                            loadingDelay={0}
+                                            onClick={syncAttributeFamily}
+                                        >
+                                            สร้าง/อัปเดต Attribute Family
+                                        </Button>
+                                        <Button
+                                            icon="synchronize"
+                                            disabled={syncingAttributes}
+                                            loading={syncingAttributes}
+                                            loadingDelay={0}
+                                            onClick={syncAttributes}
+                                        >
+                                            Sync Attributes
+                                        </Button>
+                                    </HStack>
+                                </HStack>
 
-                                    {loadingPayloadFields ? (
-                                        <CenteredSpinner />
-                                    ) : (
-                                        <MappingTable headers={['WooCommerce Payload Field', 'PIM Attribute (ต้นทาง)']}>
-                                            {(payloadFields ?? []).map((f) => (
-                                                <MappingRow key={f.target_field}>
-                                                    <MappingCell>
-                                                        <MappingFieldLabel label={PAYLOAD_FIELD_LABELS[f.target_field]} meta={f.target_field} />
-                                                    </MappingCell>
-                                                    <MappingCell>
-                                                        {f.multi ? (
-                                                            // description/short_description — รับได้หลาย attribute พร้อมกัน
-                                                            // (แต่ละตัวถูกประกอบเป็นหนึ่ง section ต่อกันฝั่ง WooCommerce จริง)
-                                                            // แสดงเป็นรายการที่ลบทีละตัวได้ + ช่องเพิ่มตัวใหม่
-                                                            <VStack gap="0.5rem">
-                                                                {f.mapped.length > 0 && (
-                                                                    <HStack wrap gap="0.5rem">
-                                                                        {f.mapped.map((m) => (
-                                                                            <span key={m.id} className={styles.chip}>
-                                                                                {m.name}
-                                                                                <Button
-                                                                                    design="Transparent"
-                                                                                    icon="decline"
-                                                                                    accessibleName={`ลบ ${m.name}`}
-                                                                                    tooltip={`ลบ ${m.name}`}
-                                                                                    disabled={savingPayloadField === f.target_field}
-                                                                                    onClick={() => removePayloadFieldAttribute(f.target_field, m.id)}
-                                                                                    style={{ minWidth: 0, height: '1.5rem', width: '1.5rem' }}
-                                                                                />
-                                                                            </span>
-                                                                        ))}
-                                                                    </HStack>
-                                                                )}
-                                                                <HStack gap="0.5rem">
-                                                                    <div style={{ flex: 1, minWidth: 200 }}>
-                                                                        <PimAttributePicker
-                                                                            value={null}
-                                                                            disabled={savingPayloadField === f.target_field}
-                                                                            onChange={(val) => {
-                                                                                if (val && !f.mapped.some((m) => m.id === val.id)) {
-                                                                                    addPayloadFieldAttribute(f.target_field, val);
-                                                                                }
-                                                                            }}
-                                                                            placeholder="เพิ่ม PIM attribute..."
-                                                                        />
-                                                                    </div>
-                                                                    {savingPayloadField === f.target_field && <Spinner />}
+                                {familySyncResult && (
+                                    <FioriMessageStrip severity="success" onClose={() => setFamilySyncResult(null)}>
+                                        สร้าง/อัปเดต Attribute Family &quot;{familySyncResult.name}&quot; แล้ว ({familySyncResult.count} attributes
+                                        {familySyncResult.newlyCreatedCount > 0 && `, สร้างใหม่ ${familySyncResult.newlyCreatedCount} attribute`}) —{' '}
+                                        <Link href={familySyncResult.editUrl} target="_blank">
+                                            เปิดหน้าตรวจสอบ
+                                        </Link>
+                                    </FioriMessageStrip>
+                                )}
+                                {familySyncError && (
+                                    <FioriMessageStrip severity="error" onClose={() => setFamilySyncError(null)}>
+                                        {familySyncError}
+                                    </FioriMessageStrip>
+                                )}
+
+                                {loadingAttributes ? (
+                                    <CenteredSpinner />
+                                ) : wooAttributes && wooAttributes.length > 0 ? (
+                                    <MappingTable headers={['WooCommerce Attribute', 'PIM Attribute (ต้นทาง)']}>
+                                        {wooAttributes.map((attr) => (
+                                            <MappingRow key={attr.id}>
+                                                <MappingCell>
+                                                    <MappingFieldLabel label={attr.name} />
+                                                </MappingCell>
+                                                <MappingCell>
+                                                    <HStack gap="0.5rem">
+                                                        <PimAttributePicker
+                                                            value={attr.mapped}
+                                                            disabled={savingAttributeId === attr.id}
+                                                            onChange={(val) => {
+                                                                if (val) {
+                                                                    assignAttribute(attr.id, val);
+                                                                } else if (attr.mapped) {
+                                                                    clearAttribute(attr.id, attr.mapped.id);
+                                                                }
+                                                            }}
+                                                            placeholder="เลือก PIM attribute..."
+                                                        />
+                                                        {savingAttributeId === attr.id && <Spinner />}
+                                                    </HStack>
+                                                </MappingCell>
+                                            </MappingRow>
+                                        ))}
+                                    </MappingTable>
+                                ) : (
+                                    <Body style={{ color: TONE_TEXT.neutral, textAlign: 'center', padding: '1.5rem 0' }}>
+                                        ยังไม่มีข้อมูล Attributes ในระบบ กรุณากด "Sync Attributes"
+                                    </Body>
+                                )}
+                            </VStack>
+                        </SectionCard>
+                    </ObjectPageSection>
+
+                    {/* Section 3 — Payload WooCommerce: ฟิลด์ payload ตายตัวของ
+                                WooCommerce เอง ไม่ผูกกับหมวดหมู่ไหนเลย */}
+                    <ObjectPageSection id={SECTION_IDS[2]} titleText="3. Payload WooCommerce">
+                        <SectionCard>
+                            <VStack gap="1.25rem">
+                                <SectionHeading
+                                    title="แมป PIM Attribute เข้ากับฟิลด์ payload ของ WooCommerce"
+                                    description="ฟิลด์ตายตัวของ WooCommerce เอง — ใช้ร่วมกันทุกสินค้า เปลี่ยนตรงนี้มีผลกับสินค้าทุกตัวในระบบ"
+                                />
+
+                                {loadingPayloadFields ? (
+                                    <CenteredSpinner />
+                                ) : (
+                                    <MappingTable headers={['WooCommerce Payload Field', 'PIM Attribute (ต้นทาง)']}>
+                                        {(payloadFields ?? []).map((f) => (
+                                            <MappingRow key={f.target_field}>
+                                                <MappingCell>
+                                                    <MappingFieldLabel label={PAYLOAD_FIELD_LABELS[f.target_field]} meta={f.target_field} />
+                                                </MappingCell>
+                                                <MappingCell>
+                                                    {f.multi ? (
+                                                        // description/short_description — รับได้หลาย attribute พร้อมกัน
+                                                        // (แต่ละตัวถูกประกอบเป็นหนึ่ง section ต่อกันฝั่ง WooCommerce จริง)
+                                                        // แสดงเป็นรายการที่ลบทีละตัวได้ + ช่องเพิ่มตัวใหม่
+                                                        <VStack gap="0.5rem">
+                                                            {f.mapped.length > 0 && (
+                                                                <HStack wrap gap="0.5rem">
+                                                                    {f.mapped.map((m) => (
+                                                                        <span key={m.id} className={styles.chip}>
+                                                                            {m.name}
+                                                                            <Button
+                                                                                design="Transparent"
+                                                                                icon="decline"
+                                                                                accessibleName={`ลบ ${m.name}`}
+                                                                                tooltip={`ลบ ${m.name}`}
+                                                                                disabled={savingPayloadField === f.target_field}
+                                                                                onClick={() => removePayloadFieldAttribute(f.target_field, m.id)}
+                                                                                style={{ minWidth: 0, height: '1.5rem', width: '1.5rem' }}
+                                                                            />
+                                                                        </span>
+                                                                    ))}
                                                                 </HStack>
-                                                            </VStack>
-                                                        ) : (
+                                                            )}
                                                             <HStack gap="0.5rem">
                                                                 <div style={{ flex: 1, minWidth: 200 }}>
                                                                     <PimAttributePicker
-                                                                        value={f.mapped[0] ?? null}
+                                                                        value={null}
                                                                         disabled={savingPayloadField === f.target_field}
-                                                                        typeFilter={f.target_field === 'video' ? ['video'] : undefined}
                                                                         onChange={(val) => {
-                                                                            if (val) {
-                                                                                assignPayloadField(f.target_field, val, f.mapped[0]?.id ?? null);
-                                                                            } else if (f.mapped[0]) {
-                                                                                clearPayloadField(f.target_field, f.mapped[0].id);
+                                                                            if (val && !f.mapped.some((m) => m.id === val.id)) {
+                                                                                addPayloadFieldAttribute(f.target_field, val);
                                                                             }
                                                                         }}
-                                                                        placeholder="เลือก PIM attribute..."
+                                                                        placeholder="เพิ่ม PIM attribute..."
                                                                     />
                                                                 </div>
                                                                 {savingPayloadField === f.target_field && <Spinner />}
                                                             </HStack>
-                                                        )}
-                                                    </MappingCell>
-                                                </MappingRow>
-                                            ))}
-                                        </MappingTable>
-                                    )}
-                                </VStack>
-                            </SectionCard>
+                                                        </VStack>
+                                                    ) : (
+                                                        <HStack gap="0.5rem">
+                                                            <div style={{ flex: 1, minWidth: 200 }}>
+                                                                <PimAttributePicker
+                                                                    value={f.mapped[0] ?? null}
+                                                                    disabled={savingPayloadField === f.target_field}
+                                                                    typeFilter={f.target_field === 'video' ? ['video'] : undefined}
+                                                                    onChange={(val) => {
+                                                                        if (val) {
+                                                                            assignPayloadField(f.target_field, val, f.mapped[0]?.id ?? null);
+                                                                        } else if (f.mapped[0]) {
+                                                                            clearPayloadField(f.target_field, f.mapped[0].id);
+                                                                        }
+                                                                    }}
+                                                                    placeholder="เลือก PIM attribute..."
+                                                                />
+                                                            </div>
+                                                            {savingPayloadField === f.target_field && <Spinner />}
+                                                        </HStack>
+                                                    )}
+                                                </MappingCell>
+                                            </MappingRow>
+                                        ))}
+                                    </MappingTable>
+                                )}
+                            </VStack>
+                        </SectionCard>
+                    </ObjectPageSection>
 
-                            {/* Section 4 — นำเข้าและแก้ไขข้อมูลจาก WooCommerce: ฟอร์มแก้ค่าใน PIM จัดแท็บย่อยแบบหน้า
+                    {/* Section 4 — นำเข้าและแก้ไขข้อมูลจาก WooCommerce: ฟอร์มแก้ค่าใน PIM จัดแท็บย่อยแบบหน้า
                                 seller center ของ WooCommerce + ค่าจาก listing ที่จับคู่ไว้ — ดู PlatformEditPanel / ListingImportService
                                 (ปุ่มดินสอ "แก้ไข" ในตารางและบนหัวหน้าพามาที่ step นี้) */}
-                            <SectionCard
-                                ref={(el: HTMLDivElement | null) => {
-                                    sectionRefs.current[3] = el;
-                                }}
-                                scrollMarginTop={SECTION_SCROLL_MARGIN}
-                                // พื้นหลังสีแยกให้เห็นว่าเป็น step แก้ไขข้อมูล (ไม่ใช่ step ตั้งค่า mapping)
-                                style={{
-                                    ['--section-bg' as string]: '#f5f8fe',
-                                    ['--section-hover-bg' as string]: '#e8effd',
-                                }}
-                            >
-                                <VStack gap="1.25rem">
-                                    <SectionHeading
-                                        title="นำเข้าและแก้ไขข้อมูลจาก WooCommerce"
-                                        description='แก้ค่าใน PIM ที่ใช้ส่งขึ้น WooCommerce — ถ้าจับคู่ listing ไว้ จะเห็นค่าบนร้านใต้แต่ละช่องพร้อมปุ่ม "ใช้ค่านี้"'
-                                    />
-                                    {!canEditProducts ? (
-                                        <LockedNotice>ต้องมีสิทธิ์แก้ไขสินค้าจึงจะแก้ไขข้อมูลได้</LockedNotice>
-                                    ) : (
-                                        <PlatformEditPanel
-                                            key={activeProduct.id}
-                                            active={sectionIndex === 3}
-                                            productId={activeProduct.id}
-                                            platform="woocommerce"
-                                            platformLabel="WooCommerce"
-                                            listings={activeProduct.matching.listings}
-                                            platformCategoryId={activeProduct.woocommerce_category?.id ?? null}
-                                            platformCategoryPath={activeProduct.woocommerce_category?.path ?? null}
-                                            onSaved={loadPayloadFields}
-                                        />
-                                    )}
-                                </VStack>
-                            </SectionCard>
-
-                            {/* Section 5 — Push ไป WooCommerce: ที่เดียวที่ส่งข้อมูลขึ้นร้านได้ (Push / ปิดการขาย / ลบ /
-                                เช็คสถานะ ทีละร้าน) — ดู PlatformPushPanel / PlatformPushController */}
-                            <SectionCard
-                                ref={(el: HTMLDivElement | null) => {
-                                    sectionRefs.current[4] = el;
-                                }}
-                                scrollMarginTop={SECTION_SCROLL_MARGIN}
-                                // พื้นหลังเขียวอ่อน — แยกจาก step แก้ไขข้อมูล (ฟ้าอ่อน) ให้เห็นว่าเป็น step ที่ส่งข้อมูลขึ้นร้านจริง
-                                style={{
-                                    ['--section-bg' as string]: '#f3faf4',
-                                    ['--section-hover-bg' as string]: '#e3f3e6',
-                                }}
-                            >
-                                <VStack gap="1.25rem">
-                                    <SectionHeading
-                                        title="Push ไป WooCommerce"
-                                        description="ส่งข้อมูลสินค้าจาก PIM ขึ้นร้าน WooCommerce ทีละร้าน — การ Push / ปิดการขาย / ลบ listing ทำได้จากที่นี่เท่านั้น"
-                                    />
-                                    <PlatformPushPanel
+                    <ObjectPageSection id={SECTION_IDS[3]} titleText="4. นำเข้าและแก้ไขข้อมูลจาก WooCommerce">
+                        <SectionCard
+                            // พื้นหลังสีแยกให้เห็นว่าเป็น step แก้ไขข้อมูล (ไม่ใช่ step ตั้งค่า mapping)
+                            style={{
+                                ['--section-bg' as string]: '#f5f8fe',
+                                ['--section-hover-bg' as string]: '#e8effd',
+                            }}
+                        >
+                            <VStack gap="1.25rem">
+                                <SectionHeading
+                                    title="นำเข้าและแก้ไขข้อมูลจาก WooCommerce"
+                                    description='แก้ค่าใน PIM ที่ใช้ส่งขึ้น WooCommerce — ถ้าจับคู่ listing ไว้ จะเห็นค่าบนร้านใต้แต่ละช่องพร้อมปุ่ม "ใช้ค่านี้"'
+                                />
+                                {!canEditProducts ? (
+                                    <LockedNotice>ต้องมีสิทธิ์แก้ไขสินค้าจึงจะแก้ไขข้อมูลได้</LockedNotice>
+                                ) : (
+                                    <PlatformEditPanel
                                         key={activeProduct.id}
-                                        active={sectionIndex === 4}
+                                        active={sectionIndex === 3}
                                         productId={activeProduct.id}
                                         platform="woocommerce"
                                         platformLabel="WooCommerce"
+                                        listings={activeProduct.matching.listings}
+                                        platformCategoryId={activeProduct.woocommerce_category?.id ?? null}
+                                        platformCategoryPath={activeProduct.woocommerce_category?.path ?? null}
+                                        onSaved={loadPayloadFields}
                                     />
-                                </VStack>
-                            </SectionCard>
+                                )}
+                            </VStack>
+                        </SectionCard>
+                    </ObjectPageSection>
 
-                            {/* Section 6 — History: WooCommerceMappingTimelineBuilder ขอบเขต
+                    {/* Section 5 — Push ไป WooCommerce: ที่เดียวที่ส่งข้อมูลขึ้นร้านได้ (Push / ปิดการขาย / ลบ /
+                                เช็คสถานะ ทีละร้าน) — ดู PlatformPushPanel / PlatformPushController */}
+                    <ObjectPageSection id={SECTION_IDS[4]} titleText="5. Push ไป WooCommerce">
+                        <SectionCard
+                            // พื้นหลังเขียวอ่อน — แยกจาก step แก้ไขข้อมูล (ฟ้าอ่อน) ให้เห็นว่าเป็น step ที่ส่งข้อมูลขึ้นร้านจริง
+                            style={{
+                                ['--section-bg' as string]: '#f3faf4',
+                                ['--section-hover-bg' as string]: '#e3f3e6',
+                            }}
+                        >
+                            <VStack gap="1.25rem">
+                                <SectionHeading
+                                    title="Push ไป WooCommerce"
+                                    description="ส่งข้อมูลสินค้าจาก PIM ขึ้นร้าน WooCommerce ทีละร้าน — การ Push / ปิดการขาย / ลบ listing ทำได้จากที่นี่เท่านั้น"
+                                />
+                                <PlatformPushPanel
+                                    key={activeProduct.id}
+                                    active={sectionIndex === 4}
+                                    productId={activeProduct.id}
+                                    platform="woocommerce"
+                                    platformLabel="WooCommerce"
+                                />
+                            </VStack>
+                        </SectionCard>
+                    </ObjectPageSection>
+
+                    {/* Section 6 — History: WooCommerceMappingTimelineBuilder ขอบเขต
                                 แคบกว่า 3 platform อื่น — แค่ audit trail ของ Category Mapping
                                 (section 1) เท่านั้น เพราะ attribute mapping เป็น global ไม่ผูก
                                 กับ category นี้เจาะจง */}
-                            <SectionCard
-                                ref={(el: HTMLDivElement | null) => {
-                                    sectionRefs.current[5] = el;
-                                }}
-                                scrollMarginTop={SECTION_SCROLL_MARGIN}
-                            >
-                                <VStack gap="1.25rem">
-                                    <SectionHeading
-                                        title="เส้นทางการแมพ WooCommerce ของ Master Category นี้"
-                                        description="รวมการเปลี่ยนแปลงของ Category Mapping (Section 1) — attribute mapping (Section 2/3) เป็น global ไม่ผูกกับ category นี้เจาะจง เลยไม่รวมอยู่ในนี้"
-                                    />
+                    <ObjectPageSection id={SECTION_IDS[5]} titleText="6. History">
+                        <SectionCard>
+                            <VStack gap="1.25rem">
+                                <SectionHeading
+                                    title="เส้นทางการแมพ WooCommerce ของ Master Category นี้"
+                                    description="รวมการเปลี่ยนแปลงของ Category Mapping (Section 1) — attribute mapping (Section 2/3) เป็น global ไม่ผูกกับ category นี้เจาะจง เลยไม่รวมอยู่ในนี้"
+                                />
 
-                                    {!activeProduct.master_category ? (
-                                        <LockedNotice>สินค้านี้ยังไม่มี Master Category — ไม่มีประวัติให้แสดง</LockedNotice>
-                                    ) : (
-                                        <TimelinePanel
-                                            timelineUrl={`/catalog/attributes/woocommerce-mapping/timeline?category_id=${activeProduct.master_category.id}`}
-                                        />
-                                    )}
-                                </VStack>
-                            </SectionCard>
-                        </div>
-                    </div>
-                </div>
+                                {!activeProduct.master_category ? (
+                                    <LockedNotice>สินค้านี้ยังไม่มี Master Category — ไม่มีประวัติให้แสดง</LockedNotice>
+                                ) : (
+                                    <TimelinePanel
+                                        timelineUrl={`/catalog/attributes/woocommerce-mapping/timeline?category_id=${activeProduct.master_category.id}`}
+                                    />
+                                )}
+                            </VStack>
+                        </SectionCard>
+                    </ObjectPageSection>
+                </ObjectPage>
                 {confirmElement}
             </AppLayout>
         );

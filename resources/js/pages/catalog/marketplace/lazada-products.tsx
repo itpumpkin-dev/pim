@@ -245,9 +245,6 @@ interface PayloadFieldRow {
     mapped: { id: number; name: string } | null;
 }
 
-// ความสูงของแถบแท็บ anchor ที่ sticky อยู่บนสุดของ scroll body (บวก slack เล็กน้อย)
-// ใช้เป็นทั้ง scroll-margin-top ของแต่ละ section และ threshold ของ scroll-spy —
-// ตาม pattern เดียวกับ GROUP_SECTION_SCROLL_MARGIN ใน products/edit.tsx
 // the Object Page's sections, in anchor-bar order (EDIT / PUSH / HISTORY_SECTION_INDEX point into it)
 const SECTION_IDS = ['section-category', 'section-attributes', 'section-payload', 'section-edit', 'section-push', 'section-history'] as const;
 const HISTORY_SECTION_INDEX = 5;
@@ -589,8 +586,6 @@ ${url}`),
         if (categoryId && !row.category_mapped) setSelectedLazadaCatId(categoryId);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
-
-    // scroll-spy: ObjectPage itself (onSelectedSectionChange keeps sectionIndex in step)
 
     // เรียกเฉพาะตอนกดปุ่มเอง (ไม่ auto-fetch ตอนเปิดสินค้า) เพราะเป็น live API
     // call ไป Lazada จริงทุกครั้ง — เผื่อ rate limit เหมือนที่ endpoint อื่นของ
