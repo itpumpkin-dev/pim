@@ -42,9 +42,10 @@ import {
     SideNavigationGroup,
     SideNavigationItem,
     SideNavigationSubItem,
+    type SideNavigationDomRef,
     type SideNavigationPropTypes,
 } from '@ui5/webcomponents-react';
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
@@ -243,6 +244,65 @@ function readExpanded(): Record<string, boolean> {
     }
 }
 
+// Scroll position of the nav's item list, kept across navigations: each page renders its own
+// AppLayout, so the whole shell — this sidebar included — remounts on every Inertia visit and the
+// list would jump back to the top. Module scope survives the remount; sessionStorage a reload.
+const SCROLL_KEY = 'pim.sidenav.scrollTop';
+let savedScrollTop: number | null = null;
+
+function readScrollTop(): number {
+    if (savedScrollTop !== null) return savedScrollTop;
+    try {
+        return Number(window.sessionStorage.getItem(SCROLL_KEY)) || 0;
+    } catch {
+        return 0;
+    }
+}
+
+function writeScrollTop(value: number) {
+    savedScrollTop = value;
+    try {
+        window.sessionStorage.setItem(SCROLL_KEY, String(Math.round(value)));
+    } catch {
+        /* ignore */
+    }
+}
+
+/**
+ * Restores and then tracks the scroll position of SideNavigation's scrolling item list (in its
+ * shadow DOM, rendered asynchronously — and its items may still be growing, so the restore
+ * retries for a few frames until the list is tall enough to take the saved position).
+ */
+function useKeepNavScroll(navRef: { current: HTMLElement | null }) {
+    useEffect(() => {
+        const nav = navRef.current;
+        if (!nav) return;
+        const target = readScrollTop();
+        let list: HTMLElement | null = null;
+        let frame = 0;
+        let tries = 0;
+        const onScroll = () => list && writeScrollTop(list.scrollTop);
+
+        const restore = () => {
+            list = nav.shadowRoot?.querySelector<HTMLElement>('.ui5-sn-list.ui5-sn-flexible') ?? null;
+            if (list && target > 0) list.scrollTop = target;
+            const done = list !== null && (target === 0 || Math.abs(list.scrollTop - target) < 1);
+            if (!done && tries++ < 60) {
+                frame = window.requestAnimationFrame(restore);
+                return;
+            }
+            // only now: the scroll events of a list still growing would save a position short of the target
+            list?.addEventListener('scroll', onScroll, { passive: true });
+        };
+        restore();
+
+        return () => {
+            window.cancelAnimationFrame(frame);
+            list?.removeEventListener('scroll', onScroll);
+        };
+    }, [navRef]);
+}
+
 /**
  * SAP Fiori Side Navigation on the official UI5 `SideNavigation`, placed in
  * NavigationLayout's `sideContent` slot by AppShell. Items are filtered by
@@ -261,6 +321,8 @@ export function AppSidebar({ slot }: { slot?: string }) {
     const { auth } = page.props;
     const { isMobile, setOpenMobile, width, resizing } = useSidebar();
     const mainNavItems = useMainNavItems();
+    const navRef = useRef<SideNavigationDomRef | null>(null);
+    useKeepNavScroll(navRef);
 
     const tree = useMemo(() => toSideNavTree(filterNavItemsByPermission(mainNavItems, auth.permissions)), [mainNavItems, auth.permissions]);
 
@@ -382,6 +444,7 @@ export function AppSidebar({ slot }: { slot?: string }) {
     return (
         <>
             <SideNavigation
+                ref={navRef}
                 slot={slot}
                 data-ui5-compact-size
                 // desktop width from the splitter (app-shell.tsx); no width transition while dragging

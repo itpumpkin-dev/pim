@@ -36,6 +36,11 @@ export interface SmartTableColumn<Row> extends FioriResponsiveColumn<Row> {
     defaultHidden?: boolean;
     /** name shown in Table Settings when `header` isn't plain text */
     settingsLabel?: string;
+    /**
+     * the cell in the grid table (AnalyticalTable), whose rows have one fixed height — a compact
+     * version of a multi-line `render`; defaults to `render`
+     */
+    renderGrid?: (row: Row) => ReactNode;
 }
 
 export type { ExportFormat as SmartTableExportFormat };
@@ -339,7 +344,7 @@ export function SmartTable<Row>({
                             {c.render(row.original as Row)}
                         </span>
                     ) : (
-                        c.render(row.original as Row)
+                        (c.renderGrid ?? c.render)(row.original as Row)
                     )}
                 </span>
             ),

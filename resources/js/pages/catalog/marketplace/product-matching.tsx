@@ -1,6 +1,5 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { useFioriConfirm } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
@@ -446,6 +445,127 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
         );
     };
 
+    // ---- Grid View (AnalyticalTable): one fixed row height, so each cell is a compact
+    // version of its Responsive Table cell — one line per fact, ellipsis, the rest in the tooltip
+    const listingGridCell = (row: ListingRow) => {
+        const name = row.name || row.seller_sku || '—';
+        const ids = `Item ${row.item_id}${row.variant_id ? ` · Var ${row.variant_id}` : ''}`;
+        return (
+            <div className={pm.gridRow} title={`${name}\n${row.seller_sku ?? '(ไม่มี SKU)'} · ${ids}`}>
+                <Avatar shape="Square" size="XS" style={{ width: 40, height: 40, flexShrink: 0, background: 'var(--sapList_HeaderBackground)' }}>
+                    {row.image_url ? <img src={row.image_url} alt="" /> : undefined}
+                </Avatar>
+                <div className={pm.gridStack}>
+                    <span className={pm.gridLine} style={{ fontWeight: 600 }}>
+                        {name}
+                    </span>
+                    <span className={`${pm.gridLine} ${pm.gridCaption}`} style={{ fontFamily: 'monospace' }}>
+                        {row.seller_sku ?? '(ไม่มี SKU)'} · {ids}
+                    </span>
+                </div>
+            </div>
+        );
+    };
+
+    const suggestionGridCell = (row: ListingRow) => {
+        const top = row.suggestions[0];
+        if (!top) return <Caption>— ไม่มีคำแนะนำ —</Caption>;
+        const similar = top.type === 'similar';
+        const skus = similar ? top.items[0].sku : top.items.map((i) => (i.quantity > 1 ? `${i.sku} ×${i.quantity}` : i.sku)).join(' + ');
+        const name = top.items.length === 1 ? top.items[0].name : null;
+        const score = top.score ?? 0;
+        const more = row.suggestions.length - 1;
+        const tooltip = similar
+            ? row.suggestions.map((s) => `${s.score ?? 0} · ${s.items[0].sku}${s.items[0].name ? ` ${s.items[0].name}` : ''}`).join('\n')
+            : [top.reason, more > 0 ? `+ อีก ${more} คำแนะนำ (ดูใน "ผูกเอง")` : ''].filter(Boolean).join('\n');
+        return (
+            <div className={pm.gridStack} title={tooltip}>
+                <div className={pm.gridRow} style={{ gap: '0.25rem' }}>
+                    <Tag
+                        design={top.type === 'bundle' ? 'Set2' : 'Information'}
+                        colorScheme={top.type === 'bundle' ? '6' : undefined}
+                        hideStateIcon
+                        style={{ flexShrink: 0 }}
+                    >
+                        {similar ? 'ชื่อ/แบรนด์ใกล้เคียง' : suggestionTag(top)}
+                    </Tag>
+                    <Tag
+                        design={similar ? 'Neutral' : top.confidence === 'high' ? 'Positive' : top.confidence === 'medium' ? 'Critical' : 'Neutral'}
+                        hideStateIcon
+                        style={{ flexShrink: 0 }}
+                    >
+                        {CONFIDENCE_LABEL[similar ? 'low' : top.confidence]}
+                    </Tag>
+                    {more > 0 && <span className={pm.gridCaption}>+{more}</span>}
+                </div>
+                <span className={pm.gridLine}>
+                    {similar && (
+                        <span
+                            className={pm.scoreBadge}
+                            style={{
+                                display: 'inline-block',
+                                marginRight: '0.375rem',
+                                color: score >= 80 ? TONE_TEXT.success : score >= 60 ? TONE_TEXT.warning : TONE_TEXT.neutral,
+                            }}
+                        >
+                            {score}
+                        </span>
+                    )}
+                    <span style={{ fontWeight: 600, fontFamily: 'monospace' }}>{skus}</span>
+                    {name && <span className={pm.gridCaption}> · {name}</span>}
+                </span>
+            </div>
+        );
+    };
+
+    const linkedGridCell = (row: ListingRow) => {
+        if (row.components.length > 0) {
+            const list = row.components.map((c) => `${c.sku} ×${c.quantity}`).join(' + ');
+            return (
+                <div className={pm.gridStack} title={row.components.map((c) => `${c.sku} ×${c.quantity}${c.name ? ` ${c.name}` : ''}`).join('\n')}>
+                    <div className={pm.gridRow}>
+                        <Tag design="Set2" colorScheme="6" hideStateIcon>
+                            ชุดรวม {row.components.length} รายการ
+                        </Tag>
+                    </div>
+                    <span className={pm.gridLine} style={{ fontFamily: 'monospace' }}>
+                        {list}
+                    </span>
+                </div>
+            );
+        }
+        if (!row.product) return <Body>—</Body>;
+        const product = row.product;
+        return (
+            <div className={pm.gridStack} title={product.name ?? undefined}>
+                <span className={pm.gridLine}>
+                    {canEditProducts ? (
+                        <Link
+                            href={`/catalog/products/${product.id}/edit`}
+                            className={pm.link}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                router.visit(`/catalog/products/${product.id}/edit`);
+                            }}
+                        >
+                            {product.sku}
+                        </Link>
+                    ) : (
+                        <span style={{ fontWeight: 600 }}>{product.sku}</span>
+                    )}
+                    {row.pack_quantity && row.pack_quantity > 1 ? <span style={{ fontWeight: 600 }}> แพ็ก ×{row.pack_quantity}</span> : null}
+                </span>
+                {product.name && product.name !== product.sku && <span className={`${pm.gridLine} ${pm.gridCaption}`}>{product.name}</span>}
+            </div>
+        );
+    };
+
+    const textGridCell = (text: string | null | undefined) => (
+        <span className={pm.gridClamp} title={text ?? undefined}>
+            {text || '—'}
+        </span>
+    );
+
     const statusCell = (row: ListingRow) => (
         <Body style={{ color: row.is_active ? TONE_TEXT.success : TONE_TEXT.neutral, fontWeight: 600 }}>{row.status ?? '—'}</Body>
     );
@@ -562,7 +682,7 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
             </div>
         ) : null;
 
-    const shopColumns: FioriResponsiveColumn<ListingRow>[] = [
+    const shopColumns: SmartTableColumn<ListingRow>[] = [
         {
             key: 'platform',
             header: 'แพลตฟอร์ม',
@@ -570,20 +690,27 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
             minWidth: 110,
             render: (row) => <PlatformBadge platform={row.platform} label={row.platform_label} />,
         },
-        { key: 'shop', header: 'ร้าน', priority: 'high', minWidth: 150, render: (row) => <Body>{row.shop_name ?? '—'}</Body> },
+        {
+            key: 'shop',
+            header: 'ร้าน',
+            priority: 'high',
+            minWidth: 150,
+            render: (row) => <Body>{row.shop_name ?? '—'}</Body>,
+            renderGrid: (row) => textGridCell(row.shop_name),
+        },
     ];
 
-    const commonListingColumns: FioriResponsiveColumn<ListingRow>[] = [
+    const commonListingColumns: SmartTableColumn<ListingRow>[] = [
         { key: 'status', header: 'สถานะ', priority: 'low', minWidth: 110, render: statusCell },
         { key: 'price', header: 'ราคา', priority: 'low', align: 'right', minWidth: 90, render: (row) => <Body>{row.price ?? '—'}</Body> },
         { key: 'quantity', header: 'คงเหลือ', priority: 'low', align: 'right', minWidth: 80, render: (row) => <Body>{row.quantity ?? '—'}</Body> },
         { key: 'open', header: '', popinText: 'รายละเอียด', priority: 'always', align: 'right', minWidth: 96, render: openCell },
     ];
 
-    const matchedColumns: FioriResponsiveColumn<ListingRow>[] = [
+    const matchedColumns: SmartTableColumn<ListingRow>[] = [
         ...shopColumns,
-        { key: 'listing', header: 'Listing', priority: 'always', minWidth: 260, render: listingCell },
-        { key: 'product', header: 'สินค้าใน PIM', priority: 'high', minWidth: 200, render: linkedCell },
+        { key: 'listing', header: 'Listing', priority: 'always', minWidth: 280, render: listingCell, renderGrid: listingGridCell },
+        { key: 'product', header: 'สินค้าใน PIM', priority: 'high', minWidth: 220, render: linkedCell, renderGrid: linkedGridCell },
         {
             key: 'match',
             header: 'วิธีจับคู่',
@@ -608,17 +735,17 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
         { key: 'actions', header: '', popinText: 'จัดการ', priority: 'always', align: 'right', minWidth: 176, render: matchedRowActions },
     ];
 
-    const unmatchedColumns: FioriResponsiveColumn<ListingRow>[] = [
+    const unmatchedColumns: SmartTableColumn<ListingRow>[] = [
         ...shopColumns,
-        { key: 'listing', header: 'Listing', priority: 'always', minWidth: 260, render: listingCell },
-        { key: 'suggestion', header: 'คำแนะนำ', priority: 'high', minWidth: 280, render: suggestionCell },
+        { key: 'listing', header: 'Listing', priority: 'always', minWidth: 280, render: listingCell, renderGrid: listingGridCell },
+        { key: 'suggestion', header: 'คำแนะนำ', priority: 'high', minWidth: 300, render: suggestionCell, renderGrid: suggestionGridCell },
         { key: 'actions', header: '', popinText: 'จัดการ', priority: 'high', minWidth: 240, render: unmatchedActions },
         ...commonListingColumns,
     ];
 
-    const ignoredColumns: FioriResponsiveColumn<ListingRow>[] = [
+    const ignoredColumns: SmartTableColumn<ListingRow>[] = [
         ...shopColumns,
-        { key: 'listing', header: 'Listing', priority: 'always', minWidth: 260, render: listingCell },
+        { key: 'listing', header: 'Listing', priority: 'always', minWidth: 280, render: listingCell, renderGrid: listingGridCell },
         {
             key: 'reason',
             header: 'เหตุผลที่ซ่อน',
@@ -632,12 +759,20 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
                     </Caption>
                 </div>
             ),
+            renderGrid: (row) => (
+                <div className={pm.gridStack} title={row.ignore_reason ?? undefined}>
+                    <span className={pm.gridLine}>{row.ignore_reason || '—'}</span>
+                    <span className={`${pm.gridLine} ${pm.gridCaption}`}>
+                        {row.ignored_by ?? 'ไม่ทราบผู้ใช้'} · {formatDateTime(row.ignored_at)}
+                    </span>
+                </div>
+            ),
         },
         { key: 'actions', header: '', popinText: 'จัดการ', priority: 'high', minWidth: 120, render: ignoredActions },
         ...commonListingColumns,
     ];
 
-    const notListedColumns: FioriResponsiveColumn<NotListedRow>[] = [
+    const notListedColumns: SmartTableColumn<NotListedRow>[] = [
         {
             key: 'sku',
             header: 'SKU (PIM)',
@@ -645,7 +780,14 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
             minWidth: 160,
             render: (row) => productLink({ id: row.id, sku: row.sku, name: null }),
         },
-        { key: 'name', header: 'ชื่อสินค้า', priority: 'high', minWidth: 260, render: (row) => <Body>{row.name ?? '—'}</Body> },
+        {
+            key: 'name',
+            header: 'ชื่อสินค้า',
+            priority: 'high',
+            minWidth: 260,
+            render: (row) => <Body>{row.name ?? '—'}</Body>,
+            renderGrid: (row) => textGridCell(row.name),
+        },
     ];
 
     const listingColumns = filters.tab === 'matched' ? matchedColumns : filters.tab === 'ignored' ? ignoredColumns : unmatchedColumns;

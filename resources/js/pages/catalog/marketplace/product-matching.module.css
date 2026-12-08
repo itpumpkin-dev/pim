@@ -92,6 +92,52 @@
     word-break: break-word;
 }
 
+/* Grid View cells — one fixed row height: every line on its own, cut with an ellipsis */
+.gridRow {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    width: 100%;
+    overflow: hidden;
+}
+
+.gridStack {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.125rem;
+    min-width: 0;
+    width: 100%;
+    overflow: hidden;
+}
+
+.gridLine {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--sapFontSize);
+    color: var(--sapTextColor);
+}
+
+.gridCaption {
+    font-size: var(--sapFontSmallSize);
+    color: var(--sapContent_LabelColor);
+}
+
+.gridClamp {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    word-break: break-word;
+    font-size: var(--sapFontSize);
+    color: var(--sapTextColor);
+    line-height: 1.3;
+}
+
 .link {
     font-weight: 600;
 }

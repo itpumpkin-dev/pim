@@ -1,11 +1,13 @@
+import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/chain-link.js';
 import '@ui5/webcomponents-icons/dist/key.js';
+import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/stethoscope.js';
 import '@ui5/webcomponents-icons/dist/workflow-tasks.js';
-import { Avatar, Card, CardHeader, ObjectStatus, Text, Title } from '@ui5/webcomponents-react';
+import { Icon, ObjectStatus, Text, Title } from '@ui5/webcomponents-react';
 import { type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -30,25 +32,16 @@ const TOKEN_PLATFORMS = [
     { key: 'tiktok', label: 'TikTok' },
 ] as const;
 
-function SettingsCard({ url, title, subtitle, icon, children }: { url: string; title: string; subtitle: string; icon: string; children: ReactNode }) {
-    return (
-        <Card
-            className={styles.hubCard}
-            header={
-                <CardHeader
-                    interactive
-                    onClick={() => router.visit(url)}
-                    titleText={title}
-                    subtitleText={subtitle}
-                    avatar={<Avatar icon={icon} shape="Square" size="S" colorScheme="Accent6" />}
-                />
-            }
-        >
-            <div className={styles.hubCardContent} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                {children}
-            </div>
-        </Card>
-    );
+/** one row of the settings list — where it goes, what it is, and its current state */
+interface SettingsRow {
+    key: string;
+    url: string;
+    icon: string;
+    name: string;
+    subtitle: string;
+    description: string;
+    status: ReactNode;
+    note?: string;
 }
 
 function tokenStatus(s: TokenSummary) {
@@ -64,12 +57,116 @@ function tokenStatus(s: TokenSummary) {
 
 /**
  * ระบบ > ตั้งค่ามาร์เก็ตเพลส — เมนูเดียวที่รวม ช่องทางขาย และหน้า Access Token ของ
- * Shopee / Lazada / TikTok กับ WooCommerce Connection ไว้เป็นการ์ด แต่ละใบมีสถานะย่อ
- * (การ์ดโชว์ตามสิทธิ์ — controller ส่ง null มาให้ส่วนที่ไม่มีสิทธิ์)
+ * Shopee / Lazada / TikTok กับ WooCommerce Connection ไว้เป็นรายการ (แบบรายการ sample ของ
+ * SAP: ชื่อ | รายละเอียด | สถานะ | ›) คลิกแถวเพื่อเปิดหน้านั้น — แสดงตามสิทธิ์ (controller ส่ง
+ * null มาให้ส่วนที่ไม่มีสิทธิ์)
  */
 export default function MarketplaceSettings({ channels, tokens, woocommerce }: Props) {
     const { t: tNav } = useTranslation('nav');
     const breadcrumbs: BreadcrumbItem[] = [{ title: tNav('marketplaceSettings'), href: '/catalog/marketplace-settings' }];
+
+    const rows: SettingsRow[] = [];
+    if (channels) {
+        rows.push({
+            key: 'channels',
+            url: '/catalog/channels',
+            icon: 'chain-link',
+            name: tNav('channels'),
+            subtitle: 'Channels · Sales Platforms',
+            description: 'ช่องทางขายและร้านค้าของแต่ละ platform — ซิงก์ร้าน และเลือก token ที่ร้านใช้',
+            status: <ObjectStatus state="Information">{`${channels.channels} ช่องทาง · ${channels.shops} ร้านค้า`}</ObjectStatus>,
+        });
+    }
+    if (tokens) {
+        TOKEN_PLATFORMS.forEach((p) => {
+            const s = tokens[p.key];
+            rows.push({
+                key: p.key,
+                url: `/catalog/marketplace-connections/${p.key}`,
+                icon: 'key',
+                name: `${p.label} Access Token`,
+                subtitle: `เชื่อมต่อแล้ว ${s.connected} ร้าน · ผูกกับร้านใน PIM ${s.linked}`,
+                description: `ตั้งค่า App และเชื่อมต่อบัญชีผู้ขาย ${p.label} ด้วย token ของ PIM เอง`,
+                status: tokenStatus(s),
+                note: s.last_refreshed_at ? `รีเฟรชล่าสุด ${new Date(s.last_refreshed_at).toLocaleString('th-TH')}` : undefined,
+            });
+        });
+        rows.push({
+            key: 'token-health',
+            url: '/catalog/marketplace-settings/token-health',
+            icon: 'stethoscope',
+            name: 'สุขภาพ Token',
+            subtitle: 'Shopee · Lazada · TikTok',
+            description: 'token ไหนมีปัญหา/ใกล้หมดอายุ และร้านไหนยังเรียก API ผ่าน n8n — ใช้เช็คก่อนเลิกใช้ n8n',
+            status: TOKEN_PLATFORMS.some((p) => tokens[p.key].problems > 0) ? (
+                <ObjectStatus state="Negative" showDefaultIcon>
+                    มี token ที่ใช้งานไม่ได้
+                </ObjectStatus>
+            ) : (
+                <ObjectStatus state="Positive" showDefaultIcon>
+                    ไม่มี token ที่ใช้งานไม่ได้
+                </ObjectStatus>
+            ),
+        });
+    }
+    if (woocommerce) {
+        rows.push({
+            key: 'woocommerce',
+            url: '/catalog/marketplace-connections/woocommerce',
+            icon: 'workflow-tasks',
+            name: 'WooCommerce Connection',
+            subtitle: 'REST API key ของเว็บไซต์',
+            description: 'ตั้งค่า URL และ Consumer Key / Secret ของร้าน WooCommerce',
+            status: woocommerce.source ? (
+                <ObjectStatus state="Positive" showDefaultIcon>
+                    {woocommerce.source === 'env' ? 'ตั้งค่าแล้ว (จากไฟล์ .env)' : 'ตั้งค่าแล้ว'}
+                </ObjectStatus>
+            ) : (
+                <ObjectStatus state="None">ยังไม่ได้ตั้งค่า</ObjectStatus>
+            ),
+        });
+    }
+
+    // sap.m list of samples: Name | Description, a navigation arrow at the end (here plus the current state)
+    const columns: FioriResponsiveColumn<SettingsRow>[] = [
+        {
+            key: 'name',
+            header: 'ชื่อ',
+            priority: 'always',
+            minWidth: 260,
+            render: (row) => (
+                <div className={styles.settingsName}>
+                    <Icon name={row.icon} className={styles.settingsIcon} />
+                    <div>
+                        <Text className={styles.settingsTitle}>{row.name}</Text>
+                        <Text className={styles.muted}>{row.subtitle}</Text>
+                    </div>
+                </div>
+            ),
+        },
+        { key: 'description', header: 'รายละเอียด', priority: 'medium', minWidth: 320, render: (row) => <Text>{row.description}</Text> },
+        {
+            key: 'status',
+            header: 'สถานะ',
+            priority: 'high',
+            minWidth: 220,
+            render: (row) => (
+                <div className={styles.settingsStatus}>
+                    {row.status}
+                    {row.note && <Text className={styles.muted}>{row.note}</Text>}
+                </div>
+            ),
+        },
+        {
+            key: 'nav',
+            header: '',
+            priority: 'always',
+            align: 'right',
+            width: 48,
+            hideInPopin: true,
+            render: () => <Icon name="slim-arrow-right" className={styles.settingsArrow} accessibleName="เปิด" />,
+        },
+    ];
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -82,75 +179,13 @@ export default function MarketplaceSettings({ channels, tokens, woocommerce }: P
                     <Text className={styles.subtitle}>ช่องทางขาย ร้านค้า และการเชื่อมต่อบัญชีผู้ขายของแต่ละ platform</Text>
                 </div>
 
-                <div className={styles.tileGrid}>
-                    {channels && (
-                        <SettingsCard url="/catalog/channels" title={tNav('channels')} subtitle="Channels · Sales Platforms" icon="chain-link">
-                            <Text className={styles.muted}>ช่องทางขายและร้านค้าของแต่ละ platform — ซิงก์ร้าน และเลือก token ที่ร้านใช้</Text>
-                            <ObjectStatus state="Information">{`${channels.channels} ช่องทาง · ${channels.shops} ร้านค้า`}</ObjectStatus>
-                        </SettingsCard>
-                    )}
-
-                    {tokens &&
-                        TOKEN_PLATFORMS.map((p) => {
-                            const s = tokens[p.key];
-
-                            return (
-                                <SettingsCard
-                                    key={p.key}
-                                    url={`/catalog/marketplace-connections/${p.key}`}
-                                    title={`${p.label} Access Token`}
-                                    subtitle={`เชื่อมต่อแล้ว ${s.connected} ร้าน · ผูกกับร้านใน PIM ${s.linked}`}
-                                    icon="key"
-                                >
-                                    <Text className={styles.muted}>ตั้งค่า App และเชื่อมต่อบัญชีผู้ขาย {p.label} ด้วย token ของ PIM เอง</Text>
-                                    {tokenStatus(s)}
-                                    {s.last_refreshed_at && (
-                                        <Text className={styles.muted}>รีเฟรชล่าสุด {new Date(s.last_refreshed_at).toLocaleString('th-TH')}</Text>
-                                    )}
-                                </SettingsCard>
-                            );
-                        })}
-
-                    {tokens && (
-                        <SettingsCard
-                            url="/catalog/marketplace-settings/token-health"
-                            title="สุขภาพ Token"
-                            subtitle="Shopee · Lazada · TikTok"
-                            icon="stethoscope"
-                        >
-                            <Text className={styles.muted}>
-                                token ไหนมีปัญหา/ใกล้หมดอายุ และร้านไหนยังเรียก API ผ่าน n8n — ใช้เช็คก่อนเลิกใช้ n8n
-                            </Text>
-                            {TOKEN_PLATFORMS.some((p) => tokens[p.key].problems > 0) ? (
-                                <ObjectStatus state="Negative" showDefaultIcon>
-                                    มี token ที่ใช้งานไม่ได้
-                                </ObjectStatus>
-                            ) : (
-                                <ObjectStatus state="Positive" showDefaultIcon>
-                                    ไม่มี token ที่ใช้งานไม่ได้
-                                </ObjectStatus>
-                            )}
-                        </SettingsCard>
-                    )}
-
-                    {woocommerce && (
-                        <SettingsCard
-                            url="/catalog/marketplace-connections/woocommerce"
-                            title="WooCommerce Connection"
-                            subtitle="REST API key ของเว็บไซต์"
-                            icon="workflow-tasks"
-                        >
-                            <Text className={styles.muted}>ตั้งค่า URL และ Consumer Key / Secret ของร้าน WooCommerce</Text>
-                            {woocommerce.source ? (
-                                <ObjectStatus state="Positive" showDefaultIcon>
-                                    {woocommerce.source === 'env' ? 'ตั้งค่าแล้ว (จากไฟล์ .env)' : 'ตั้งค่าแล้ว'}
-                                </ObjectStatus>
-                            ) : (
-                                <ObjectStatus state="None">ยังไม่ได้ตั้งค่า</ObjectStatus>
-                            )}
-                        </SettingsCard>
-                    )}
-                </div>
+                <FioriResponsiveTable<SettingsRow>
+                    columns={columns}
+                    rows={rows}
+                    getRowKey={(row) => row.key}
+                    onRowClick={(row) => router.visit(row.url)}
+                    emptyMessage="ไม่มีรายการที่คุณมีสิทธิ์เข้าถึง"
+                />
             </div>
         </AppLayout>
     );

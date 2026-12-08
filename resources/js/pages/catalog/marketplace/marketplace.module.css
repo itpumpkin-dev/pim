@@ -446,3 +446,42 @@
     row-gap: 0.25rem;
     min-width: 0;
 }
+
+/* list of pages (marketplace-settings/index.tsx, marketplace-hub.tsx): name | description | › */
+.settingsName {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0;
+}
+
+.settingsName > div {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.settingsIcon {
+    flex-shrink: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+    color: var(--sapContent_IconColor);
+}
+
+.settingsTitle {
+    font-weight: 600;
+    color: var(--sapTextColor);
+}
+
+.settingsStatus {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding: 0.375rem 0;
+}
+
+.settingsArrow {
+    width: 1rem;
+    height: 1rem;
+    color: var(--sapContent_NavigationIndicatorColor, var(--sapContent_IconColor));
+}
