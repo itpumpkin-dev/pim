@@ -10,6 +10,7 @@ import { HistoryPanel } from '@/components/history-panel';
 import { type ProductOption } from '@/components/product-picker';
 import RichTextEditor from '@/components/rich-text-editor';
 import { TimelinePanel } from '@/components/timeline-panel';
+import { TwoLineListItem } from '@/components/two-line-list-item';
 import { useDraftAutosave } from '@/hooks/use-draft-autosave';
 import { useFileUploadRows } from '@/hooks/use-file-upload-rows';
 import { useLocale } from '@/hooks/use-locale';
@@ -47,7 +48,7 @@ import {
     Button,
     CheckBox,
     ComboBox,
-    ComboBoxItem,
+    ComboBoxItemCustom,
     DatePicker,
     DateTimePicker,
     Dialog,
@@ -3302,6 +3303,7 @@ export default function ProductEdit({
                     </FioriMessageStrip>
                 )}
                 <MultiComboBox
+                    showSelectAll
                     style={{ width: '100%' }}
                     placeholder={t('selectAttributesForVariantPlaceholder')}
                     onSelectionChange={(e) =>
@@ -3503,9 +3505,17 @@ const SelectControl = memo(function SelectControl({
                 onValueChange(attributeId, groupKey, channelKey, localeKey, item ? (item.value ?? '') : '');
             }}
         >
-            {visibleOptions.map((opt) => (
-                <ComboBoxItem key={opt.id} value={optionValue(opt)} text={opt.admin_label || opt.code || ''} />
-            ))}
+            {visibleOptions.map((opt) => {
+                const label = opt.admin_label || opt.code || '';
+                // category fields arrive as "code:name" (withCodePrefixedLabels) — the code goes to the description line instead
+                const prefix = opt.code ? `${opt.code}:` : null;
+                const title = (prefix && label.startsWith(prefix) ? label.slice(prefix.length) : label) || label;
+                return (
+                    <ComboBoxItemCustom key={opt.id} value={optionValue(opt)} text={label}>
+                        <TwoLineListItem title={title} description={opt.code && opt.code !== title ? opt.code : null} />
+                    </ComboBoxItemCustom>
+                );
+            })}
         </ComboBox>
     );
 });

@@ -1,5 +1,6 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
 import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { TwoLineListItem } from '@/components/two-line-list-item';
 import { FioriBusyOverlay } from '@/lib/fiori-style';
 import { router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/broken-link.js';
@@ -11,7 +12,7 @@ import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/switch-views.js';
 import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
-import { Button, ComboBox, ComboBoxItem, FlexBox, Icon, Input, Option, Select, Text } from '@ui5/webcomponents-react';
+import { Button, ComboBox, ComboBoxItemCustom, FlexBox, Icon, Input, Option, Select, Text } from '@ui5/webcomponents-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -237,7 +238,9 @@ export function ManageDefaultsTab({ families, canEdit, canAssignDefault, canEdit
                             style={{ minWidth: 260 }}
                         >
                             {families.map((f) => (
-                                <ComboBoxItem key={f.id} value={String(f.id)} text={familyLabel(f)} />
+                                <ComboBoxItemCustom key={f.id} value={String(f.id)} text={familyLabel(f)}>
+                                    <TwoLineListItem title={f.name || f.code} description={f.name ? f.code : null} />
+                                </ComboBoxItemCustom>
                             ))}
                         </ComboBox>
                     </FlexBox>
@@ -336,7 +339,9 @@ export function ManageDefaultsTab({ families, canEdit, canAssignDefault, canEdit
                             style={{ width: '100%' }}
                         >
                             {changeOptions.map((f) => (
-                                <ComboBoxItem key={f.id} value={String(f.id)} text={familyLabel(f)} />
+                                <ComboBoxItemCustom key={f.id} value={String(f.id)} text={familyLabel(f)}>
+                                    <TwoLineListItem title={f.name || f.code} description={f.name ? f.code : null} />
+                                </ComboBoxItemCustom>
                             ))}
                         </ComboBox>
                     </FlexBox>

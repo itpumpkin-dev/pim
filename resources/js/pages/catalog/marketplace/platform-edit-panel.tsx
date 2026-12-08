@@ -2,6 +2,7 @@ import { FioriField, FioriFormGroup, FioriMessageStrip } from '@/components/fior
 import { useFioriConfirm } from '@/components/fiori-message-box';
 import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import RichTextEditor from '@/components/rich-text-editor';
+import { TwoLineListItem } from '@/components/two-line-list-item';
 import '@ui5/webcomponents-icons/dist/accept.js';
 import '@ui5/webcomponents-icons/dist/refresh.js';
 import '@ui5/webcomponents-icons/dist/reset.js';
@@ -9,7 +10,7 @@ import '@ui5/webcomponents-icons/dist/save.js';
 import {
     Button,
     ComboBox,
-    ComboBoxItem,
+    ComboBoxItemCustom,
     Input,
     Label,
     Link,
@@ -353,7 +354,9 @@ export function PlatformEditPanel({
                         onSelectionChange={(e) => setValue(row.key, e.detail.item ? (e.detail.item.value ?? '') : '')}
                     >
                         {row.options.map((o) => (
-                            <ComboBoxItem key={o.value} value={o.value} text={o.label} />
+                            <ComboBoxItemCustom key={o.value} value={o.value} text={o.label}>
+                                <TwoLineListItem title={o.label} />
+                            </ComboBoxItemCustom>
                         ))}
                     </ComboBox>
                 );
@@ -362,6 +365,7 @@ export function PlatformEditPanel({
                 const selectedCodes = Array.isArray(value) ? value : [];
                 return (
                     <MultiComboBox
+                        showSelectAll
                         id={id}
                         style={{ width: '100%' }}
                         disabled={disabled}

@@ -243,6 +243,7 @@ export default function UserGroupFormPage({ suggestedCode, canEditCode = false, 
                                 <div>
                                     <FieldLabel htmlFor="user-group-roles">Roles</FieldLabel>
                                     <MultiComboBox
+                                        showSelectAll
                                         id="user-group-roles"
                                         style={{ width: '100%' }}
                                         placeholder="Select roles"

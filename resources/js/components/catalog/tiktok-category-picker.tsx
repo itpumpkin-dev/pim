@@ -60,6 +60,8 @@ export function TikTokCategoryPicker({
             loading={loading}
             getKey={(opt) => opt.id}
             getLabel={(opt) => (opt.name_th ? `${opt.name} (${opt.name_th})` : opt.name)}
+            getTitle={(opt) => opt.name}
+            getDescription={(opt) => opt.name_th}
             onQueryChange={setQuery}
             placeholder={placeholder}
             valueState={valueState}

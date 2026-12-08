@@ -172,6 +172,7 @@ export default function ChannelEdit({
                             fullWidth
                         >
                             <MultiComboBox
+                                showSelectAll
                                 id="channel-locales"
                                 style={{ width: '100%' }}
                                 selectedValues={data.locale_ids.map(String)}
@@ -198,6 +199,7 @@ export default function ChannelEdit({
                             fullWidth
                         >
                             <MultiComboBox
+                                showSelectAll
                                 id="channel-currencies"
                                 style={{ width: '100%' }}
                                 selectedValues={data.currency_ids.map(String)}

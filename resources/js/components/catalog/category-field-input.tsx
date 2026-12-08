@@ -76,6 +76,7 @@ export function CategoryFieldInput({
             const selected: string[] = Array.isArray(value) ? value : [];
             return (
                 <MultiComboBox
+                    showSelectAll
                     style={FULL_WIDTH}
                     valueState={valueState}
                     onSelectionChange={(e) => onChange(e.detail.items.map((item) => item.text ?? ''))}

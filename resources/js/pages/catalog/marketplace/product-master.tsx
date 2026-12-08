@@ -857,6 +857,7 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
                                 hiddenInFilterBar={hidden.includes('platforms')}
                             >
                                 <MultiComboBox
+                                    showSelectAll
                                     placeholder="ทุก platform"
                                     onSelectionChange={(e) => setPlatforms(selectedKeys(e.detail.items) as Platform[])}
                                 >
@@ -877,6 +878,7 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
                                 hiddenInFilterBar={hidden.includes('shop_ids')}
                             >
                                 <MultiComboBox
+                                    showSelectAll
                                     placeholder={`ทุกร้าน (${shopOptions.length})`}
                                     onSelectionChange={(e) => {
                                         const ids = selectedKeys(e.detail.items).map(Number);
@@ -901,6 +903,7 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
                                 hiddenInFilterBar={hidden.includes('status')}
                             >
                                 <MultiComboBox
+                                    showSelectAll
                                     placeholder="ทุกสถานะ"
                                     onSelectionChange={(e) => {
                                         const values = selectedKeys(e.detail.items) as StatusValue[];
@@ -919,6 +922,7 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
                                 hiddenInFilterBar={hidden.includes('matching')}
                             >
                                 <MultiComboBox
+                                    showSelectAll
                                     placeholder="ทั้งหมด"
                                     onSelectionChange={(e) => {
                                         const values = selectedKeys(e.detail.items) as MatchingValue[];

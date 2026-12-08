@@ -8,9 +8,17 @@ import {
     TableSelectionMulti,
     type TablePropTypes,
 } from '@ui5/webcomponents-react';
-import { memo, useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 
 import styles from './fiori-responsive-table.module.css';
+import {
+    clampContentWidth,
+    ColumnResizer,
+    measureTableContentWidths,
+    useColumnWidths,
+    WIDTH_MODE_KEY,
+    type ColumnWidthMode,
+} from './table-column-resize';
 
 /**
  * Column pop-in priority, modeled on SAP Fiori's responsive table
@@ -70,6 +78,8 @@ export interface FioriResponsiveColumn<Row> {
      * `onSort`. Replaces the old hand-made sort-label buttons.
      */
     sort?: FioriColumnSort;
+    /** drag / double-click the header's end edge to resize (sap.ui.table ColumnResizing). @default true, except the 'actions' column */
+    resizable?: boolean;
 }
 
 export interface FioriColumnSort {
@@ -136,6 +146,15 @@ export interface FioriResponsiveTableProps<Row> {
      * first page whenever `rows` changes (e.g. a filter was applied).
      */
     growingPageSize?: number;
+    /** column resizing on the header edges (see `FioriResponsiveColumn.resizable`). @default true */
+    resizable?: boolean;
+    /** remembers resized column widths per browser under this key; without it they last until the page unmounts */
+    columnWidthsKey?: string;
+    /**
+     * lays the resizable columns out for a "Column Widths" mode (see `ColumnWidthMode`) whenever it
+     * differs from the mode the current widths were laid out for; dragging still works on top
+     */
+    widthMode?: ColumnWidthMode;
     style?: CSSProperties;
     className?: string;
 }
@@ -163,9 +182,43 @@ function FioriResponsiveTableInner<Row>({
     selectedKeys,
     onSelectionChange,
     growingPageSize,
+    resizable = true,
+    columnWidthsKey,
+    widthMode,
     style,
     className,
 }: FioriResponsiveTableProps<Row>) {
+    const { widths, setWidth, replaceWidths } = useColumnWidths(columnWidthsKey);
+    const wrapperRef = useRef<HTMLDivElement>(null);
+    const canResizeColumn = (column: FioriResponsiveColumn<Row>) => resizable && (column.resizable ?? column.key !== 'actions');
+
+    // widths with no mode recorded (dragged before modes existed, or none yet) are flexible ones —
+    // flexible mode must leave them alone, not wipe what the user dragged
+    const appliedMode = widths[WIDTH_MODE_KEY] ?? 'flexible';
+    const columnsRef = useRef(columns);
+    columnsRef.current = columns;
+    const canResizeRef = useRef(canResizeColumn);
+    canResizeRef.current = canResizeColumn;
+    useEffect(() => {
+        if (!widthMode || appliedMode === widthMode) return;
+        // after UI5 has rendered the rows, so their content counts
+        const timer = window.setTimeout(() => {
+            const next: Record<string, string> = { [WIDTH_MODE_KEY]: widthMode };
+            const table = wrapperRef.current?.querySelector<HTMLElement>('ui5-table');
+            if (widthMode !== 'flexible' && table) {
+                const contentWidths = measureTableContentWidths(table);
+                let first = true;
+                columnsRef.current.forEach((column, index) => {
+                    if (!canResizeRef.current(column)) return;
+                    const fills = widthMode === 'mixed' && first; // mixed: the first column takes the room left
+                    first = false;
+                    if (!fills && contentWidths[index]) next[column.key] = `${clampContentWidth(contentWidths[index])}px`;
+                });
+            }
+            replaceWidths(next);
+        }, 150);
+        return () => window.clearTimeout(timer);
+    }, [widthMode, appliedMode, replaceWidths]);
     const [visibleCount, setVisibleCount] = useState(growingPageSize ?? Infinity);
     useEffect(() => {
         setVisibleCount(growingPageSize ?? Infinity);
@@ -220,12 +273,13 @@ function FioriResponsiveTableInner<Row>({
                 <TableHeaderRow sticky={stickyHeader}>
                     {columns.map((column) => {
                         const priority = column.priority ?? 'always';
+                        const canResize = canResizeColumn(column);
                         return (
                             <TableHeaderCell
                                 key={column.key}
                                 importance={PRIORITY_IMPORTANCE[priority]}
                                 horizontalAlign={column.align ? ALIGN[column.align] : undefined}
-                                width={toCssSize(column.width)}
+                                width={(canResize ? widths[column.key] : undefined) ?? toCssSize(column.width)}
                                 minWidth={columnMinWidth(column, priority)}
                                 popinHidden={column.hideInPopin}
                                 popinText={column.popinText ?? (typeof column.header === 'string' ? column.header : undefined)}
@@ -244,6 +298,7 @@ function FioriResponsiveTableInner<Row>({
                                 }
                             >
                                 {column.header}
+                                {canResize && <ColumnResizer onResize={(width, done) => setWidth(column.key, width, done)} />}
                             </TableHeaderCell>
                         );
                     })}
@@ -282,7 +337,7 @@ function FioriResponsiveTableInner<Row>({
         .join(' ');
 
     return (
-        <div className={wrapperClass} style={{ maxHeight: toCssSize(maxHeight), ...style }}>
+        <div ref={wrapperRef} className={wrapperClass} style={{ maxHeight: toCssSize(maxHeight), ...style }}>
             {table}
         </div>
     );

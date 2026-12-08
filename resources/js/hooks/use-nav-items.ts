@@ -177,6 +177,11 @@ export function useMainNavItems(): NavItem[] {
                                 permission: 'attribute_families.list_attribute_families',
                             },
                             {
+                                title: t('familyBindings'),
+                                url: '/catalog/family-bindings',
+                                permission: 'attribute_families.list_attribute_families',
+                            },
+                            {
                                 title: t('attributeApiSources'),
                                 url: '/catalog/attributes/api-sources',
                                 permission: 'attribute_api_sources.list_attribute_api_sources',

@@ -27,5 +27,6 @@
     "importExport": "Import / Export",
     "imports": "Imports",
     "exports": "Exports",
-    "jobTracker": "Job Tracker"
+    "jobTracker": "Job Tracker",
+    "familyBindings": "Family Bindings by Group"
 }

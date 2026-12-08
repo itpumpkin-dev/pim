@@ -1,11 +1,12 @@
 import { FioriField, FioriFormErrorSummary, FioriFormGroup, ui5ValueState, valueStateOf } from '@/components/fiori-form';
+import { TwoLineListItem } from '@/components/two-line-list-item';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/nav-back.js';
 import '@ui5/webcomponents-icons/dist/save.js';
-import { Button, CheckBox, ComboBox, ComboBoxItem, Input, Title } from '@ui5/webcomponents-react';
+import { Button, CheckBox, ComboBox, ComboBoxItemCustom, Input, Title } from '@ui5/webcomponents-react';
 import ISO6391 from 'iso-639-1';
 import { FormEvent } from 'react';
 
@@ -98,7 +99,9 @@ export default function LocaleCreate() {
                                 }}
                             >
                                 {languageOptions.map((option) => (
-                                    <ComboBoxItem key={option.code} text={optionLabel(option)} />
+                                    <ComboBoxItemCustom key={option.code} text={optionLabel(option)}>
+                                        <TwoLineListItem title={option.name} description={option.code} />
+                                    </ComboBoxItemCustom>
                                 ))}
                             </ComboBox>
                         </FioriField>

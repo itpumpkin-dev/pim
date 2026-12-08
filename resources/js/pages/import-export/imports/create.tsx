@@ -1,7 +1,8 @@
 import { type CategoryNode } from '@/components/category-cascade-select';
-import { FioriFileUploader } from '@/components/fiori-file-uploader';
-import { FioriField, FioriFormErrorSummary, FioriMessageStrip, ui5ValueState, valueStateOf } from '@/components/fiori-form';
 import { downloadFile, queueFile } from '@/components/file-export-dialog';
+import { FioriFileUploader } from '@/components/fiori-file-uploader';
+import { ColumnResizer, useColumnWidths } from '@/components/table-column-resize';
+import { FioriField, FioriFormErrorSummary, FioriMessageStrip, ui5ValueState, valueStateOf } from '@/components/fiori-form';
 import ImportPreflight, { type PreflightSchema } from '@/components/import-export/import-preflight';
 import WizardSteps, { type WizardStep } from '@/components/import-export/wizard-steps';
 import { ProductGroupMultiPicker, allLeafIds } from '@/components/product-group-multi-picker';
@@ -250,6 +251,7 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
     const { t: tCatalog } = useTranslation('catalog');
     const { t: tNav } = useTranslation('nav');
     const { locales } = usePage<SharedData>().props;
+    const { widths: sampleWidths, setWidth: setSampleWidth } = useColumnWidths();
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: tNav('importExport'), href: '#' },
@@ -701,6 +703,7 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
                                     )}
                                     <FioriField label={t('familyPickerLabel')} htmlFor="import-family-picker" fullWidth>
                                         <MultiComboBox
+                                            showSelectAll
                                             id="import-family-picker"
                                             className={styles.fullWidth}
                                             loading={familyOptionsLoading}
@@ -837,8 +840,9 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
                                                 headerRow={
                                                     <TableHeaderRow>
                                                         {schema.sample.columns.map((col) => (
-                                                            <TableHeaderCell key={col} minWidth="8rem">
+                                                            <TableHeaderCell key={col} minWidth="8rem" width={sampleWidths[col]}>
                                                                 {col}
+                                                                <ColumnResizer onResize={(width, done) => setSampleWidth(col, width, done)} />
                                                             </TableHeaderCell>
                                                         ))}
                                                     </TableHeaderRow>

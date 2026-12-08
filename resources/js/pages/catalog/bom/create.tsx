@@ -1,7 +1,8 @@
+import { TwoLineListItem } from '@/components/two-line-list-item';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
-import { ComboBox, ComboBoxItem } from '@ui5/webcomponents-react';
+import { ComboBox, ComboBoxItemCustom } from '@ui5/webcomponents-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -104,7 +105,9 @@ export default function BomCreate() {
                             }}
                         >
                             {(selected && !results.some((opt) => opt.id === selected.id) ? [selected, ...results] : results).map((opt) => (
-                                <ComboBoxItem key={opt.id} value={String(opt.id)} text={`${opt.sku} — ${opt.name}`} />
+                                <ComboBoxItemCustom key={opt.id} value={String(opt.id)} text={`${opt.sku} — ${opt.name}`}>
+                                    <TwoLineListItem title={opt.name || opt.sku} description={opt.sku} />
+                                </ComboBoxItemCustom>
                             ))}
                         </ComboBox>
                     </FioriField>

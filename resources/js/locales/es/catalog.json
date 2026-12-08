@@ -973,5 +973,42 @@
     "masterCategoryHiddenNote": "Los datos no se eliminan — vuelven a mostrarse si vuelve a la categoría anterior.",
     "masterCategoryNewRequired": "{{count}} campo(s) obligatorios nuevos siguen vacíos",
     "masterCategoryConfirmSave": "Cambiar y guardar",
-    "publishingRequiresActive": "Solo se pueden publicar productos con estado Active"
+    "publishingRequiresActive": "Solo se pueden publicar productos con estado Active",
+    "familyBindings": {
+        "title": "Vinculación de familias de atributos por grupo de productos",
+        "create": "Crear vinculación de familias para un grupo de productos",
+        "editTitle": "Editar vinculación de familias del grupo de productos",
+        "search": "Buscar grupos de productos o familias de atributos",
+        "productGroup": "Grupo de productos",
+        "families": "Familias de atributos vinculadas (en orden)",
+        "allFamilies": "Todas las familias de atributos",
+        "empty": "Ningún grupo de productos tiene familias de atributos vinculadas",
+        "confirmDelete": "¿Quitar todas las familias de atributos del grupo de productos \"{{name}}\"? El grupo y los datos de productos se conservan, pero la página de edición de productos de este grupo ya no mostrará los campos de estas familias.",
+        "stepGroup": "1. Elija un grupo de productos",
+        "stepGroupHelp": "Elija el grupo de productos al que vincular familias de atributos",
+        "groupPlaceholder": "Buscar por código o nombre del grupo de productos",
+        "alreadyBound": "Este grupo de productos ya tiene {{count}} familia(s) vinculada(s): se cargaron para editarlas; al guardar se reemplaza el conjunto actual",
+        "stepFamilies": "2. Elija las familias de atributos y su orden",
+        "stepFamiliesHelp": "Puede elegir más de una familia. El orden se aplica al editar productos: la sección de cada familia sigue este orden y la primera es la familia predeterminada para productos nuevos",
+        "selectGroupFirst": "Elija primero un grupo de productos",
+        "groupRequired": "Elija un grupo de productos",
+        "familyRequired": "Elija al menos una familia de atributos",
+        "dragHint": "Arrastre para reordenar o use los botones de flecha"
+    },
+    "familyStructure": {
+        "availableTitle": "Atributos sin asignar",
+        "structureTitle": "Estructura de la familia (grupos y atributos)",
+        "search": "Buscar",
+        "colName": "Nombre",
+        "colCode": "Código",
+        "moveToGroup": "Mover a un grupo (el grupo de la fila seleccionada a la derecha, o el primero)",
+        "moveToAvailable": "Quitar del grupo",
+        "moveUp": "Subir",
+        "moveDown": "Bajar",
+        "removeGroup": "Quitar el grupo de la familia",
+        "dropHere": "Suelte atributos aquí",
+        "availableEmpty": "No hay atributos sin asignar",
+        "noMatches": "Ningún atributo coincide con \"{{query}}\"",
+        "hint": "Arrastre filas para reordenarlas o moverlas entre las tablas; arrastre el encabezado de un grupo para reordenar grupos, o seleccione una fila y use → ← ↑ ↓"
+    }
 }

@@ -1,5 +1,6 @@
+import { TwoLineListItem } from '@/components/two-line-list-item';
 import '@ui5/webcomponents-icons/dist/search.js';
-import { ComboBox, ComboBoxItem, Icon, Label } from '@ui5/webcomponents-react';
+import { ComboBox, ComboBoxItemCustom, Icon, Label } from '@ui5/webcomponents-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MarketplacePlatform } from './marketplace-category-picker';
@@ -136,7 +137,9 @@ export function MarketplaceBrandPicker({
                 }}
             >
                 {options.map((opt) => (
-                    <ComboBoxItem key={opt.id} text={opt.name} value={String(opt.id)} />
+                    <ComboBoxItemCustom key={opt.id} text={opt.name} value={String(opt.id)}>
+                        <TwoLineListItem title={opt.name} />
+                    </ComboBoxItemCustom>
                 ))}
             </ComboBox>
             {/* UI5 ComboBox ไม่มีข้อความ "no options" — แยกข้อความ "ยังไม่ได้พิมพ์" (placeholder) กับ "ค้นไม่เจอ" ให้ชัดเหมือนเดิม */}

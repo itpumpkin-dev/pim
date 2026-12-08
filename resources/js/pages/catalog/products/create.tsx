@@ -451,6 +451,7 @@ export default function ProductCreate({ attributes, productTypeAttribute }: Prop
                     </MessageStrip>
                 )}
                 <MultiComboBox
+                    showSelectAll
                     style={{ width: '100%' }}
                     placeholder={t('selectAttributesPlaceholder')}
                     selectedValues={selectedAttributeObjects.map((attr) => String(attr.id))}

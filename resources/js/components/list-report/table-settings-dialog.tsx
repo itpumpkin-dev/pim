@@ -28,6 +28,7 @@ export function TableSettingsDialog({
     defaults,
     onClose,
     onSave,
+    onResetWidths,
 }: {
     open: boolean;
     columns: TableSettingsColumn[];
@@ -35,6 +36,8 @@ export function TableSettingsDialog({
     defaults: TableColumnPrefs;
     onClose: () => void;
     onSave: (prefs: TableColumnPrefs) => void;
+    /** shows "reset column widths" — puts every dragged column back to its own width right away */
+    onResetWidths?: () => void;
 }) {
     const [draft, setDraft] = useState<TableColumnPrefs>(prefs);
     useEffect(() => {
@@ -66,9 +69,16 @@ export function TableSettingsDialog({
                 <Bar
                     design="Footer"
                     startContent={
-                        <Button design="Transparent" onClick={() => setDraft(defaults)}>
-                            รีเซ็ต
-                        </Button>
+                        <>
+                            <Button design="Transparent" onClick={() => setDraft(defaults)}>
+                                รีเซ็ต
+                            </Button>
+                            {onResetWidths && (
+                                <Button design="Transparent" tooltip="คืนความกว้างคอลัมน์ที่ลากปรับไว้เป็นค่าเริ่มต้น" onClick={onResetWidths}>
+                                    รีเซ็ตความกว้าง
+                                </Button>
+                            )}
+                        </>
                     }
                     endContent={
                         <>

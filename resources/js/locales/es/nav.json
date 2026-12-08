@@ -50,5 +50,6 @@
     "mapBrand": "Asignar marca",
     "mapCategory": "Asignar categoría",
     "mapPushData": "Asignar datos de envío",
-    "currencies": "Monedas"
+    "currencies": "Monedas",
+    "familyBindings": "Familias por grupo"
 }

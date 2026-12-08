@@ -356,5 +356,42 @@
     "masterCategoryConfirmSave": "変更して保存",
     "publishingRequiresActive": "公開できるのはステータスが Active の商品のみです",
     "masterSourceRequired": "選択肢の取得元となるマスターを選択してください。ここで選択肢を管理する場合は、ソースを「なし」にしてください。",
-    "apiSourceRequired": "選択肢の取得元となる API ソースを選択してください。ここで選択肢を管理する場合は、ソースを「なし」にしてください。"
+    "apiSourceRequired": "選択肢の取得元となる API ソースを選択してください。ここで選択肢を管理する場合は、ソースを「なし」にしてください。",
+    "familyBindings": {
+        "title": "Attribute Family Bindings by Product Group",
+        "create": "Create Family Binding for a Product Group",
+        "editTitle": "Edit Product Group Family Binding",
+        "search": "Search product groups or attribute families",
+        "productGroup": "Product Group",
+        "families": "Bound Attribute Families (in order)",
+        "allFamilies": "All attribute families",
+        "empty": "No product group has attribute families bound yet",
+        "confirmDelete": "Remove all attribute families from product group \"{{name}}\"? The product group and product data are kept, but the product edit page for this group will no longer show these families' fields.",
+        "stepGroup": "1. Choose a product group",
+        "stepGroupHelp": "Pick the product group to bind attribute families to",
+        "groupPlaceholder": "Search by product group code or name",
+        "alreadyBound": "This product group already has {{count}} famil(ies) bound — they are loaded for editing; saving replaces the current set",
+        "stepFamilies": "2. Choose attribute families and their order",
+        "stepFamiliesHelp": "Pick one or more families. The order applies when editing products: each family's section follows this order, and the first one is the default family for new products",
+        "selectGroupFirst": "Choose a product group first",
+        "groupRequired": "Please choose a product group",
+        "familyRequired": "Choose at least one attribute family",
+        "dragHint": "Drag to reorder, or use the arrow buttons"
+    },
+    "familyStructure": {
+        "availableTitle": "Unassigned Attributes",
+        "structureTitle": "Family Structure (groups and attributes)",
+        "search": "Search",
+        "colName": "Name",
+        "colCode": "Code",
+        "moveToGroup": "Move into a group (the selected row's group on the right, or the first group)",
+        "moveToAvailable": "Remove from group",
+        "moveUp": "Move up",
+        "moveDown": "Move down",
+        "removeGroup": "Remove group from family",
+        "dropHere": "Drop attributes here",
+        "availableEmpty": "No unassigned attributes",
+        "noMatches": "No attributes match \"{{query}}\"",
+        "hint": "Drag rows to reorder or move them between the tables — drag a group header to reorder groups, or select a row and use → ← ↑ ↓"
+    }
 }

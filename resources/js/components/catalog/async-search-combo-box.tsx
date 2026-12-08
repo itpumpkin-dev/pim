@@ -1,4 +1,5 @@
-import { ComboBox, ComboBoxItem } from '@ui5/webcomponents-react';
+import { TwoLineListItem } from '@/components/two-line-list-item';
+import { ComboBox, ComboBoxItemCustom } from '@ui5/webcomponents-react';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 
 import type { Ui5ValueState } from '@/components/fiori-form';
@@ -25,6 +26,8 @@ export function AsyncSearchComboBox<T>({
     loading,
     getKey,
     getLabel,
+    getTitle,
+    getDescription,
     onQueryChange,
     onActivate,
     placeholder,
@@ -39,6 +42,10 @@ export function AsyncSearchComboBox<T>({
     loading: boolean;
     getKey: (item: T) => string | number;
     getLabel: (item: T) => string;
+    /** dropdown row title when it should differ from the field text (getLabel) */
+    getTitle?: (item: T) => string;
+    /** optional second line under the title in the dropdown (sap.m StandardListItem description) */
+    getDescription?: (item: T) => string | null | undefined;
     /** called with what the user typed (not with the label written back after a selection) */
     onQueryChange: (query: string) => void;
     /** called the first time the field gets focus — lets a caller defer its first fetch until then */
@@ -105,7 +112,12 @@ export function AsyncSearchComboBox<T>({
         >
             {items.map((item) => {
                 const key = String(getKey(item));
-                return <ComboBoxItem key={key} value={key} text={getLabel(item)} />;
+                const label = getLabel(item);
+                return (
+                    <ComboBoxItemCustom key={key} value={key} text={label}>
+                        <TwoLineListItem title={getTitle?.(item) ?? label} description={getDescription?.(item)} />
+                    </ComboBoxItemCustom>
+                );
             })}
         </ComboBox>
     );

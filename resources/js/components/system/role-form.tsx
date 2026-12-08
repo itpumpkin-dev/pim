@@ -15,6 +15,8 @@ import {
     Icon,
     Input,
     Label,
+    MultiComboBox,
+    MultiComboBoxItem,
     Option,
     Popover,
     Select,
@@ -236,8 +238,10 @@ export default function RoleFormPage({
         return Array.from(groups.values());
     }, [shops]);
 
-    const toggleShop = (shopId: number) => {
-        setData('shop_ids', data.shop_ids.includes(shopId) ? data.shop_ids.filter((id) => id !== shopId) : [...data.shop_ids, shopId]);
+    // one platform's MultiComboBox → replace that platform's shops in shop_ids, keep the other platforms'
+    const setPlatformShops = (platformShops: RoleShopOption[], selectedIds: number[]) => {
+        const platformIds = new Set(platformShops.map((shop) => shop.id));
+        setData('shop_ids', [...data.shop_ids.filter((id) => !platformIds.has(id)), ...selectedIds.filter((id) => !Number.isNaN(id))]);
     };
 
     const toggleRestrictPlatform = (platformId: number) => {
@@ -1396,16 +1400,28 @@ export default function RoleFormPage({
                                                         {t('roleFormShopsZeroSelectedWarning')}
                                                     </span>
                                                 )}
-                                                <FlexBox direction="Column" alignItems="Start" style={{ paddingLeft: '2rem' }}>
-                                                    {platformShops.map((shop) => (
-                                                        <CheckBox
-                                                            key={shop.id}
-                                                            text={shop.name}
-                                                            checked={data.shop_ids.includes(shop.id)}
-                                                            onChange={() => toggleShop(shop.id)}
-                                                        />
-                                                    ))}
-                                                </FlexBox>
+                                                <div style={{ paddingLeft: '2rem', paddingTop: '0.5rem' }}>
+                                                    <MultiComboBox
+                                                        showSelectAll
+                                                        style={{ width: '100%' }}
+                                                        accessibleName={platformName}
+                                                        onSelectionChange={(e) =>
+                                                            setPlatformShops(
+                                                                platformShops,
+                                                                e.detail.items.map((item) => Number(item.value)),
+                                                            )
+                                                        }
+                                                    >
+                                                        {platformShops.map((shop) => (
+                                                            <MultiComboBoxItem
+                                                                key={shop.id}
+                                                                value={String(shop.id)}
+                                                                text={shop.name}
+                                                                selected={data.shop_ids.includes(shop.id)}
+                                                            />
+                                                        ))}
+                                                    </MultiComboBox>
+                                                </div>
                                             </>
                                         ) : (
                                             <span className={styles.helper} style={{ paddingLeft: '2rem' }}>

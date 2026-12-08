@@ -1,7 +1,8 @@
+import { TwoLineListItem } from '@/components/two-line-list-item';
 import { PRODUCT_STATUS_LABEL_KEYS, PRODUCT_STATUSES, type ProductStatus } from '@/lib/product-status';
 import '@ui5/webcomponents-icons/dist/add.js';
 import '@ui5/webcomponents-icons/dist/decline.js';
-import { Bar, Button, ComboBox, ComboBoxItem, Dialog, FlexBox, Input, Label, Option, Select } from '@ui5/webcomponents-react';
+import { Bar, Button, ComboBox, ComboBoxItemCustom, Dialog, FlexBox, Input, Label, Option, Select } from '@ui5/webcomponents-react';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -222,7 +223,12 @@ export function ProductFilterDrawer({
                             }}
                         >
                             {filterableAttributes.map((attr) => (
-                                <ComboBoxItem key={attr.id} value={String(attr.id)} text={attr.label || attr.code} />
+                                <ComboBoxItemCustom key={attr.id} value={String(attr.id)} text={attr.label || attr.code}>
+                                    <TwoLineListItem
+                                        title={attr.label || attr.code}
+                                        description={attr.label && attr.label !== attr.code ? attr.code : null}
+                                    />
+                                </ComboBoxItemCustom>
                             ))}
                         </ComboBox>
                         <Input

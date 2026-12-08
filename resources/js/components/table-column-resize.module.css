@@ -1,0 +1,35 @@
+/* sap.ui.table "ColumnResizing": a grip on the header cell's end edge */
+.resizer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    z-index: 1;
+    width: 0.5rem;
+    cursor: col-resize;
+    touch-action: none;
+    user-select: none;
+}
+
+.resizer::after {
+    content: '';
+    position: absolute;
+    top: 20%;
+    bottom: 20%;
+    right: 0;
+    width: 1px;
+    background: var(--sapList_BorderColor, var(--sapGroup_ContentBorderColor));
+}
+
+.resizer:hover::after,
+.active::after {
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--sapContent_DragAndDropActiveColor, var(--sapHighlightColor));
+}
+
+:global(body.pim-col-resizing) {
+    cursor: col-resize !important;
+    user-select: none;
+}

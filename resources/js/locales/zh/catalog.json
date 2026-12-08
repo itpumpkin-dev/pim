@@ -989,5 +989,42 @@
     "masterCategoryHiddenNote": "数据不会被删除 — 改回原类别后会再次显示。",
     "masterCategoryNewRequired": "有 {{count}} 个新的必填字段尚未填写",
     "masterCategoryConfirmSave": "更改并保存",
-    "publishingRequiresActive": "只有状态为 Active 的商品才能发布"
+    "publishingRequiresActive": "只有状态为 Active 的商品才能发布",
+    "familyBindings": {
+        "title": "按产品组绑定属性族",
+        "create": "新建产品组属性族绑定",
+        "editTitle": "编辑产品组属性族绑定",
+        "search": "搜索产品组或属性族",
+        "productGroup": "产品组",
+        "families": "已绑定的属性族（按顺序）",
+        "allFamilies": "全部属性族",
+        "empty": "尚无产品组绑定属性族",
+        "confirmDelete": "从产品组“{{name}}”移除所有属性族？产品组和产品数据不会被删除，但该组的产品编辑页将不再显示这些属性族的字段。",
+        "stepGroup": "1. 选择产品组",
+        "stepGroupHelp": "选择要绑定属性族的产品组",
+        "groupPlaceholder": "按产品组代码或名称搜索",
+        "alreadyBound": "该产品组已绑定 {{count}} 个属性族——已载入供编辑，保存将替换现有设置",
+        "stepFamilies": "2. 选择属性族并排序",
+        "stepFamiliesHelp": "可选择多个属性族。顺序在编辑产品时生效：各属性族的区块按此顺序显示，第一个为新建产品时的默认属性族",
+        "selectGroupFirst": "请先选择产品组",
+        "groupRequired": "请选择产品组",
+        "familyRequired": "请至少选择一个属性族",
+        "dragHint": "拖动排序，或使用箭头按钮"
+    },
+    "familyStructure": {
+        "availableTitle": "未分组的属性",
+        "structureTitle": "属性族结构（分组与属性）",
+        "search": "搜索",
+        "colName": "名称",
+        "colCode": "代码",
+        "moveToGroup": "移入分组（右侧所选行的分组，或第一个分组）",
+        "moveToAvailable": "从分组移除",
+        "moveUp": "上移",
+        "moveDown": "下移",
+        "removeGroup": "从属性族移除分组",
+        "dropHere": "将属性拖放到此处",
+        "availableEmpty": "没有未分组的属性",
+        "noMatches": "没有与“{{query}}”匹配的属性",
+        "hint": "拖动行以排序或在两表之间移动——拖动分组标题可调整分组顺序，或选中一行后使用 → ← ↑ ↓"
+    }
 }

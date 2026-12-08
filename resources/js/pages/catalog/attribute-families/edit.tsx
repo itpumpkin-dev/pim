@@ -43,6 +43,7 @@ import {
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './edit.module.css';
+import { FamilyStructureDnD } from './family-structure-dnd';
 import { relabelAttributes, relabelGroups } from './relabel-assignments';
 
 interface AttributeGroup {
@@ -144,20 +145,10 @@ export default function AttributeFamilyEdit({
     // ต้นไม้ JSX ของหน้านี้ด้วย
     const { confirm, confirmElement } = useFioriConfirm();
 
-    const [attrSearch, setAttrSearch] = useState('');
-    // ค้นหาแอตทริบิวต์ในคอลัมน์หลัก (กลุ่มที่จัดไว้แล้ว) — คนละช่องกับ attrSearch
-    // ของคอลัมน์ Unassigned
-    const [groupAttrSearch, setGroupAttrSearch] = useState('');
     const [assignDialogOpen, setAssignDialogOpen] = useState(false);
     const [selectedGroupIds, setSelectedGroupIds] = useState<number[]>([]);
     const [assignedGroups, setAssignedGroups] = useState<AssignedGroup[]>([]);
     const [unassignedAttrs, setUnassignedAttrs] = useState<AttributeItem[]>([]);
-    // sourceGroupId: null = ลากมาจากคอลัมน์ "ยังไม่ได้จัดกลุ่ม" (การวางครั้งแรก),
-    // ไม่ null = ลากมาจาก group นั้นๆ อยู่แล้ว (ย้าย/จัดเรียงใหม่ — ต้องรู้ต้นทาง
-    // เพราะตอนนี้ 1 attribute อยู่ได้หลาย group พร้อมกัน การลากจึง "ย้าย" แค่
-    // ตำแหน่งที่ลากมาเท่านั้น ไม่ใช่ล้างออกจากทุก group เหมือนเมื่อก่อน)
-    const [draggedAttr, setDraggedAttr] = useState<{ attr: AttributeItem; sourceGroupId: number | null } | null>(null);
-    const [draggedGroupId, setDraggedGroupId] = useState<number | null>(null);
     const [noGroupWarningOpen, setNoGroupWarningOpen] = useState(false);
     // เมนู "เพิ่มเข้าอีกกลุ่ม" — เปิดจากปุ่ม + บนแถวแอตทริบิวต์ที่ถูกจัดกลุ่มแล้ว
     // ต่างจากการลาก (ที่ "ย้าย"/"จัดเรียงใหม่") ตรงที่ปุ่มนี้ "เพิ่มสำเนาตำแหน่ง"
@@ -230,16 +221,6 @@ export default function AttributeFamilyEdit({
         setAssignedGroups(Array.from(groupsMap.values()));
         setUnassignedAttrs(attributes.filter((a) => !assignedAttrIds.has(a.id)));
     }, [familyAttributes, attributes, groups]);
-
-    const filteredUnassigned = unassignedAttrs.filter((attr) => {
-        const title = attr.name || attr.code;
-        return title.toLowerCase().includes(attrSearch.toLowerCase());
-    });
-
-    const groupQuery = groupAttrSearch.trim().toLowerCase();
-    const matchesGroupQuery = (attr: AttributeItem) => (attr.name || attr.code).toLowerCase().includes(groupQuery);
-    // เมื่อมีคำค้น: กลุ่มที่ยังมีแอตทริบิวต์ตรงกันอย่างน้อยหนึ่งตัว
-    const groupSearchHasResults = !groupQuery || assignedGroups.some((g) => g.attributes.some(matchesGroupQuery));
 
     const toggleGroupExpand = (groupId: number) => {
         setAssignedGroups((prev) => prev.map((g) => (g.id === groupId ? { ...g, expanded: !g.expanded } : g)));
@@ -437,22 +418,14 @@ export default function AttributeFamilyEdit({
         }
     };
 
-    // ย้ายกลุ่มที่ลากไปแทนที่ตำแหน่งของกลุ่มเป้าหมายที่วาง (ลำดับใน array ตรงนี้
-    // คือสิ่งที่ submit() จะแปลงเป็น sort_order เลย ดังนั้นนี่คือกลไกทั้งหมด
-    // ไม่มีฟิลด์ "ลำดับกลุ่ม" แยกต่างหากให้ต้องคอย sync กันอีก)
-    const handleReorderGroup = (sourceGroupId: number, targetGroupId: number) => {
-        if (sourceGroupId === targetGroupId) return;
-
+    // full new group order from the structure table (drag a group row, or ↑ / ↓) —
+    // the array order is what submit() turns into sort_order
+    const handleSetGroupOrder = (groupIds: number[]) => {
         setGroupsDirty(true);
         setAssignedGroups((prev) => {
-            const sourceIndex = prev.findIndex((g) => g.id === sourceGroupId);
-            const targetIndex = prev.findIndex((g) => g.id === targetGroupId);
-            if (sourceIndex === -1 || targetIndex === -1) return prev;
-
-            const next = [...prev];
-            const [moved] = next.splice(sourceIndex, 1);
-            next.splice(targetIndex, 0, moved);
-            return next;
+            const byId = new Map(prev.map((g) => [g.id, g]));
+            const next = groupIds.map((id) => byId.get(id)).filter((g): g is AssignedGroup => Boolean(g));
+            return next.length === prev.length ? next : prev;
         });
     };
 
@@ -807,231 +780,20 @@ export default function AttributeFamilyEdit({
                                     </div>
                                 </div>
 
-                                <div className={styles.columns}>
-                                    {/* ส่วนคอลัมน์หลัก */}
-                                    <div>
-                                        <div className={styles.unassignedHeader} style={{ marginBottom: '0.75rem' }}>
-                                            <span className={styles.columnTitle}>Main Column</span>
-                                            <Input
-                                                value={groupAttrSearch}
-                                                onInput={(e) => setGroupAttrSearch(e.target.value)}
-                                                placeholder="Search"
-                                                icon={<Icon name="search" />}
-                                                className={styles.searchInput}
-                                            />
-                                        </div>
-
-                                        <div className={styles.groupScroll}>
-                                            {assignedGroups.length === 0 ? (
-                                                <div className={styles.emptyGroups}>{t('noGroupsAssignedYet')}</div>
-                                            ) : !groupSearchHasResults ? (
-                                                <div className={styles.emptyGroups}>No attributes match “{groupAttrSearch.trim()}”.</div>
-                                            ) : (
-                                                <div className={styles.groupStack}>
-                                                    {assignedGroups.map((group) => {
-                                                        const visibleAttrs = groupQuery
-                                                            ? group.attributes.filter(matchesGroupQuery)
-                                                            : group.attributes;
-                                                        if (groupQuery && visibleAttrs.length === 0) return null;
-                                                        const isExpanded = groupQuery ? true : group.expanded;
-                                                        return (
-                                                            <div
-                                                                key={group.id}
-                                                                className={styles.dropZone}
-                                                                onDragOver={(e) => e.preventDefault()}
-                                                                onDrop={(e) => {
-                                                                    e.preventDefault();
-                                                                    if (draggedGroupId !== null) {
-                                                                        handleReorderGroup(draggedGroupId, group.id);
-                                                                        setDraggedGroupId(null);
-                                                                    } else if (draggedAttr) {
-                                                                        handlePlaceOrMoveAttribute(
-                                                                            draggedAttr.attr,
-                                                                            draggedAttr.sourceGroupId,
-                                                                            group.id,
-                                                                        );
-                                                                        setDraggedAttr(null);
-                                                                    }
-                                                                }}
-                                                            >
-                                                                {/* หัวข้อกลุ่ม */}
-                                                                <div className={styles.groupHeader}>
-                                                                    <div className={styles.groupToggle}>
-                                                                        <Button
-                                                                            design="Transparent"
-                                                                            icon={isExpanded ? 'navigation-down-arrow' : 'navigation-right-arrow'}
-                                                                            accessibleName={group.name}
-                                                                            onClick={() => toggleGroupExpand(group.id)}
-                                                                        />
-                                                                        <div
-                                                                            draggable
-                                                                            onDragStart={(e) => {
-                                                                                e.stopPropagation();
-                                                                                setDraggedGroupId(group.id);
-                                                                            }}
-                                                                            onDragEnd={() => setDraggedGroupId(null)}
-                                                                            style={{ display: 'flex', cursor: 'grab' }}
-                                                                        >
-                                                                            <Icon name="vertical-grip" className={styles.gripIcon} />
-                                                                        </div>
-                                                                        <div
-                                                                            className={styles.groupToggle}
-                                                                            onClick={() => toggleGroupExpand(group.id)}
-                                                                        >
-                                                                            <Icon name="folder-blank" className={styles.mutedIcon} />
-                                                                            <span className={styles.groupName}>{group.name}</span>
-                                                                        </div>
-                                                                    </div>
-                                                                    <Button
-                                                                        design="Transparent"
-                                                                        icon="delete"
-                                                                        style={{ color: 'var(--sapNegativeTextColor)' }}
-                                                                        accessibleName="Delete Group"
-                                                                        onClick={() => handleRemoveGroup(group.id)}
-                                                                    />
-                                                                </div>
-
-                                                                {/* รายการแอตทริบิวต์ในกลุ่ม */}
-                                                                {isExpanded && (
-                                                                    <div className={styles.groupAttrs}>
-                                                                        {visibleAttrs.map((attr, attrIndex) => {
-                                                                            const placedGroupCount = assignedGroups.filter((g) =>
-                                                                                g.attributes.some((a) => a.id === attr.id),
-                                                                            ).length;
-
-                                                                            return (
-                                                                                <div
-                                                                                    key={attr.id}
-                                                                                    className={styles.attrRow}
-                                                                                    draggable
-                                                                                    onDragStart={() =>
-                                                                                        setDraggedAttr({ attr, sourceGroupId: group.id })
-                                                                                    }
-                                                                                    onDragOver={(e) => e.preventDefault()}
-                                                                                    onDrop={(e) => {
-                                                                                        e.preventDefault();
-                                                                                        e.stopPropagation();
-                                                                                        if (draggedAttr) {
-                                                                                            handlePlaceOrMoveAttribute(
-                                                                                                draggedAttr.attr,
-                                                                                                draggedAttr.sourceGroupId,
-                                                                                                group.id,
-                                                                                                attrIndex,
-                                                                                            );
-                                                                                            setDraggedAttr(null);
-                                                                                        }
-                                                                                    }}
-                                                                                >
-                                                                                    <div className={styles.attrLabel}>
-                                                                                        <Icon name="vertical-grip" className={styles.gripIcon} />
-                                                                                        <span className={styles.attrName}>
-                                                                                            {attr.name || attr.code}
-                                                                                        </span>
-                                                                                        {placedGroupCount > 1 && (
-                                                                                            <span
-                                                                                                className={styles.multiBadge}
-                                                                                                title={t('attributeInMultipleGroups', {
-                                                                                                    count: placedGroupCount,
-                                                                                                })}
-                                                                                            >
-                                                                                                ×{placedGroupCount}
-                                                                                            </span>
-                                                                                        )}
-                                                                                    </div>
-                                                                                    <div className={styles.attrActions}>
-                                                                                        <Button
-                                                                                            design="Transparent"
-                                                                                            icon="sys-add"
-                                                                                            tooltip={t('addToAnotherGroup')}
-                                                                                            accessibleName={t('addToAnotherGroup')}
-                                                                                            onClick={(e) =>
-                                                                                                setAddToGroupMenu({
-                                                                                                    element: e.currentTarget as HTMLElement,
-                                                                                                    attr,
-                                                                                                    currentGroupId: group.id,
-                                                                                                })
-                                                                                            }
-                                                                                        />
-                                                                                        <Button
-                                                                                            design="Transparent"
-                                                                                            icon="sys-minus"
-                                                                                            tooltip={t('removeFromThisGroup')}
-                                                                                            accessibleName={t('removeFromThisGroup')}
-                                                                                            onClick={() =>
-                                                                                                handleRemoveAttributeFromGroup(attr, group.id)
-                                                                                            }
-                                                                                        />
-                                                                                    </div>
-                                                                                </div>
-                                                                            );
-                                                                        })}
-                                                                        {!groupQuery && group.attributes.length === 0 && (
-                                                                            <span className={styles.dropHint}>Drop attribute here</span>
-                                                                        )}
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        );
-                                                    })}
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    {/* พื้นที่วางสำหรับแอตทริบิวต์ที่ยังไม่ได้จัดกลุ่ม */}
-                                    <div>
-                                        <div className={styles.unassignedHeader}>
-                                            <span className={styles.columnTitle}>Unassigned Attributes</span>
-                                            <Input
-                                                value={attrSearch}
-                                                onInput={(e) => setAttrSearch(e.target.value)}
-                                                placeholder="Search"
-                                                icon={<Icon name="search" />}
-                                                className={styles.searchInput}
-                                            />
-                                        </div>
-                                        <span className={styles.caption} style={{ marginBottom: '0.75rem' }}>
-                                            Drag attribute here to unassign from group.
-                                        </span>
-
-                                        <div
-                                            className={styles.unassignedZone}
-                                            onDragOver={(e) => e.preventDefault()}
-                                            onDrop={(e) => {
-                                                e.preventDefault();
-                                                if (draggedAttr && draggedAttr.sourceGroupId !== null) {
-                                                    handleRemoveAttributeFromGroup(draggedAttr.attr, draggedAttr.sourceGroupId);
-                                                }
-                                                setDraggedAttr(null);
-                                            }}
-                                        >
-                                            {filteredUnassigned.map((attr) => (
-                                                <div
-                                                    key={attr.id}
-                                                    className={styles.unassignedItem}
-                                                    draggable
-                                                    onDragStart={(e) => {
-                                                        if (requireGroupBeforeAssigning()) {
-                                                            e.preventDefault();
-                                                            return;
-                                                        }
-                                                        setDraggedAttr({ attr, sourceGroupId: null });
-                                                    }}
-                                                    onClick={() => {
-                                                        if (requireGroupBeforeAssigning()) return;
-                                                        handlePlaceOrMoveAttribute(attr, null, assignedGroups[0].id);
-                                                    }}
-                                                >
-                                                    <Icon name="vertical-grip" className={styles.gripIcon} />
-                                                    <span className={styles.attrName}>{attr.name || attr.code}</span>
-                                                </div>
-                                            ))}
-                                            {filteredUnassigned.length === 0 && (
-                                                <span className={styles.unassignedEmpty}>Drop here to unassign attributes.</span>
-                                            )}
-                                        </div>
-                                    </div>
-                                </div>
+                                <FamilyStructureDnD
+                                    groups={assignedGroups}
+                                    available={unassignedAttrs}
+                                    onPlaceOrMove={(attr, sourceGroupId, targetGroupId, index) => {
+                                        if (sourceGroupId === null && requireGroupBeforeAssigning()) return;
+                                        handlePlaceOrMoveAttribute(attr, sourceGroupId, targetGroupId, index);
+                                    }}
+                                    onRemoveFromGroup={handleRemoveAttributeFromGroup}
+                                    onSetGroupOrder={handleSetGroupOrder}
+                                    onToggleGroup={toggleGroupExpand}
+                                    onRemoveGroup={handleRemoveGroup}
+                                    onAddToAnotherGroup={(element, attr, groupId) => setAddToGroupMenu({ element, attr, currentGroupId: groupId })}
+                                    requireGroup={requireGroupBeforeAssigning}
+                                />
                             </div>
 
                             {/* คอลัมน์ขวา: ส่วนข้อมูลทั่วไปและป้ายชื่อ */}
@@ -1180,6 +942,7 @@ export default function AttributeFamilyEdit({
                         </span>
                     ) : (
                         <MultiComboBox
+                            showSelectAll
                             id="assign-attribute-groups"
                             className={styles.multiCombo}
                             placeholder={t('selectOption')}

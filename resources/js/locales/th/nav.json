@@ -50,5 +50,6 @@
     "mapBrand": "จับคู่ brand",
     "mapCategory": "จับคู่ category",
     "mapPushData": "จับคู่ ส่งข้อมูล",
-    "currencies": "สกุลเงิน"
+    "currencies": "สกุลเงิน",
+    "familyBindings": "ผูกตระกูลตามกลุ่มสินค้า"
 }

@@ -1,4 +1,5 @@
 import { FioriField, FioriFormErrorSummary, FioriFormGroup, ui5ValueState, valueStateOf } from '@/components/fiori-form';
+import { TwoLineListItem } from '@/components/two-line-list-item';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
@@ -6,7 +7,7 @@ import { Head, router, useForm } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/nav-back.js';
 import '@ui5/webcomponents-icons/dist/refresh.js';
 import '@ui5/webcomponents-icons/dist/save.js';
-import { Button, CheckBox, ComboBox, ComboBoxItem, Input, Option, Select, Title } from '@ui5/webcomponents-react';
+import { Button, CheckBox, ComboBox, ComboBoxItemCustom, Input, Option, Select, Title } from '@ui5/webcomponents-react';
 import { FormEvent, useState } from 'react';
 
 import styles from './provider-pages.module.css';
@@ -199,7 +200,12 @@ export default function TranslationProviderEdit({ providerTypes, translationProv
                                                     }}
                                                 >
                                                     {(dynamicOptions[field.key] ?? []).map((option) => (
-                                                        <ComboBoxItem key={option.value} text={option.label} value={option.value} />
+                                                        <ComboBoxItemCustom key={option.value} text={option.label} value={option.value}>
+                                                            <TwoLineListItem
+                                                                title={option.label}
+                                                                description={option.value !== option.label ? option.value : null}
+                                                            />
+                                                        </ComboBoxItemCustom>
                                                     ))}
                                                 </ComboBox>
                                                 <Button

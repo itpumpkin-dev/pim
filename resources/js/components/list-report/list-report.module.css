@@ -167,8 +167,21 @@
 }
 
 .footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
     padding: 0.5rem 1rem;
     border-top: 1px solid var(--sapGroup_ContentBorderColor);
+}
+
+/* "Column Widths:" static / flexible / mixed (sap.ui.table ColumnResizing) */
+.widthModes {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-inline-start: auto;
 }
 
 /* Responsive Table mode: same filled card, the table scrolls inside it */

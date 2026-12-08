@@ -36,6 +36,8 @@ import {
 import { router } from '@inertiajs/react';
 import { forwardRef, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
+import { ColumnResizer, useColumnWidths } from '@/components/table-column-resize';
+
 import styles from './marketplace.module.css';
 
 export { styles as marketplaceStyles };
@@ -374,14 +376,16 @@ export function HStack({
  * fixed-ish width; the rest share the remaining space.
  */
 export function MappingTable({ headers, children }: { headers: ReactNode[]; children: ReactNode }) {
+    const { widths, setWidth } = useColumnWidths(`marketplace-mapping:${headers.length}`);
     return (
         <Table
             className={styles.mapTable}
             headerRow={
                 <TableHeaderRow>
                     {headers.map((h, i) => (
-                        <TableHeaderCell key={i} minWidth={i === 0 ? '14rem' : '12rem'} width={i === 0 ? '32%' : undefined}>
+                        <TableHeaderCell key={i} minWidth={i === 0 ? '14rem' : '12rem'} width={widths[i] ?? (i === 0 ? '32%' : undefined)}>
                             {h}
+                            <ColumnResizer minWidth={160} onResize={(width, done) => setWidth(String(i), width, done)} />
                         </TableHeaderCell>
                     ))}
                 </TableHeaderRow>

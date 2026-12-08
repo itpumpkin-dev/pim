@@ -32,6 +32,13 @@
     }
 }
 
+/* the structure editor is two tables side by side — give it more room on wide screens */
+@media (min-width: 1400px) {
+    .mainGrid {
+        grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+    }
+}
+
 .card {
     background: var(--sapGroup_ContentBackground);
     border: 1px solid var(--sapGroup_ContentBorderColor);

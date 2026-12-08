@@ -669,6 +669,7 @@ export default function AttributeFamilyCreate({ groups, attributes, otherFamilie
                         {t('groupsRequired')}
                     </Label>
                     <MultiComboBox
+                        showSelectAll
                         style={{ width: '100%' }}
                         placeholder={assignableGroups.length === 0 ? t('noAttributeGroupsAvailable') : t('selectOption')}
                         disabled={assignableGroups.length === 0}

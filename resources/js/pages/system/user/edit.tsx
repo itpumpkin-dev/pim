@@ -700,6 +700,7 @@ export default function UserEdit({
                                 message={accessForm.errors.groups}
                             >
                                 <MultiComboBox
+                                    showSelectAll
                                     id="user-groups"
                                     placeholder={t('userGroups')}
                                     selectedValues={accessForm.data.groups.map(String)}
@@ -725,6 +726,7 @@ export default function UserEdit({
                                 message={accessForm.errors.roles}
                             >
                                 <MultiComboBox
+                                    showSelectAll
                                     id="user-roles"
                                     placeholder={t('roles')}
                                     selectedValues={accessForm.data.roles.map(String)}

@@ -1,4 +1,5 @@
-import { ComboBox, ComboBoxItem } from '@ui5/webcomponents-react';
+import { TwoLineListItem } from '@/components/two-line-list-item';
+import { ComboBox, ComboBoxItemCustom } from '@ui5/webcomponents-react';
 import { useEffect, useState } from 'react';
 
 export interface CategoryOption {
@@ -78,7 +79,9 @@ export function CategoryPicker({
             }}
         >
             {items.map((option) => (
-                <ComboBoxItem key={option.id} value={String(option.id)} text={option.name} additionalText={option.path} />
+                <ComboBoxItemCustom key={option.id} value={String(option.id)} text={option.name}>
+                    <TwoLineListItem title={option.name} description={option.path} />
+                </ComboBoxItemCustom>
             ))}
         </ComboBox>
     );

@@ -3,6 +3,8 @@ import '@ui5/webcomponents-icons/dist/status-negative.js';
 import '@ui5/webcomponents-icons/dist/status-positive.js';
 import { BusyIndicator, Icon, Table, TableCell, TableHeaderCell, TableHeaderRow, TableRow, Text, Title } from '@ui5/webcomponents-react';
 import { useEffect, useMemo, useState } from 'react';
+
+import { ColumnResizer, useColumnWidths } from '@/components/table-column-resize';
 import { useTranslation } from 'react-i18next';
 import * as XLSX from 'xlsx';
 
@@ -41,6 +43,7 @@ const normalize = (value: string) => value.trim().toLowerCase();
 export default function ImportPreflight({ file, fileFormat, fieldSeparator, schema: givenSchema }: Props) {
     const { t } = useTranslation('import_export');
     const [rows, setRows] = useState<string[][]>([]);
+    const { widths: previewWidths, setWidth: setPreviewWidth } = useColumnWidths();
     const [truncated, setTruncated] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -240,6 +243,7 @@ export default function ImportPreflight({ file, fileFormat, fieldSeparator, sche
                                         <TableHeaderCell
                                             key={idx}
                                             minWidth="8rem"
+                                            width={previewWidths[idx]}
                                             style={
                                                 headerCodeByIndex[idx] === null && header.trim() !== ''
                                                     ? { color: 'var(--sapCriticalTextColor, var(--sapCriticalColor))' }
@@ -247,6 +251,7 @@ export default function ImportPreflight({ file, fileFormat, fieldSeparator, sche
                                             }
                                         >
                                             {header || '\u00a0'}
+                                            <ColumnResizer onResize={(width, done) => setPreviewWidth(String(idx), width, done)} />
                                         </TableHeaderCell>
                                     ))}
                                 </TableHeaderRow>

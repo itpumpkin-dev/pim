@@ -10,6 +10,7 @@ use App\Http\Controllers\Catalog\BomController;
 use App\Http\Controllers\Catalog\BrandController;
 use App\Http\Controllers\Catalog\BusinessTypeController;
 use App\Http\Controllers\Catalog\CategoryController;
+use App\Http\Controllers\Catalog\FamilyBindingController;
 use App\Http\Controllers\Catalog\CategoryFieldController;
 use App\Http\Controllers\Catalog\ChannelController;
 use App\Http\Controllers\Catalog\CommissionGroupController;
@@ -441,6 +442,14 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // Product Groups (กลุ่มสินค้า) — CRUD over the leaf level of the category
     // tree. `{category}` route-model-binds to Category; the controller 404s
     // any row that isn't a depth-3 node.
+    // ตั้งค่าผูกตระกูลแอตทริบิวต์ตามกลุ่มสินค้า — สิทธิ์เดียวกับแท็บ "จัดการ" ของหน้าตระกูลแอตทริบิวต์
+    Route::get('family-bindings', [FamilyBindingController::class, 'index'])->name('familyBindings.index')->middleware('permission:attribute_families,list_attribute_families');
+    Route::get('family-bindings/create', [FamilyBindingController::class, 'create'])->name('familyBindings.create')->middleware('permission:attribute_families,assign_default_family');
+    Route::post('family-bindings', [FamilyBindingController::class, 'store'])->name('familyBindings.store')->middleware('permission:attribute_families,assign_default_family');
+    Route::get('family-bindings/{category}/edit', [FamilyBindingController::class, 'edit'])->name('familyBindings.edit')->middleware('permission:attribute_families,assign_default_family');
+    Route::put('family-bindings/{category}', [FamilyBindingController::class, 'update'])->name('familyBindings.update')->middleware('permission:attribute_families,assign_default_family');
+    Route::delete('family-bindings/{category}', [FamilyBindingController::class, 'destroy'])->name('familyBindings.destroy')->middleware('permission:attribute_families,assign_default_family');
+
     Route::get('product-groups', [ProductGroupController::class, 'index'])->name('productGroups.index')->middleware('permission:product_groups,list_product_groups');
     Route::get('product-groups/create', [ProductGroupController::class, 'create'])->name('productGroups.create')->middleware('permission:product_groups,create_product_groups');
     Route::post('product-groups', [ProductGroupController::class, 'store'])->name('productGroups.store')->middleware('permission:product_groups,create_product_groups');

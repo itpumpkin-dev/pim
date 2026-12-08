@@ -1,4 +1,5 @@
 import { HistoryPanel } from '@/components/history-panel';
+import { TwoLineListItem } from '@/components/two-line-list-item';
 import AppLayout from '@/layouts/app-layout';
 import { DEFAULT_MASTER_THUMBNAIL } from '@/lib/default-thumbnail';
 import { type BreadcrumbItem } from '@/types';
@@ -11,7 +12,7 @@ import {
     Button,
     CheckBox,
     ComboBox,
-    ComboBoxItem,
+    ComboBoxItemCustom,
     FileUploader,
     Input,
     Option,
@@ -328,7 +329,9 @@ export default function ProductGroupEdit({
                                     }}
                                 >
                                     {unboundFamilies.map((f) => (
-                                        <ComboBoxItem key={f.id} value={String(f.id)} text={f.name} />
+                                        <ComboBoxItemCustom key={f.id} value={String(f.id)} text={f.name}>
+                                            <TwoLineListItem title={f.name || f.code} description={f.name && f.name !== f.code ? f.code : null} />
+                                        </ComboBoxItemCustom>
                                     ))}
                                 </ComboBox>
 
