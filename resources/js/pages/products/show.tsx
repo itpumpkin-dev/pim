@@ -1,10 +1,8 @@
-import AppLogoIcon from '@/components/app-logo-icon';
-import AppearanceToggleDropdown from '@/components/appearance-dropdown';
-import LocaleDropdown from '@/components/locale-dropdown';
 import { LocaleSwitchOverlay } from '@/components/locale-switch-overlay';
 import { PRODUCT_STATUS_TAG_DESIGN, PRODUCT_TAG_DESIGN, ProductCard } from '@/components/product-card';
 import { RouteTopProgressBar } from '@/components/route-top-progress-bar';
 import { StorefrontSearch, type SearchableProduct } from '@/components/storefront-search';
+import { StorefrontShellBar } from '@/components/storefront-shell-bar';
 import { currency, productImageUrl, type IconType, type Product } from '@/data/products';
 import { useResolvedAppearance } from '@/hooks/use-appearance';
 import { useElementWidth } from '@/hooks/use-element-width';
@@ -15,8 +13,7 @@ import { isProductStatus, PRODUCT_STATUS_CHIP_COLORS, PRODUCT_STATUS_LABEL_KEYS 
 import { useProductTagLabel } from '@/lib/product-tag';
 import { sapIcon } from '@/lib/sap-icon';
 import { youtubeEmbedUrl } from '@/lib/youtube';
-import { type SharedData } from '@/types';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/customize.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/money-bills.js';
@@ -27,7 +24,6 @@ import '@ui5/webcomponents-icons/dist/product.js';
 import '@ui5/webcomponents-icons/dist/retail-store.js';
 import '@ui5/webcomponents-icons/dist/sys-enter-2.js';
 import '@ui5/webcomponents-icons/dist/tag.js';
-import '@ui5/webcomponents-icons/dist/visits.js';
 import { Button, Tag, Icon as Ui5Icon } from '@ui5/webcomponents-react';
 import { cloneElement, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -87,7 +83,6 @@ export default function ProductShow({
     /** Home's products — the shell-bar search looks only through these */
     searchProducts?: SearchableProduct[];
 }) {
-    const { auth } = usePage<SharedData>().props;
     const tagLabel = useProductTagLabel();
     const { t } = useTranslation();
     const { resolved: mode } = useResolvedAppearance();
@@ -104,34 +99,12 @@ export default function ProductShow({
         }
     });
 
-    const actions = !auth.user ? (
-        <Button design="Emphasized" icon="visits" className={styles.signIn} onClick={() => router.visit(route('login'))}>
-            Sign in
-        </Button>
-    ) : (
-        <Button className={styles.dashboardButton} onClick={() => router.visit(route('dashboard'))}>
-            ไปที่ Dashboard
-        </Button>
-    );
-
+    // the same UI5 ShellBar as Home and the system's own header; search: products only —
+    // a hit (or Enter → the first match) opens that product page directly
     const appBar = (
-        <header className={styles.appBar}>
-            <Link href="/" className={styles.brandLink}>
-                <span className={styles.brandLogo}>
-                    <AppLogoIcon style={{ width: 32, height: 32, fill: 'currentColor' }} />
-                </span>
-                <span className={styles.brandText}>
-                    PIM <span className={styles.brandAccent}>Pumpkin</span>
-                </span>
-            </Link>
-            {/* products only: a hit (or Enter → the first match) opens that product page directly */}
-            <StorefrontSearch value={search} onChange={setSearch} products={searchProducts} />
-            <div className={styles.toolbarActions}>
-                <LocaleDropdown />
-                <AppearanceToggleDropdown />
-                {actions}
-            </div>
-        </header>
+        <div className={styles.appBar}>
+            <StorefrontShellBar searchField={<StorefrontSearch value={search} onChange={setSearch} products={searchProducts} />} />
+        </div>
     );
 
     if (!product) {

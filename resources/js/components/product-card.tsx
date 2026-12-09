@@ -77,7 +77,7 @@ export const ProductCard = memo(function ProductCard({ product, popular = false 
                     </span>
                 )}
 
-                <div className={styles.media} style={imageFailed ? { minHeight: 160 } : undefined}>
+                <div className={styles.media}>
                     {!imageFailed ? (
                         <img
                             src={productImageUrl(product)}

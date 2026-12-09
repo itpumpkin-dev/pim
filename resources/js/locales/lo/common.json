@@ -81,5 +81,10 @@
         "unexpected": "The server sent an unexpected response ({{status}}). Please try again.",
         "details": "Details",
         "close": "Close"
-    }
+    },
+    "shellMenuHomeDescription": "Storefront — products on display",
+    "shellMenuDashboardDescription": "Dashboard",
+    "shellSecondTitle": "Product Information Management",
+    "notifications": "Notifications",
+    "shellStorefrontTitle": "Storefront"
 }

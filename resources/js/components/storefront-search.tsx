@@ -7,8 +7,6 @@ import { SearchItem, SearchItemGroup, SearchMessageArea, ShellBarSearch } from '
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import styles from './storefront-search.module.css';
-
 // Most suggestions per group in the popup.
 const SEARCH_MAX_CATEGORIES = 5;
 const SEARCH_MAX_PRODUCTS = 8;
@@ -29,6 +27,8 @@ export function productMatchesSearch(product: SearchableProduct, query: string):
 }
 
 interface StorefrontSearchProps {
+    /** set by the ShellBar's `searchField` slot (StorefrontShellBar) — must land on the outermost element */
+    slot?: string;
     value: string;
     onChange: (value: string) => void;
     /** what Home shows — nothing else is searched, and nothing is fetched */
@@ -47,7 +47,7 @@ interface StorefrontSearchProps {
  * suggestion opens that product; a category suggestion is up to the page, and so
  * is Enter when `onSubmit` is given (otherwise Enter opens the first match).
  */
-export function StorefrontSearch({ value, onChange, products, categories = [], onPickCategory, onSubmit }: StorefrontSearchProps) {
+export function StorefrontSearch({ slot, value, onChange, products, categories = [], onPickCategory, onSubmit }: StorefrontSearchProps) {
     const { t } = useTranslation('home');
     const query = value.trim().toLowerCase();
 
@@ -63,59 +63,57 @@ export function StorefrontSearch({ value, onChange, products, categories = [], o
     const showNoResults = query.length > 0 && categoryHits.length === 0 && productHits.length === 0;
 
     return (
-        <div className={styles.slot}>
-            <ShellBarSearch
-                className={styles.search}
-                value={value}
-                noTypeahead
-                showClearIcon
-                placeholder={t('searchPlaceholder')}
-                accessibleName={t('searchPlaceholder')}
-                onInput={(e) => onChange(e.target.value)}
-                onSearch={(e) => {
-                    const item = (e.detail as { item?: HTMLElement } | undefined)?.item;
-                    const category = item?.dataset.category;
-                    const productId = item?.dataset.productId;
-                    const openProduct = (id: number, productCategory: string | null) => {
-                        trackEvent({ eventType: 'click', productId: id, category: productCategory });
-                        onChange('');
-                        router.visit(`/products/${id}`);
-                    };
-                    if (category) {
-                        onPickCategory?.(category);
-                    } else if (productId) {
-                        openProduct(Number(productId), item?.dataset.productCategory ?? null);
-                    } else if (onSubmit) {
-                        onSubmit(value.trim());
-                    } else if (productHits.length > 0) {
-                        // no suggestion picked — straight to the best (first) match
-                        openProduct(productHits[0].id, productHits[0].category);
-                    }
-                }}
-                messageArea={showNoResults ? <SearchMessageArea text={t('noResults')} /> : undefined}
-            >
-                {categoryHits.length > 0 && (
-                    <SearchItemGroup headerText={t('searchGroupCategories')}>
-                        {categoryHits.map((category) => (
-                            <SearchItem key={`c-${category}`} data-category={category} icon="database" text={category} />
-                        ))}
-                    </SearchItemGroup>
-                )}
-                {productHits.length > 0 && (
-                    <SearchItemGroup headerText={t('searchGroupProducts')}>
-                        {productHits.map((product) => (
-                            <SearchItem
-                                key={`p-${product.id}`}
-                                data-product-id={String(product.id)}
-                                data-product-category={product.category}
-                                icon="product"
-                                text={product.name}
-                                description={[product.sku, product.category].filter(Boolean).join(' · ')}
-                            />
-                        ))}
-                    </SearchItemGroup>
-                )}
-            </ShellBarSearch>
-        </div>
+        <ShellBarSearch
+            slot={slot}
+            value={value}
+            noTypeahead
+            showClearIcon
+            placeholder={t('searchPlaceholder')}
+            accessibleName={t('searchPlaceholder')}
+            onInput={(e) => onChange(e.target.value)}
+            onSearch={(e) => {
+                const item = (e.detail as { item?: HTMLElement } | undefined)?.item;
+                const category = item?.dataset.category;
+                const productId = item?.dataset.productId;
+                const openProduct = (id: number, productCategory: string | null) => {
+                    trackEvent({ eventType: 'click', productId: id, category: productCategory });
+                    onChange('');
+                    router.visit(`/products/${id}`);
+                };
+                if (category) {
+                    onPickCategory?.(category);
+                } else if (productId) {
+                    openProduct(Number(productId), item?.dataset.productCategory ?? null);
+                } else if (onSubmit) {
+                    onSubmit(value.trim());
+                } else if (productHits.length > 0) {
+                    // no suggestion picked — straight to the best (first) match
+                    openProduct(productHits[0].id, productHits[0].category);
+                }
+            }}
+            messageArea={showNoResults ? <SearchMessageArea text={t('noResults')} /> : undefined}
+        >
+            {categoryHits.length > 0 && (
+                <SearchItemGroup headerText={t('searchGroupCategories')}>
+                    {categoryHits.map((category) => (
+                        <SearchItem key={`c-${category}`} data-category={category} icon="database" text={category} />
+                    ))}
+                </SearchItemGroup>
+            )}
+            {productHits.length > 0 && (
+                <SearchItemGroup headerText={t('searchGroupProducts')}>
+                    {productHits.map((product) => (
+                        <SearchItem
+                            key={`p-${product.id}`}
+                            data-product-id={String(product.id)}
+                            data-product-category={product.category}
+                            icon="product"
+                            text={product.name}
+                            description={[product.sku, product.category].filter(Boolean).join(' · ')}
+                        />
+                    ))}
+                </SearchItemGroup>
+            )}
+        </ShellBarSearch>
     );
 }

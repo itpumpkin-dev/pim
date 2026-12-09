@@ -107,5 +107,10 @@
         "unexpected": "El servidor envió una respuesta inesperada ({{status}}). Inténtelo de nuevo.",
         "details": "Detalles",
         "close": "Cerrar"
-    }
+    },
+    "shellMenuHomeDescription": "Escaparate — productos en exhibición",
+    "shellMenuDashboardDescription": "Panel",
+    "shellSecondTitle": "Gestión de información de productos",
+    "notifications": "Notificaciones",
+    "shellStorefrontTitle": "Escaparate"
 }

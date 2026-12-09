@@ -19,7 +19,18 @@ import styles from './nav-user.module.css';
  * when they have one, otherwise their initials — with a border, and in the
  * active state while the User Menu is open (sap.m.sample.AvatarActiveState).
  */
-export function UserAvatar({ user, slot, active = false }: { user: User; slot?: string; active?: boolean }) {
+export function UserAvatar({
+    user,
+    slot,
+    active = false,
+    onClick,
+}: {
+    user: User;
+    slot?: string;
+    active?: boolean;
+    /** makes the avatar pressable (Tool Header profile); gets the avatar element as the menu opener */
+    onClick?: (opener: HTMLElement) => void;
+}) {
     const getInitials = useInitials();
 
     return (
@@ -30,6 +41,8 @@ export function UserAvatar({ user, slot, active = false }: { user: User; slot?: 
             accessibleName={user.name}
             className={`${avatarStyles.bordered}${active ? ` ${avatarStyles.active}` : ''}`}
             accessibilityAttributes={{ hasPopup: 'menu' }}
+            interactive={Boolean(onClick)}
+            onClick={onClick ? (e) => onClick(e.currentTarget as HTMLElement) : undefined}
         >
             {user.avatar_url ? <img src={user.avatar_url} alt={user.name} /> : null}
         </Avatar>

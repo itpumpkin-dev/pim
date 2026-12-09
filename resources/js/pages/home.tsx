@@ -1,28 +1,23 @@
-import AppLogoIcon from '@/components/app-logo-icon';
-import LocaleDropdown from '@/components/locale-dropdown';
 import { LocaleSwitchOverlay } from '@/components/locale-switch-overlay';
 import { ProductCard } from '@/components/product-card';
 import SplashScreen from '@/components/splash-screen';
 import { productMatchesSearch, StorefrontSearch } from '@/components/storefront-search';
+import { StorefrontShellBar } from '@/components/storefront-shell-bar';
 import { productCsvHeaders, productToCsvRow, type IconType, type Product } from '@/data/products';
 import { reloadStorefrontLists, useStorefrontWatcher } from '@/hooks/use-storefront-watcher';
 import { getCategoryIconName } from '@/lib/category-icon';
 import { downloadCsv } from '@/lib/csv';
 import { sapIcon } from '@/lib/sap-icon';
 import { trackEvent } from '@/lib/track-event';
-import { type SharedData } from '@/types';
-import { Head, Link, router, usePage } from '@inertiajs/react';
-import '@ui5/webcomponents-icons/dist/business-objects-experience.js';
+import { Head } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/download.js';
 import '@ui5/webcomponents-icons/dist/lab.js';
-import '@ui5/webcomponents-icons/dist/log.js';
-import '@ui5/webcomponents-icons/dist/search.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-left.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/tag.js';
 import '@ui5/webcomponents-icons/dist/tools-opportunity.js';
 import { Button, Icon, Text, Title } from '@ui5/webcomponents-react';
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './home.module.css';
@@ -41,22 +36,6 @@ const SLIDE_GRADIENTS = [
     'linear-gradient(135deg, #06B6D4 0%, #0891B2 100%)',
     'linear-gradient(135deg, #EA580C 0%, #F97316 100%)',
 ];
-
-// Below `sm` (600px) — same breakpoint the MUI theme used.
-const COMPACT_QUERY = '(max-width: 599.98px)';
-
-function useMediaQuery(query: string): boolean {
-    return useSyncExternalStore(
-        (onChange) => {
-            if (typeof window === 'undefined' || !window.matchMedia) return () => {};
-            const mql = window.matchMedia(query);
-            mql.addEventListener('change', onChange);
-            return () => mql.removeEventListener('change', onChange);
-        },
-        () => (typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(query).matches : false),
-        () => false,
-    );
-}
 
 function HeroCarousel() {
     const { t } = useTranslation('home');
@@ -211,11 +190,6 @@ export default function Home({
     topViewedProducts?: Product[];
 }) {
     const { t } = useTranslation('home');
-    const { auth } = usePage<SharedData>().props;
-    // Below `sm` the shell bar has no room for a full-width wordmark + button
-    // label — collapse the wordmark and swap the CTA for an icon-only button
-    // (same "shrink to icon" convention as ShellSearch/AppSidebarHeader).
-    const isCompact = useMediaQuery(COMPACT_QUERY);
     const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
     const [search, setSearch] = useState('');
     const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE);
@@ -297,71 +271,25 @@ export default function Home({
         downloadCsv(filename, productCsvHeaders, filtered.map(productToCsvRow));
     };
 
-    const actions = !auth.user ? (
-        isCompact ? (
-            <Button
-                design="Transparent"
-                icon="log"
-                tooltip={t('signIn')}
-                accessibleName={t('signIn')}
-                onClick={() => router.visit(route('login'))}
-                style={{ color: 'var(--sapShell_InteractiveTextColor)' }}
-            />
-        ) : (
-            <Button design="Transparent" icon="log" onClick={() => router.visit(route('login'))} style={{ borderRadius: '50px', fontWeight: 600 }}>
-                {t('signIn')}
-            </Button>
-        )
-    ) : isCompact ? (
-        <Button
-            icon="business-objects-experience"
-            tooltip={t('goToDashboard')}
-            accessibleName={t('goToDashboard')}
-            onClick={() => router.visit(route('dashboard'))}
-        />
-    ) : (
-        // Shell-bar CTA — a standard UI5 Button so it reads as part of the
-        // Horizon shell rather than an unrelated page button, matching the
-        // compact icon variant above.
-        <Button icon="business-objects-experience" onClick={() => router.visit(route('dashboard'))} style={{ fontWeight: 600 }}>
-            {t('goToDashboard')}
-        </Button>
-    );
-
     return (
         <div className={styles.root}>
             <Head title="Home" />
             {showSplash && <SplashScreen exiting={splashExiting} />}
-            {/* Fiori Horizon shell bar — same --sapShell* tokens as
-                <AppSidebarHeader>, so the storefront header and the admin
-                header read as one design system rather than two. */}
-            <header className={styles.shellBar}>
-                <Link href="/" className={styles.brandLink}>
-                    <span style={{ color: 'var(--sapBrandColor)', display: 'flex', flexShrink: 0 }}>
-                        <AppLogoIcon style={{ width: 40, height: 40, fill: 'currentColor' }} />
-                    </span>
-                    {/* Wordmark collapses below `sm` — the logo mark alone carries
-                        the brand there, freeing room for the language switcher +
-                        CTA so they don't overlap on a phone-width shell bar. */}
-                    <span className={styles.wordmark}>
-                        PIM <span style={{ fontWeight: 800, color: '#FF7F50' }}>Pumpkin</span>
-                    </span>
-                </Link>
-
-                <StorefrontSearch
-                    value={search}
-                    onChange={setSearch}
-                    products={products}
-                    categories={categories}
-                    onPickCategory={pickCategory}
-                    onSubmit={scrollToProducts}
+            {/* the same UI5 ShellBar as the system's own header (navy shell, title dropdown) */}
+            <div className={styles.shellBar}>
+                <StorefrontShellBar
+                    searchField={
+                        <StorefrontSearch
+                            value={search}
+                            onChange={setSearch}
+                            products={products}
+                            categories={categories}
+                            onPickCategory={pickCategory}
+                            onSubmit={scrollToProducts}
+                        />
+                    }
                 />
-
-                <div className={styles.shellActions}>
-                    <LocaleDropdown />
-                    {actions}
-                </div>
-            </header>
+            </div>
 
             <div className={styles.content}>
                 <LocaleSwitchOverlay />

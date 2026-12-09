@@ -141,5 +141,10 @@
         "image": "แทรกรูปภาพ",
         "table": "แทรกตาราง",
         "sourceCode": "ซอร์สโค้ด"
-    }
+    },
+    "shellMenuHomeDescription": "หน้าแรก — สินค้าที่แสดงบนหน้าร้าน",
+    "shellMenuDashboardDescription": "แดชบอร์ด",
+    "shellSecondTitle": "ระบบจัดการข้อมูลสินค้า",
+    "notifications": "การแจ้งเตือน",
+    "shellStorefrontTitle": "หน้าร้านสินค้า"
 }

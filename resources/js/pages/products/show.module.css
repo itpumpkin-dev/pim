@@ -21,82 +21,11 @@
     font-family: var(--sapFontFamily);
 }
 
-/* ── top bar ── */
+/* ── top bar: sticky host for the UI5 ShellBar (StorefrontShellBar) ── */
 .appBar {
     position: sticky;
     top: 0;
     z-index: 10;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    min-height: 56px;
-    padding: 0 1rem;
-    background: var(--sapGroup_ContentBackground);
-    box-shadow: var(--sapContent_Shadow0);
-}
-
-@media (min-width: 600px) {
-    .appBar {
-        min-height: 64px;
-        padding: 0 1.5rem;
-    }
-}
-
-.brandLink {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    text-decoration: none;
-    color: inherit;
-}
-
-.brandLogo {
-    display: flex;
-    color: var(--sapBrandColor);
-}
-
-.brandText {
-    font-size: 1.25rem;
-    font-weight: 700;
-}
-
-.brandAccent {
-    font-weight: 800;
-    /* brand orange, same as the home page hero */
-    color: #ff7f50;
-}
-
-.toolbarActions {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.signIn {
-    border-radius: 50px;
-    transition: transform 0.2s ease-in-out;
-    --sapButton_Emphasized_Background: #f97316;
-    --sapButton_Emphasized_BorderColor: #f97316;
-    --sapButton_Emphasized_Hover_Background: #fb923c;
-    --sapButton_Emphasized_Hover_BorderColor: #fb923c;
-    --sapButton_BorderCornerRadius: 50px;
-}
-
-.signIn:hover,
-.dashboardButton:hover {
-    transform: translateY(-2px);
-}
-
-.dashboardButton {
-    transition: transform 0.2s ease-in-out;
-    --sapButton_BorderCornerRadius: 50px;
-    --sapButton_BorderWidth: 2px;
-    --sapButton_BorderColor: #06b6d4;
-    --sapButton_TextColor: #06b6d4;
-    --sapButton_Hover_BorderColor: #0891b2;
-    --sapButton_Hover_TextColor: #0891b2;
-    --sapButton_Hover_Background: rgba(6, 182, 212, 0.08);
 }
 
 /* ── page body ── */

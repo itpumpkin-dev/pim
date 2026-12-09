@@ -106,5 +106,10 @@
         "unexpected": "服务器返回了意外的响应 ({{status}})。请重试。",
         "details": "详细信息",
         "close": "关闭"
-    }
+    },
+    "shellMenuHomeDescription": "首页 — 展示的产品",
+    "shellMenuDashboardDescription": "仪表板",
+    "shellSecondTitle": "产品信息管理",
+    "notifications": "通知",
+    "shellStorefrontTitle": "店面"
 }

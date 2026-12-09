@@ -81,5 +81,10 @@
         "unexpected": "サーバーから予期しない応答がありました ({{status}})。もう一度お試しください。",
         "details": "詳細",
         "close": "閉じる"
-    }
+    },
+    "shellMenuHomeDescription": "ホーム — 掲載中の商品",
+    "shellMenuDashboardDescription": "ダッシュボード",
+    "shellSecondTitle": "商品情報管理",
+    "notifications": "通知",
+    "shellStorefrontTitle": "ストアフロント"
 }

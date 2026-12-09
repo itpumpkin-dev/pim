@@ -141,5 +141,10 @@
         "image": "Insert image",
         "table": "Insert table",
         "sourceCode": "Source code"
-    }
+    },
+    "shellMenuHomeDescription": "Storefront — products on display",
+    "shellMenuDashboardDescription": "Dashboard",
+    "shellSecondTitle": "Product Information Management",
+    "notifications": "Notifications",
+    "shellStorefrontTitle": "Storefront"
 }

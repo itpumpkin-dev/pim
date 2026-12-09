@@ -68,6 +68,8 @@
 
 .media {
     position: relative;
+    /* always square — a card with no image keeps the same height as one with a photo */
+    aspect-ratio: 1 / 1;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -76,7 +78,7 @@
 
 .image {
     width: 100%;
-    height: auto;
+    height: 100%;
     display: block;
     object-fit: contain;
     padding: 0.75rem;
@@ -86,7 +88,6 @@
 .fallbackIcon {
     width: 56px;
     height: 56px;
-    margin: 2rem 0;
     color: var(--sapContent_NonInteractiveIconColor);
 }
 
