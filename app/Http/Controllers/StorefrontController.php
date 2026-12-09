@@ -72,7 +72,7 @@ class StorefrontController extends Controller
                 // document Inertia returns, so for 150+ products those three
                 // fields are the bulk of the page weight for no benefit.
                 $list = array_map(
-                    fn (array $product) => Arr::except($product, ['description', 'highlights', 'specs']),
+                    fn (array $product) => Arr::except($product, ['description', 'highlights', 'specs', 'videoUrl']),
                     $mapped
                 );
 

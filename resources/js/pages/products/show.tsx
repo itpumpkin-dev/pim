@@ -14,6 +14,7 @@ import { getCategoryIconName } from '@/lib/category-icon';
 import { isProductStatus, PRODUCT_STATUS_CHIP_COLORS, PRODUCT_STATUS_LABEL_KEYS } from '@/lib/product-status';
 import { useProductTagLabel } from '@/lib/product-tag';
 import { sapIcon } from '@/lib/sap-icon';
+import { youtubeEmbedUrl } from '@/lib/youtube';
 import { type SharedData } from '@/types';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/customize.js';
@@ -235,10 +236,27 @@ export default function ProductShow({
         </div>
     );
 
+    // a YouTube link (attribute youtube_url) plays in YouTube's own player; anything else is a video file.
+    // Both start on their own when the page opens and loop — muted, the only autoplay browsers allow.
+    const youtubeEmbed = youtubeEmbedUrl(product.videoUrl, { autoplay: true, loop: true });
+    // other links (not YouTube, not a video file) can't play in the tile — no tile then
+    const hasVideo = Boolean(youtubeEmbed) || /\.(mp4|webm|ogv|ogg|mov|m4v)(\?|#|$)/i.test(product.videoUrl ?? '');
     const videoRender = (area: GridArea) => (
         <div style={area} className={cx(styles.cell, styles.video)}>
-            <span className={styles.videoLabel}>วิดีโอสินค้า</span>
-            <video src={product.videoUrl} controls muted loop playsInline className={styles.videoElement} />
+            {/* YouTube's player shows its own title bar — the label would cover it */}
+            {!youtubeEmbed && <span className={styles.videoLabel}>วิดีโอสินค้า</span>}
+            {youtubeEmbed ? (
+                <iframe
+                    src={youtubeEmbed}
+                    title={`${product.name} — YouTube`}
+                    allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    allowFullScreen
+                    referrerPolicy="strict-origin-when-cross-origin"
+                    className={styles.videoElement}
+                />
+            ) : (
+                <video src={product.videoUrl} controls autoPlay muted loop playsInline className={styles.videoElement} />
+            )}
         </div>
     );
 
@@ -291,7 +309,7 @@ export default function ProductShow({
 
     cells.push({ w: 3, h: 4, weight: 4, data: { key: 'product-photo', type: 'product', render: productRender } });
 
-    if (product.videoUrl) {
+    if (hasVideo) {
         cells.push({ w: 4, h: 4, weight: 4, data: { key: 'video', type: 'video', render: videoRender } });
     }
 

@@ -26,6 +26,7 @@ class ProductPresenter
         'product_details_features', 'spec_specifications', 'spec_features',
         'spec_accessories', 'spec_packaging', 'warranty_period',
         'how_to_use', 'warnings',
+        'youtube_url',
     ];
 
     /** code แบบ select ใน CODES ที่ค่าที่เก็บไว้เป็น code ของ AttributeOption ไม่ใช่ label ที่ใช้แสดงผล — ดู resolveSelectOptionLabels() */
@@ -204,15 +205,15 @@ class ProductPresenter
 
     /**
      * @param  array<int, string>  $allowedCodes  code จาก self::CODES ที่ผู้ดูมีสิทธิ์เห็น
-     *                                             (ดูคำอธิบาย $viewer ใน mapMany()) ค่าของ
-     *                                             code อื่นๆ นอกเหนือจากนี้จะถูกเคลียร์เป็นว่าง
-     *                                             ด้านล่าง เพื่อไม่ให้ข้อมูลที่ถูกจำกัดไปถึง
-     *                                             ผลลัพธ์ที่ map แล้วเลยแม้แต่นิดเดียว — ไม่ใช่
-     *                                             แค่ซ่อนไว้ฝั่ง client เท่านั้น
+     *                                            (ดูคำอธิบาย $viewer ใน mapMany()) ค่าของ
+     *                                            code อื่นๆ นอกเหนือจากนี้จะถูกเคลียร์เป็นว่าง
+     *                                            ด้านล่าง เพื่อไม่ให้ข้อมูลที่ถูกจำกัดไปถึง
+     *                                            ผลลัพธ์ที่ map แล้วเลยแม้แต่นิดเดียว — ไม่ใช่
+     *                                            แค่ซ่อนไว้ฝั่ง client เท่านั้น
      * @param  Collection<string, string>  $labelsByCode  code => Attribute::name ใช้สำหรับ
-     *                                                     label ของแถวในตาราง specs เพื่อให้
-     *                                                     สะท้อนสิ่งที่แอดมินตั้งค่าไว้จริงๆ
-     *                                                     ไม่ใช่ข้อความที่ฝังไว้ในคลาสนี้
+     *                                                    label ของแถวในตาราง specs เพื่อให้
+     *                                                    สะท้อนสิ่งที่แอดมินตั้งค่าไว้จริงๆ
+     *                                                    ไม่ใช่ข้อความที่ฝังไว้ในคลาสนี้
      */
     private static function mapOne(Product $product, Collection $values, ?string $categoryName, array $allowedCodes, Collection $labelsByCode): array
     {
@@ -258,6 +259,12 @@ class ProductPresenter
             $result['image'] = AttributeValueFormatter::resolveStorageUrl($imagePath);
         }
 
+        // วิดีโอสินค้า (ลิงก์ YouTube) — หน้าดูสินค้าฝังเป็น player ในบล็อควิดีโอ
+        $videoUrl = trim((string) $get('youtube_url'));
+        if (preg_match('#^https?://#i', $videoUrl)) {
+            $result['videoUrl'] = $videoUrl;
+        }
+
         if ($get('eol') === '1') {
             // tag = ข้อความ fallback (ภาษาไทย) ส่วน tagKey ให้ frontend แปลตาม
             // ภาษาที่เลือก (common:productTag.discontinued — ดู lib/product-tag.ts)
@@ -271,7 +278,7 @@ class ProductPresenter
 
     private static function plainText(?string $html): ?string
     {
-        if (!$html) {
+        if (! $html) {
             return null;
         }
 
@@ -282,7 +289,7 @@ class ProductPresenter
 
     private static function toLines(?string $html): array
     {
-        if (!$html) {
+        if (! $html) {
             return [];
         }
 

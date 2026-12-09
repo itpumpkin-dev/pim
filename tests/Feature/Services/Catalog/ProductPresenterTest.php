@@ -251,3 +251,17 @@ test('passes the product status through for the storefront status chip', functio
 
     expect($result[0]['status'])->toBe('hold');
 });
+
+test('youtube_url becomes videoUrl; a value that is not a link is left out', function () {
+    $withVideo = Product::create(['sku' => 'SKU-YT-1']);
+    setProductValue($withVideo, 'youtube_url', ' https://youtu.be/LXX5tdILx7Q?si=abc ');
+    $notALink = Product::create(['sku' => 'SKU-YT-2']);
+    setProductValue($notALink, 'youtube_url', 'ดูใน YouTube');
+    $none = Product::create(['sku' => 'SKU-YT-3']);
+
+    [$a, $b, $c] = ProductPresenter::mapMany(collect([$withVideo, $notALink, $none]));
+
+    expect($a['videoUrl'])->toBe('https://youtu.be/LXX5tdILx7Q?si=abc')
+        ->and($b)->not->toHaveKey('videoUrl')
+        ->and($c)->not->toHaveKey('videoUrl');
+});
