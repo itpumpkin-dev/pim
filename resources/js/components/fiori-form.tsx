@@ -1,5 +1,16 @@
-import { Label, MessageStrip, Title, type MessageStripDomRef } from '@ui5/webcomponents-react';
-import { forwardRef, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { Form, FormGroup, FormItem, Label, MessageStrip, Title, type MessageStripDomRef } from '@ui5/webcomponents-react';
+import {
+    Children,
+    Fragment,
+    cloneElement,
+    createContext,
+    forwardRef,
+    isValidElement,
+    useContext,
+    type CSSProperties,
+    type ReactElement,
+    type ReactNode,
+} from 'react';
 
 import styles from './fiori-form.module.css';
 
@@ -51,6 +62,119 @@ const MESSAGE_CLASS: Record<FioriValueState, string | undefined> = {
 
 const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(' ');
 
+/*
+ * Smart form mode (sap.ui.layout.sample.SimpleForm_Column_threeGroups346): inside <FioriSmartForm>
+ * the same <FioriFormGroup> / <FioriField> markup renders as one UI5 `Form` (ColumnLayout) —
+ * each group a `FormGroup` (a column on wide screens), each field a `FormItem` (label beside the
+ * control, above it on narrow screens). Outside it they keep their classic look, so pages opt in
+ * just by being wrapped (MasterFormPage does it for every master form).
+ *
+ *  'form'  — directly inside the UI5 Form: a group renders a FormGroup
+ *  'group' — directly inside a FormGroup: a field renders a FormItem
+ *  'off'   — classic layout (also inside a full-width FormItem that wraps arbitrary content)
+ */
+type SmartFormMode = 'off' | 'form' | 'group';
+const SmartFormContext = createContext<SmartFormMode>('off');
+
+export function useSmartFormMode(): SmartFormMode {
+    return useContext(SmartFormContext);
+}
+
+/** what a component renders in smart mode: a whole FormGroup, or one FormItem */
+type SmartRole = 'group' | 'item';
+type WithSmartRole = { smartFormRole?: SmartRole };
+
+/** mark a component that renders a FormGroup ('group') / a FormItem ('item') in smart mode */
+export function setSmartFormRole(component: object, role: SmartRole) {
+    (component as WithSmartRole).smartFormRole = role;
+}
+
+const roleOf = (node: ReactNode): SmartRole | undefined =>
+    isValidElement(node) && typeof node.type !== 'string' ? (node.type as WithSmartRole).smartFormRole : undefined;
+
+/** children as a flat list — arrays (from .map) and fragments opened up, empty slots dropped */
+function flatChildren(children: ReactNode, prefix = ''): ReactNode[] {
+    const out: ReactNode[] = [];
+    Children.toArray(children).forEach((child) => {
+        if (isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment) {
+            out.push(...flatChildren(child.props.children, `${prefix}${String(child.key)}`));
+        } else {
+            out.push(isValidElement(child) && prefix ? cloneElement(child, { key: `${prefix}${String(child.key)}` }) : child);
+        }
+    });
+    return out;
+}
+
+/** how many smart groups a form body has — MasterFormPage widens the page for 2+ (side-by-side columns) */
+export function countSmartGroups(children: ReactNode): number {
+    return flatChildren(children).filter((child) => roleOf(child) === 'group').length;
+}
+
+const LAYOUT_BY_GROUPS = ['S1 M1 L1 XL1', 'S1 M1 L1 XL1', 'S1 M1 L2 XL2', 'S1 M2 L3 XL3'] as const;
+
+/**
+ * Renders runs of smart groups (FioriFormGroup, LocaleLabelFields, …) as one UI5 `Form` each;
+ * anything else between them (message strips, tables, custom sections) stays as it is.
+ */
+export function FioriSmartForm({ children, className }: { children: ReactNode; className?: string }) {
+    const runs: Array<{ groups: boolean; nodes: ReactNode[] }> = [];
+    flatChildren(children).forEach((child) => {
+        const isGroup = roleOf(child) === 'group';
+        const last = runs[runs.length - 1];
+        if (last && last.groups === isGroup) last.nodes.push(child);
+        else runs.push({ groups: isGroup, nodes: [child] });
+    });
+
+    return (
+        <>
+            {runs.map((run, index) =>
+                run.groups ? (
+                    <div key={index} className={cx(styles.smartCard, className)}>
+                        <SmartFormContext.Provider value="form">
+                            <Form
+                                className={styles.smartForm}
+                                layout={LAYOUT_BY_GROUPS[Math.min(run.nodes.length, 3)]}
+                                labelSpan="S12 M4 L4 XL4"
+                                itemSpacing="Normal"
+                            >
+                                {run.nodes}
+                            </Form>
+                        </SmartFormContext.Provider>
+                    </div>
+                ) : (
+                    <Fragment key={index}>{run.nodes}</Fragment>
+                ),
+            )}
+        </>
+    );
+}
+
+/** a FormItem with no label holding arbitrary content — the content lays itself out the classic way */
+export function SmartFormContentItem({ children }: { children: ReactNode }) {
+    return (
+        <FormItem>
+            <div className={styles.smartControl}>
+                <SmartFormContext.Provider value="off">{children}</SmartFormContext.Provider>
+            </div>
+        </FormItem>
+    );
+}
+
+/** a FormGroup's items: fields as FormItems, anything else in a label-less FormItem */
+export function SmartGroupItems({ children }: { children: ReactNode }) {
+    return (
+        <SmartFormContext.Provider value="group">
+            {flatChildren(children).map((child, index) =>
+                roleOf(child) === 'item' ? (
+                    child
+                ) : (
+                    <SmartFormContentItem key={isValidElement(child) ? (child.key ?? index) : index}>{child}</SmartFormContentItem>
+                ),
+            )}
+        </SmartFormContext.Provider>
+    );
+}
+
 interface FioriFormGroupProps {
     title?: ReactNode;
     description?: ReactNode;
@@ -61,6 +185,24 @@ interface FioriFormGroupProps {
 }
 
 export function FioriFormGroup({ title, description, actions, children, style, className }: FioriFormGroupProps) {
+    const mode = useSmartFormMode();
+    if (mode === 'form') {
+        return (
+            <FormGroup headerText={typeof title === 'string' ? title : undefined}>
+                {(description || actions || (title && typeof title !== 'string')) && (
+                    <SmartFormContentItem>
+                        <div className={styles.smartGroupIntro}>
+                            {title && typeof title !== 'string' && <div>{title}</div>}
+                            {description && <span className={styles.groupDescription}>{description}</span>}
+                            {actions && <div className={styles.groupActions}>{actions}</div>}
+                        </div>
+                    </SmartFormContentItem>
+                )}
+                <SmartGroupItems>{children}</SmartGroupItems>
+            </FormGroup>
+        );
+    }
+
     return (
         <section className={cx(styles.group, className)} style={style}>
             {(title || description || actions) && (
@@ -116,6 +258,28 @@ export function FioriField({
     style,
     className,
 }: FioriFieldProps) {
+    const mode = useSmartFormMode();
+    if (mode === 'group') {
+        return (
+            <FormItem
+                className={className}
+                style={style}
+                labelContent={
+                    <Label for={htmlFor} required={required} showColon={false} wrappingType="Normal">
+                        {label}
+                    </Label>
+                }
+            >
+                <div className={styles.smartControl}>
+                    {children}
+                    {(message || hint) && (
+                        <span className={cx(styles.message, message ? MESSAGE_CLASS[valueState] : undefined)}>{message ?? hint}</span>
+                    )}
+                </div>
+            </FormItem>
+        );
+    }
+
     const vars = {
         '--fiori-label-width': `${labelWidth}px`,
         '--fiori-field-max-width': `${fieldMaxWidth}px`,
@@ -134,6 +298,9 @@ export function FioriField({
         </div>
     );
 }
+
+setSmartFormRole(FioriFormGroup, 'group');
+setSmartFormRole(FioriField, 'item');
 
 export type FioriMessageStripSeverity = 'information' | 'success' | 'warning' | 'error';
 

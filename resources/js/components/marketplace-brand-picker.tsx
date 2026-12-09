@@ -1,6 +1,7 @@
+import { setSmartFormRole, useSmartFormMode } from '@/components/fiori-form';
 import { TwoLineListItem } from '@/components/two-line-list-item';
 import '@ui5/webcomponents-icons/dist/search.js';
-import { ComboBox, ComboBoxItemCustom, Icon, Label } from '@ui5/webcomponents-react';
+import { ComboBox, ComboBoxItemCustom, FormItem, Icon, Label } from '@ui5/webcomponents-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MarketplacePlatform } from './marketplace-category-picker';
@@ -96,11 +97,20 @@ export function MarketplaceBrandPicker({
     const trimmed = query.trim();
     const showNoMatch = trimmed !== '' && !searching && results.length === 0 && trimmed !== selected?.name;
 
-    return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-            <Label showColon={false} style={{ fontWeight: 600 }}>
-                {label}
-            </Label>
+    const smart = useSmartFormMode() === 'group';
+    const labelEl = smart ? (
+        <Label showColon={false} wrappingType="Normal">
+            {label}
+        </Label>
+    ) : (
+        <Label showColon={false} style={{ fontWeight: 600 }}>
+            {label}
+        </Label>
+    );
+
+    const body = (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', width: smart ? '100%' : undefined }}>
+            {!smart && labelEl}
             <ComboBox
                 style={{ width: '100%' }}
                 disabled={disabled}
@@ -148,4 +158,9 @@ export function MarketplaceBrandPicker({
             )}
         </div>
     );
+
+    // smart form (FioriSmartForm): one FormItem, label beside the field
+    return smart ? <FormItem labelContent={labelEl}>{body}</FormItem> : body;
 }
+
+setSmartFormRole(MarketplaceBrandPicker, 'item');

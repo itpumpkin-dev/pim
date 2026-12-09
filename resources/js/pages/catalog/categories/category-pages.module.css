@@ -240,3 +240,8 @@
     font-weight: 600;
     color: var(--sapNegativeColor);
 }
+
+/* smart form (FioriSmartForm): its groups sit side by side as columns — the page needs the room */
+.formPageWide {
+    max-width: none;
+}

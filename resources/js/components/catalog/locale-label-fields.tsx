@@ -1,5 +1,6 @@
+import { SmartFormContentItem, setSmartFormRole, useSmartFormMode } from '@/components/fiori-form';
 import { useLocale } from '@/hooks/use-locale';
-import { Input, Label, Title } from '@ui5/webcomponents-react';
+import { FormGroup, FormItem, Input, Label, Title } from '@ui5/webcomponents-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -20,6 +21,46 @@ export default function LocaleLabelFields({ values, onChange, title = 'Label', d
 
     const activeLocales = locales.filter((loc) => loc.code === locale);
     const visibleLocales = activeLocales.length > 0 ? activeLocales : locales;
+    const smart = useSmartFormMode() === 'form';
+
+    // smart form (FioriSmartForm): its own FormGroup, one FormItem per editable language
+    if (smart) {
+        return (
+            <FormGroup headerText={title}>
+                <SmartFormContentItem>
+                    {description && <span style={hintStyle}>{description}</span>}
+                    <span style={hintStyle}>{t('editableLocaleHint')}</span>
+                </SmartFormContentItem>
+                {visibleLocales.map((loc) => {
+                    const id = `${idPrefix}-locale-${loc.id}`;
+                    const error = errors?.[String(loc.id)];
+                    return (
+                        <FormItem
+                            key={loc.id}
+                            labelContent={
+                                <Label for={id} showColon={false} wrappingType="Normal">
+                                    {loc.display_name ?? loc.code}
+                                </Label>
+                            }
+                        >
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', width: '100%' }}>
+                                <Input
+                                    id={id}
+                                    style={{ width: '100%' }}
+                                    value={values[String(loc.id)] ?? ''}
+                                    onInput={(e) => onChange(String(loc.id), e.target.value)}
+                                    valueState={error ? 'Negative' : 'None'}
+                                    valueStateMessage={error ? <div>{error}</div> : undefined}
+                                />
+                                {error && <span style={{ ...hintStyle, color: 'var(--sapNegativeTextColor)' }}>{error}</span>}
+                            </div>
+                        </FormItem>
+                    );
+                })}
+                {locales.length === 0 && <SmartFormContentItem>{t('noActiveLocales')}</SmartFormContentItem>}
+            </FormGroup>
+        );
+    }
 
     return (
         <section
@@ -61,3 +102,5 @@ export default function LocaleLabelFields({ values, onChange, title = 'Label', d
         </section>
     );
 }
+
+setSmartFormRole(LocaleLabelFields, 'group');

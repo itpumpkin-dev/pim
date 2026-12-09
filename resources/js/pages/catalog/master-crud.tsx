@@ -16,7 +16,7 @@ import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { masterTableExport } from '@/components/catalog/master-export-button';
-import { FioriFormErrorSummary } from '@/components/fiori-form';
+import { FioriFormErrorSummary, FioriSmartForm, countSmartGroups } from '@/components/fiori-form';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
 import { SmartTableExportContext } from '@/components/list-report/smart-table';
@@ -254,7 +254,12 @@ export function MasterFormPage({
     const { t } = useTranslation('catalog');
 
     return (
-        <form onSubmit={onSubmit} className={styles.formPage} style={{ '--master-form-max-width': `${maxWidth}px` } as CSSProperties}>
+        <form
+            onSubmit={onSubmit}
+            className={styles.formPage}
+            // 2+ groups sit side by side as smart form columns — give them the room
+            style={{ '--master-form-max-width': countSmartGroups(children) > 1 ? '100%' : `${maxWidth}px` } as CSSProperties}
+        >
             {before}
             <div className={styles.header}>
                 <div className={styles.headerText}>
@@ -282,7 +287,10 @@ export function MasterFormPage({
                 </div>
             </div>
 
-            <div className={styles.formStack}>{children}</div>
+            {/* smart form (sap.ui.layout.sample.SimpleForm_Column_threeGroups346): the groups become one UI5 Form */}
+            <div className={styles.formStack}>
+                <FioriSmartForm>{children}</FioriSmartForm>
+            </div>
 
             <FioriFormErrorSummary errors={errors} message={t('correctHighlightedFields')} className={styles.errorSummary} />
         </form>

@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { CategoryFieldInput, type CategoryFieldItem } from '@/components/catalog/category-field-input';
 import LocaleLabelFields from '@/components/catalog/locale-label-fields';
 import { FioriFileUploader } from '@/components/fiori-file-uploader';
-import { FioriField, FioriFormErrorSummary, FioriFormGroup, ui5ValueState, valueStateOf } from '@/components/fiori-form';
+import { FioriField, FioriFormErrorSummary, FioriFormGroup, FioriSmartForm, ui5ValueState, valueStateOf } from '@/components/fiori-form';
 import { useLocale } from '@/hooks/use-locale';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 
@@ -63,7 +63,7 @@ export default function CategoryCreate({ categoryFields = [], rootCategories = [
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={isSubcategory ? t('createSubcategory') : t('createCategory')} />
-            <form onSubmit={submit} className={styles.formPage}>
+            <form onSubmit={submit} className={`${styles.formPage} ${styles.formPageWide}`}>
                 <div className={styles.formHeader}>
                     <Title level="H3" wrappingType="Normal">
                         {isSubcategory ? t('createSubcategory') : t('createCategory')}
@@ -79,121 +79,124 @@ export default function CategoryCreate({ categoryFields = [], rootCategories = [
                 </div>
 
                 <div className={styles.formStack}>
-                    <LocaleLabelFields
-                        title={t('name')}
-                        description={t('nameHelperText')}
-                        values={data.translations}
-                        onChange={(localeId, value) => setData('translations', { ...data.translations, [localeId]: value })}
-                    />
+                    {/* smart form (sap.ui.layout.sample.SimpleForm_Column_threeGroups346): the groups become one UI5 Form */}
+                    <FioriSmartForm>
+                        <LocaleLabelFields
+                            title={t('name')}
+                            description={t('nameHelperText')}
+                            values={data.translations}
+                            onChange={(localeId, value) => setData('translations', { ...data.translations, [localeId]: value })}
+                        />
 
-                    <FioriFormGroup title={t('generalTitle')}>
-                        <FioriField
-                            label={t('code')}
-                            htmlFor="category-code"
-                            valueState={valueStateOf(errors.code)}
-                            message={errors.code}
-                            hint={t('categoryCodeHelperText')}
-                        >
-                            <Input
-                                id="category-code"
-                                className={styles.fullWidth}
-                                value={data.code}
-                                valueState={ui5ValueState(valueStateOf(errors.code))}
-                                onInput={(e) => setData('code', e.target.value)}
-                            />
-                        </FioriField>
-
-                        <FioriField
-                            label={t('parentCategory')}
-                            htmlFor="category-parent"
-                            valueState={valueStateOf(errors.parent_id)}
-                            message={errors.parent_id}
-                            hint={t('categoryParentHelperText')}
-                        >
-                            <Select
-                                id="category-parent"
-                                className={styles.fullWidth}
-                                value={data.parent_id === '' ? '' : String(data.parent_id)}
-                                valueState={ui5ValueState(valueStateOf(errors.parent_id))}
-                                onChange={(e) => {
-                                    const v = e.detail.selectedOption.value ?? '';
-                                    setData('parent_id', v === '' ? '' : Number(v));
-                                }}
+                        <FioriFormGroup title={t('generalTitle')}>
+                            <FioriField
+                                label={t('code')}
+                                htmlFor="category-code"
+                                valueState={valueStateOf(errors.code)}
+                                message={errors.code}
+                                hint={t('categoryCodeHelperText')}
                             >
-                                <Option value="">{t('noneRootCategory')}</Option>
-                                {rootCategories.map((c) => (
-                                    <Option key={c.id} value={String(c.id)}>
-                                        {c.name}
-                                    </Option>
-                                ))}
-                            </Select>
-                        </FioriField>
-
-                        <FioriField
-                            label={t('description')}
-                            htmlFor="category-description"
-                            valueState={valueStateOf(errors.description)}
-                            message={errors.description}
-                            hint={t('descriptionHelperText')}
-                            fullWidth
-                        >
-                            <TextArea
-                                id="category-description"
-                                className={styles.fullWidth}
-                                rows={4}
-                                value={data.description}
-                                valueState={ui5ValueState(valueStateOf(errors.description))}
-                                onInput={(e) => setData('description', e.target.value)}
-                            />
-                        </FioriField>
-
-                        <FioriField label={t('thumbnail')} valueState={valueStateOf(errors.thumbnail)} message={errors.thumbnail}>
-                            <FioriFileUploader
-                                placeholder={t('chooseFile')}
-                                accept="image/*"
-                                valueLabel={data.thumbnail?.name ?? null}
-                                onSelect={(files) => setData('thumbnail', files[0] ?? null)}
-                            />
-                        </FioriField>
-
-                        <FioriField label="">
-                            <div className={styles.checkStack}>
-                                <CheckBox
-                                    text={t('aiTranslate')}
-                                    checked={data.is_ai_translate}
-                                    onChange={(e) => setData('is_ai_translate', e.target.checked)}
+                                <Input
+                                    id="category-code"
+                                    className={styles.fullWidth}
+                                    value={data.code}
+                                    valueState={ui5ValueState(valueStateOf(errors.code))}
+                                    onInput={(e) => setData('code', e.target.value)}
                                 />
-                                <CheckBox text={t('active')} checked={data.is_active} onChange={(e) => setData('is_active', e.target.checked)} />
-                            </div>
-                        </FioriField>
-                    </FioriFormGroup>
+                            </FioriField>
 
-                    {categoryFields.length > 0 && (
-                        <FioriFormGroup title="หมวดหมู่แอตทริบิวต์เพิ่มเติม (Dynamic Fields)">
-                            {categoryFields.map((field) => {
-                                const fieldLabel = field.labels[currentLocaleId] || Object.values(field.labels)[0] || field.code;
-                                const fieldValue = data.additional_data[field.code] ?? '';
-                                const fieldError = errors[`additional_data.${field.code}` as keyof typeof errors];
+                            <FioriField
+                                label={t('parentCategory')}
+                                htmlFor="category-parent"
+                                valueState={valueStateOf(errors.parent_id)}
+                                message={errors.parent_id}
+                                hint={t('categoryParentHelperText')}
+                            >
+                                <Select
+                                    id="category-parent"
+                                    className={styles.fullWidth}
+                                    value={data.parent_id === '' ? '' : String(data.parent_id)}
+                                    valueState={ui5ValueState(valueStateOf(errors.parent_id))}
+                                    onChange={(e) => {
+                                        const v = e.detail.selectedOption.value ?? '';
+                                        setData('parent_id', v === '' ? '' : Number(v));
+                                    }}
+                                >
+                                    <Option value="">{t('noneRootCategory')}</Option>
+                                    {rootCategories.map((c) => (
+                                        <Option key={c.id} value={String(c.id)}>
+                                            {c.name}
+                                        </Option>
+                                    ))}
+                                </Select>
+                            </FioriField>
 
-                                return (
-                                    <FioriField
-                                        key={field.id}
-                                        label={fieldLabel}
-                                        required={field.is_required}
-                                        valueState={valueStateOf(fieldError)}
-                                        message={fieldError}
-                                    >
-                                        <CategoryFieldInput
-                                            field={field}
-                                            value={fieldValue}
-                                            onChange={(value) => setData('additional_data', { ...data.additional_data, [field.code]: value })}
-                                            error={fieldError}
-                                        />
-                                    </FioriField>
-                                );
-                            })}
+                            <FioriField
+                                label={t('description')}
+                                htmlFor="category-description"
+                                valueState={valueStateOf(errors.description)}
+                                message={errors.description}
+                                hint={t('descriptionHelperText')}
+                                fullWidth
+                            >
+                                <TextArea
+                                    id="category-description"
+                                    className={styles.fullWidth}
+                                    rows={4}
+                                    value={data.description}
+                                    valueState={ui5ValueState(valueStateOf(errors.description))}
+                                    onInput={(e) => setData('description', e.target.value)}
+                                />
+                            </FioriField>
+
+                            <FioriField label={t('thumbnail')} valueState={valueStateOf(errors.thumbnail)} message={errors.thumbnail}>
+                                <FioriFileUploader
+                                    placeholder={t('chooseFile')}
+                                    accept="image/*"
+                                    valueLabel={data.thumbnail?.name ?? null}
+                                    onSelect={(files) => setData('thumbnail', files[0] ?? null)}
+                                />
+                            </FioriField>
+
+                            <FioriField label="">
+                                <div className={styles.checkStack}>
+                                    <CheckBox
+                                        text={t('aiTranslate')}
+                                        checked={data.is_ai_translate}
+                                        onChange={(e) => setData('is_ai_translate', e.target.checked)}
+                                    />
+                                    <CheckBox text={t('active')} checked={data.is_active} onChange={(e) => setData('is_active', e.target.checked)} />
+                                </div>
+                            </FioriField>
                         </FioriFormGroup>
-                    )}
+
+                        {categoryFields.length > 0 && (
+                            <FioriFormGroup title="หมวดหมู่แอตทริบิวต์เพิ่มเติม (Dynamic Fields)">
+                                {categoryFields.map((field) => {
+                                    const fieldLabel = field.labels[currentLocaleId] || Object.values(field.labels)[0] || field.code;
+                                    const fieldValue = data.additional_data[field.code] ?? '';
+                                    const fieldError = errors[`additional_data.${field.code}` as keyof typeof errors];
+
+                                    return (
+                                        <FioriField
+                                            key={field.id}
+                                            label={fieldLabel}
+                                            required={field.is_required}
+                                            valueState={valueStateOf(fieldError)}
+                                            message={fieldError}
+                                        >
+                                            <CategoryFieldInput
+                                                field={field}
+                                                value={fieldValue}
+                                                onChange={(value) => setData('additional_data', { ...data.additional_data, [field.code]: value })}
+                                                error={fieldError}
+                                            />
+                                        </FioriField>
+                                    );
+                                })}
+                            </FioriFormGroup>
+                        )}
+                    </FioriSmartForm>
                 </div>
 
                 <FioriFormErrorSummary errors={errors} message={t('correctHighlightedFields')} className={styles.errorSummary} />
