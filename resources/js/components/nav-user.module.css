@@ -4,20 +4,24 @@
 }
 
 .popover {
-    width: 16rem;
+    width: 15rem;
 }
 
-.header {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.875rem 1rem;
-}
-
-.headerText {
-    min-width: 0;
+/* centred title, as sap.m.Popover titleAlignment="Center" */
+.popoverHeader {
     display: flex;
     flex-direction: column;
+    align-items: center;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    padding: 0.625rem 1rem;
+    text-align: center;
+}
+
+.popoverHeader .name,
+.popoverHeader .email {
+    max-width: 100%;
 }
 
 .name {
@@ -45,13 +49,6 @@
 
 .list {
     padding: 0.25rem 0;
-}
-
-/* "View profile" row reads as a link (brand colour), like the design */
-.profileItem {
-    --sapList_TextColor: var(--sapLinkColor);
-    --sapContent_NonInteractiveIconColor: var(--sapLinkColor);
-    --sapContent_IconColor: var(--sapLinkColor);
 }
 
 /* ── Mobile: bottom sheet ───────────────────────────────────────── */

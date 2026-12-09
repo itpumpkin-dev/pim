@@ -4,12 +4,13 @@ import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
 import { SmartTable } from '@/components/list-report/smart-table';
+import { ProductAvatar } from '@/components/product-avatar';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/action.js';
 import '@ui5/webcomponents-icons/dist/synchronize.js';
-import { Avatar, Button, FilterGroupItem, Option, Select } from '@ui5/webcomponents-react';
+import { Button, FilterGroupItem, Option, Select } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Body, Caption, HStack, TONE_TEXT } from './marketplace-ui';
@@ -144,9 +145,7 @@ export default function LazadaMasterProducts({ products, shops, filters, totalCa
             minWidth: 260,
             render: (row) => (
                 <HStack gap="0.75rem">
-                    <Avatar shape="Square" size="XS" style={{ width: 40, height: 40, background: 'var(--sapList_HeaderBackground)' }}>
-                        {row.image_url ? <img src={row.image_url} alt="" /> : undefined}
-                    </Avatar>
+                    <ProductAvatar src={row.image_url} />
                     <div>
                         <Body style={{ fontWeight: 600 }}>{row.name || row.seller_sku}</Body>
                         <Caption mono>{row.seller_sku}</Caption>

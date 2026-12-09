@@ -1,6 +1,7 @@
 import { AnalyticalTableNoData } from '@/components/empty-illustration';
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { FioriResponsiveTable, type FioriColumnSort, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ProductAvatar } from '@/components/product-avatar';
 import AppLayout from '@/layouts/app-layout';
 import { useFioriBusy } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -17,7 +18,6 @@ import '@ui5/webcomponents-icons/dist/status-positive.js';
 import '@ui5/webcomponents-icons/dist/table-view.js';
 import {
     AnalyticalTable,
-    Avatar,
     Button,
     DynamicPage,
     DynamicPageHeader,
@@ -502,9 +502,7 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
             sort: sortFor('listing'),
             render: (row) => (
                 <span style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', minWidth: 0, maxWidth: '100%', overflow: 'hidden' }}>
-                    <Avatar shape="Square" size="XS" style={{ width: 40, height: 40, flexShrink: 0, background: 'var(--sapList_HeaderBackground)' }}>
-                        {row.image_url ? <img src={row.image_url} alt="" /> : undefined}
-                    </Avatar>
+                    <ProductAvatar src={row.image_url} />
                     <span style={{ display: 'flex', flexDirection: 'column', gap: '0.125rem', minWidth: 0, overflow: 'hidden' }}>
                         <Text maxLines={2} style={{ fontWeight: 600 }}>
                             {row.name || row.seller_sku || '—'}

@@ -1,0 +1,31 @@
+/*
+ * sap.m.Avatar's showBorder and active state (sap.m.sample.Avatar / AvatarActiveState) —
+ * UI5 Web Components' Avatar has neither. A box-shadow ring, so the avatar keeps its size.
+ */
+.bordered {
+    box-shadow: 0 0 0 0.0625rem var(--sapGroup_ContentBorderColor);
+}
+
+/* pressed while its menu / popover is open: a selection ring with a gap */
+.active,
+.active:hover {
+    opacity: 1;
+    box-shadow:
+        0 0 0 0.125rem var(--sapShell_Background),
+        0 0 0 0.25rem var(--sapSelectedColor);
+}
+
+/* product thumbnail: a square image avatar, fitted inside */
+.product {
+    width: 2.5rem;
+    height: 2.5rem;
+    min-width: 2.5rem;
+    min-height: 2.5rem;
+    flex-shrink: 0;
+}
+
+.product img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}

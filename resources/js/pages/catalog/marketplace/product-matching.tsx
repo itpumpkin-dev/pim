@@ -4,6 +4,7 @@ import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
 import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { ProductAvatar } from '@/components/product-avatar';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
@@ -19,7 +20,6 @@ import '@ui5/webcomponents-icons/dist/overflow.js';
 import '@ui5/webcomponents-icons/dist/show.js';
 import '@ui5/webcomponents-icons/dist/synchronize.js';
 import {
-    Avatar,
     Bar,
     Button,
     Dialog,
@@ -319,9 +319,7 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
 
     const listingCell = (row: ListingRow) => (
         <HStack gap="0.75rem" align="flex-start">
-            <Avatar shape="Square" size="XS" style={{ width: 40, height: 40, flexShrink: 0, background: 'var(--sapList_HeaderBackground)' }}>
-                {row.image_url ? <img src={row.image_url} alt="" /> : undefined}
-            </Avatar>
+            <ProductAvatar src={row.image_url} />
             <div className={pm.cellStack}>
                 <Body style={{ fontWeight: 600 }}>
                     <span className={pm.clamp}>{row.name || row.seller_sku || '—'}</span>
@@ -452,9 +450,7 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
         const ids = `Item ${row.item_id}${row.variant_id ? ` · Var ${row.variant_id}` : ''}`;
         return (
             <div className={pm.gridRow} title={`${name}\n${row.seller_sku ?? '(ไม่มี SKU)'} · ${ids}`}>
-                <Avatar shape="Square" size="XS" style={{ width: 40, height: 40, flexShrink: 0, background: 'var(--sapList_HeaderBackground)' }}>
-                    {row.image_url ? <img src={row.image_url} alt="" /> : undefined}
-                </Avatar>
+                <ProductAvatar src={row.image_url} />
                 <div className={pm.gridStack}>
                     <span className={pm.gridLine} style={{ fontWeight: 600 }}>
                         {name}

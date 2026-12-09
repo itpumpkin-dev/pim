@@ -11,17 +11,26 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
+import avatarStyles from './avatar.module.css';
 import styles from './nav-user.module.css';
 
 /**
  * Profile avatar for the ShellBar `profile` slot. Shows the user's photo
- * when they have one, otherwise their initials.
+ * when they have one, otherwise their initials — with a border, and in the
+ * active state while the User Menu is open (sap.m.sample.AvatarActiveState).
  */
-export function UserAvatar({ user, slot }: { user: User; slot?: string }) {
+export function UserAvatar({ user, slot, active = false }: { user: User; slot?: string; active?: boolean }) {
     const getInitials = useInitials();
 
     return (
-        <Avatar slot={slot} size="XS" initials={user.avatar_url ? undefined : getInitials(user.name)} accessibleName={user.name}>
+        <Avatar
+            slot={slot}
+            size="XS"
+            initials={user.avatar_url ? undefined : getInitials(user.name)}
+            accessibleName={user.name}
+            className={`${avatarStyles.bordered}${active ? ` ${avatarStyles.active}` : ''}`}
+            accessibilityAttributes={{ hasPopup: 'menu' }}
+        >
             {user.avatar_url ? <img src={user.avatar_url} alt={user.name} /> : null}
         </Avatar>
     );
@@ -37,8 +46,8 @@ type MenuAction = 'profile' | 'settings' | 'logout';
 
 /**
  * User menu opened from the ShellBar avatar.
- *  - Desktop: a dropdown under the avatar: avatar + name + email header,
- *    "View profile" (link-coloured), Settings, then Log out.
+ *  - Desktop: a Popover under the avatar like sap.m.sample.AvatarActiveState —
+ *    arrow, centred name + email title, one list: View profile, Settings, Log out.
  *  - Mobile (< 768px): a bottom sheet sliding up from the screen edge with a
  *    drag handle, centred avatar/name and a "View profile" link.
  * Built from UI5 parts (Popover, Avatar, List) because UI5's UserMenu can't
@@ -97,8 +106,14 @@ export function NavUserMenu({ open, opener, onClose }: NavUserMenuProps) {
         if (action) run(action);
     };
 
-    const avatar = (size: 'S' | 'L') => (
-        <Avatar size={size} initials={user.avatar_url ? undefined : getInitials(user.name)} colorScheme="Accent6" accessibleName={user.name}>
+    const avatar = (size: 'L') => (
+        <Avatar
+            size={size}
+            initials={user.avatar_url ? undefined : getInitials(user.name)}
+            colorScheme="Accent6"
+            accessibleName={user.name}
+            className={avatarStyles.bordered}
+        >
             {user.avatar_url ? <img src={user.avatar_url} alt={user.name} /> : null}
         </Avatar>
     );
@@ -148,30 +163,34 @@ export function NavUserMenu({ open, opener, onClose }: NavUserMenuProps) {
                 )}
 
             {!isMobile && (
+                // sap.m.sample.AvatarActiveState: a Popover under the (active) avatar, its arrow
+                // pointing at it, a centred title and one list of menu items with separators
                 <Popover
                     className={styles.popover}
                     open={open && !!opener}
                     opener={opener ?? undefined}
                     onClose={onClose}
                     placement="Bottom"
-                    horizontalAlign="End"
-                    hideArrow
+                    horizontalAlign="Center"
                     accessibleName={user.name}
-                >
-                    <div className={styles.header}>
-                        {avatar('S')}
-                        <div className={styles.headerText}>
+                    header={
+                        <div className={styles.popoverHeader}>
                             <span className={styles.name}>{user.name}</span>
                             <span className={styles.email}>{user.email}</span>
                         </div>
-                    </div>
-                    <List separators="None" className={styles.list} onItemClick={onItemClick}>
-                        <ListItemStandard icon="person-placeholder" data-action="profile" className={styles.profileItem}>
+                    }
+                >
+                    <List separators="All" onItemClick={onItemClick}>
+                        <ListItemStandard icon="person-placeholder" data-action="profile">
                             {t('viewProfile')}
                         </ListItemStandard>
+                        <ListItemStandard icon="action-settings" data-action="settings">
+                            {t('settings')}
+                        </ListItemStandard>
+                        <ListItemStandard icon="log" data-action="logout">
+                            {t('logout')}
+                        </ListItemStandard>
                     </List>
-                    <div className={styles.divider} role="separator" />
-                    {settingsAndLogout}
                 </Popover>
             )}
 

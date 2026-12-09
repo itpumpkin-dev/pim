@@ -1,3 +1,4 @@
+import avatarStyles from '@/components/avatar.module.css';
 import { FioriPdfViewer } from '@/components/fiori-pdf-viewer';
 import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
 import { HistoryPanel } from '@/components/history-panel';
@@ -424,11 +425,11 @@ export default function ProductShow({
                 className={styles.objectPage}
                 image={
                     headerImage ? (
-                        <Avatar size="L" shape="Square">
+                        <Avatar size="L" shape="Square" className={avatarStyles.bordered}>
                             <img src={headerImage} alt={product.sku} />
                         </Avatar>
                     ) : (
-                        <Avatar size="L" shape="Square" icon="product" colorScheme="Placeholder" />
+                        <Avatar size="L" shape="Square" icon="product" colorScheme="Placeholder" className={avatarStyles.bordered} />
                     )
                 }
                 onSelectedSectionChange={(e) => {

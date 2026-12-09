@@ -78,7 +78,7 @@ export function AppSidebarHeader({ slot }: { slot?: string }) {
                 showNotifications
                 notificationsCount={unread > 0 ? (unread > 99 ? '99+' : String(unread)) : undefined}
                 onNotificationsClick={(e) => toggle('notifications', e.detail.targetRef)}
-                profile={auth.user ? <UserAvatar user={auth.user} /> : undefined}
+                profile={auth.user ? <UserAvatar user={auth.user} active={popup?.kind === 'user'} /> : undefined}
                 onProfileClick={(e) => toggle('user', e.detail.targetRef)}
             >
                 <ShellBarItem

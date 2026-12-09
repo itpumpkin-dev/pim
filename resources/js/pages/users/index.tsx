@@ -1,3 +1,4 @@
+import avatarStyles from '@/components/avatar.module.css';
 import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
 import { useInitials } from '@/hooks/use-initials';
 import AppLayout from '@/layouts/app-layout';
@@ -54,7 +55,12 @@ export default function UsersIndex({ users }: { users: User[] }) {
                 const src = avatarSrc(user);
                 return (
                     <FlexBox alignItems="Center" style={{ gap: '0.75rem' }}>
-                        <Avatar size="XS" initials={src ? undefined : getInitials(user.name)} accessibleName={user.name}>
+                        <Avatar
+                            size="XS"
+                            initials={src ? undefined : getInitials(user.name)}
+                            accessibleName={user.name}
+                            className={avatarStyles.bordered}
+                        >
                             {src && <img src={src} alt={user.name} />}
                         </Avatar>
                         <span style={{ fontWeight: 600, color: 'var(--sapTextColor)' }}>{user.name}</span>
