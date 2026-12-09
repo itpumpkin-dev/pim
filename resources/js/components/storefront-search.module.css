@@ -1,0 +1,13 @@
+/* Takes the space between the brand and the shell actions, capped so it
+   reads as a field, not a banner. */
+.slot {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    justify-content: center;
+}
+
+.search {
+    width: 100%;
+    max-width: 36rem;
+}

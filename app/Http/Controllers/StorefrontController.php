@@ -47,7 +47,17 @@ class StorefrontController extends Controller
         // leaks out to an English/Chinese one, or vice versa.
         $localeCode = app()->getLocale();
 
-        $payload = Cache::remember(
+        return Inertia::render('home', $this->homePayload($localeCode));
+    }
+
+    /**
+     * The Home payload (products shown on Home, their categories, top viewed),
+     * cached per storefront version + locale. Also the source of the product
+     * page's shell-bar search index, so both pages search the same set.
+     */
+    private function homePayload(string $localeCode): array
+    {
+        return Cache::remember(
             'storefront:home:v'.Product::storefrontVersion().':'.$localeCode,
             self::CACHE_TTL_SECONDS,
             function () use ($localeCode) {
@@ -75,8 +85,22 @@ class StorefrontController extends Controller
                 ];
             }
         );
+    }
 
-        return Inertia::render('home', $payload);
+    /**
+     * Search index for the product page's shell-bar search: only what Home
+     * shows, and only the fields the search looks at (no prices / long text).
+     */
+    private function searchIndex(string $localeCode): array
+    {
+        $home = $this->homePayload($localeCode);
+
+        return [
+            'searchProducts' => array_map(
+                fn (array $product) => Arr::only($product, ['id', 'sku', 'name', 'brand', 'category']),
+                $home['products']
+            ),
+        ];
     }
 
     /**
@@ -116,22 +140,24 @@ class StorefrontController extends Controller
         // the public (served a payload computed for a restricted viewer).
         // This is the same risk home() sidesteps by never taking a $viewer
         // at all, per its class docblock.
-        if (!$viewer) {
-            return Inertia::render('products/show', Cache::remember(
+        if (! $viewer) {
+            $payload = Cache::remember(
                 'storefront:product:'.$id.':v'.Product::storefrontVersion().':'.$localeCode,
                 self::CACHE_TTL_SECONDS,
                 fn () => $this->buildShowPayload($id, $localeCode, null)
-            ));
+            );
+        } else {
+            $payload = $this->buildShowPayload($id, $localeCode, $viewer);
         }
 
-        return Inertia::render('products/show', $this->buildShowPayload($id, $localeCode, $viewer));
+        return Inertia::render('products/show', $payload + $this->searchIndex($localeCode));
     }
 
     private function buildShowPayload(int $id, string $localeCode, ?User $viewer): array
     {
         $product = Product::where('id', $id)->where('show_on_home', true)->where('type', 'simple')->first();
 
-        if (!$product) {
+        if (! $product) {
             return [
                 'id' => $id,
                 'product' => null,

@@ -147,3 +147,25 @@ export function scaleBentoItems<T>(
 export function gridArea(x: number, y: number, w: number, h: number) {
     return { gridColumn: `${x + 1} / span ${w}`, gridRow: `${y + 1} / span ${h}` };
 }
+
+/**
+ * Two-tone colouring for flat tiles: tiles that share an edge get different
+ * tones wherever possible (greedy, in placement order), so a gap-less grid
+ * still reads as separate tiles. Returns 0 / 1 per rect, same order.
+ */
+export function assignBentoTones(rects: { x: number; y: number; w: number; h: number }[]): (0 | 1)[] {
+    const overlaps = (a0: number, a1: number, b0: number, b1: number) => a0 < b1 && b0 < a1;
+    const touches = (a: (typeof rects)[number], b: (typeof rects)[number]) =>
+        ((a.x + a.w === b.x || b.x + b.w === a.x) && overlaps(a.y, a.y + a.h, b.y, b.y + b.h)) ||
+        ((a.y + a.h === b.y || b.y + b.h === a.y) && overlaps(a.x, a.x + a.w, b.x, b.x + b.w));
+
+    const tones: (0 | 1)[] = [];
+    rects.forEach((rect, i) => {
+        const clash = [0, 0];
+        for (let j = 0; j < i; j++) {
+            if (touches(rect, rects[j])) clash[tones[j]] += 1;
+        }
+        tones.push(clash[0] === clash[1] ? ((i % 2) as 0 | 1) : clash[0] < clash[1] ? 0 : 1);
+    });
+    return tones;
+}

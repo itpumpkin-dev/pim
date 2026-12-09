@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeBentoLayout, findBentoGaps, gridArea, packBento, scaleBentoItems, type BentoItem } from './bento';
+import { assignBentoTones, computeBentoLayout, findBentoGaps, gridArea, packBento, scaleBentoItems, type BentoItem } from './bento';
 
 describe('packBento', () => {
     it('places a single item at the origin', () => {
@@ -119,5 +119,31 @@ describe('gridArea', () => {
 
     it('offsets correctly for a non-origin position', () => {
         expect(gridArea(2, 1, 1, 1)).toEqual({ gridColumn: '3 / span 1', gridRow: '2 / span 1' });
+    });
+});
+
+describe('assignBentoTones', () => {
+    it('gives tiles that share an edge different tones', () => {
+        // [A][B]
+        // [C][D]
+        const rects = [
+            { x: 0, y: 0, w: 2, h: 2 },
+            { x: 2, y: 0, w: 2, h: 2 },
+            { x: 0, y: 2, w: 2, h: 2 },
+            { x: 2, y: 2, w: 2, h: 2 },
+        ];
+        const [a, b, c, d] = assignBentoTones(rects);
+        expect(a).not.toBe(b);
+        expect(a).not.toBe(c);
+        expect(b).not.toBe(d);
+        expect(c).not.toBe(d);
+    });
+
+    it('treats corner-only contact as not touching', () => {
+        const tones = assignBentoTones([
+            { x: 0, y: 0, w: 1, h: 1 },
+            { x: 1, y: 1, w: 1, h: 1 },
+        ]);
+        expect(tones).toHaveLength(2);
     });
 });

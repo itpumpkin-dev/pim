@@ -238,3 +238,8 @@
         grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 }
+
+/* the sticky shell bar must not cover the list heading after "scroll to results" */
+.productList {
+    scroll-margin-top: calc(57px + 1rem);
+}

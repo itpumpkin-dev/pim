@@ -3,6 +3,7 @@ import LocaleDropdown from '@/components/locale-dropdown';
 import { LocaleSwitchOverlay } from '@/components/locale-switch-overlay';
 import { ProductCard } from '@/components/product-card';
 import SplashScreen from '@/components/splash-screen';
+import { productMatchesSearch, StorefrontSearch } from '@/components/storefront-search';
 import { productCsvHeaders, productToCsvRow, type IconType, type Product } from '@/data/products';
 import { reloadStorefrontLists, useStorefrontWatcher } from '@/hooks/use-storefront-watcher';
 import { getCategoryIconName } from '@/lib/category-icon';
@@ -20,7 +21,7 @@ import '@ui5/webcomponents-icons/dist/slim-arrow-left.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/tag.js';
 import '@ui5/webcomponents-icons/dist/tools-opportunity.js';
-import { Button, Icon, Input, Text, Title } from '@ui5/webcomponents-react';
+import { Button, Icon, Text, Title } from '@ui5/webcomponents-react';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -219,6 +220,7 @@ export default function Home({
     const [search, setSearch] = useState('');
     const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE);
     const loadMoreRef = useRef<HTMLDivElement | null>(null);
+    const productListRef = useRef<HTMLDivElement | null>(null);
     const [showSplash, setShowSplash] = useState(true);
     const [splashExiting, setSplashExiting] = useState(false);
 
@@ -250,7 +252,7 @@ export default function Home({
         const query = search.trim().toLowerCase();
         return products.filter((product) => {
             const matchesCategory = !selectedCategory || product.category === selectedCategory;
-            const matchesQuery = !query || product.name.toLowerCase().includes(query) || product.category.toLowerCase().includes(query);
+            const matchesQuery = !query || productMatchesSearch(product, query);
             return matchesCategory && matchesQuery;
         });
     }, [products, selectedCategory, search]);
@@ -280,6 +282,15 @@ export default function Home({
     }, [filtered.length, visibleCount]);
 
     const visible = useMemo(() => filtered.slice(0, visibleCount), [filtered, visibleCount]);
+
+    const scrollToProducts = () => productListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    const pickCategory = (category: string) => {
+        setSearch('');
+        setSelectedCategory(category);
+        trackEvent({ eventType: 'category_select', category });
+        scrollToProducts();
+    };
 
     const handleExport = () => {
         const filename = `products-${selectedCategory ?? 'all'}.csv`;
@@ -337,7 +348,14 @@ export default function Home({
                     </span>
                 </Link>
 
-                <div style={{ flex: 1 }} />
+                <StorefrontSearch
+                    value={search}
+                    onChange={setSearch}
+                    products={products}
+                    categories={categories}
+                    onPickCategory={pickCategory}
+                    onSubmit={scrollToProducts}
+                />
 
                 <div className={styles.shellActions}>
                     <LocaleDropdown />
@@ -368,7 +386,7 @@ export default function Home({
                     />
                 </div>
 
-                <div>
+                <div ref={productListRef} className={styles.productList}>
                     <div
                         style={{
                             display: 'flex',
@@ -386,16 +404,10 @@ export default function Home({
                             <Text style={{ color: 'var(--sapContent_LabelColor)' }}>
                                 {t('totalItems', { count: filtered.length })}
                                 {selectedCategory && t('categoryFilterSuffix', { category: selectedCategory })}
+                                {search.trim() && t('searchFilterSuffix', { query: search.trim() })}
                             </Text>
                         </div>
                         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-                            <Input
-                                placeholder={t('searchPlaceholder')}
-                                accessibleName={t('searchPlaceholder')}
-                                value={search}
-                                onInput={(event) => setSearch(event.target.value)}
-                                icon={<Icon name="search" />}
-                            />
                             <Button icon="download" onClick={handleExport} disabled={filtered.length === 0}>
                                 {selectedCategory ? t('exportCategory') : t('exportAll')}
                             </Button>

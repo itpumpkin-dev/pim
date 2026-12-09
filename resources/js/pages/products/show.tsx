@@ -4,11 +4,12 @@ import LocaleDropdown from '@/components/locale-dropdown';
 import { LocaleSwitchOverlay } from '@/components/locale-switch-overlay';
 import { PRODUCT_STATUS_TAG_DESIGN, PRODUCT_TAG_DESIGN, ProductCard } from '@/components/product-card';
 import { RouteTopProgressBar } from '@/components/route-top-progress-bar';
+import { StorefrontSearch, type SearchableProduct } from '@/components/storefront-search';
 import { currency, productImageUrl, type IconType, type Product } from '@/data/products';
 import { useResolvedAppearance } from '@/hooks/use-appearance';
 import { useElementWidth } from '@/hooks/use-element-width';
 import { useStorefrontWatcher } from '@/hooks/use-storefront-watcher';
-import { computeBentoLayout, findBentoGaps, gridArea, packBento, scaleBentoItems, type BentoItem } from '@/lib/bento';
+import { assignBentoTones, computeBentoLayout, findBentoGaps, gridArea, packBento, scaleBentoItems, type BentoItem } from '@/lib/bento';
 import { getCategoryIconName } from '@/lib/category-icon';
 import { isProductStatus, PRODUCT_STATUS_CHIP_COLORS, PRODUCT_STATUS_LABEL_KEYS } from '@/lib/product-status';
 import { useProductTagLabel } from '@/lib/product-tag';
@@ -44,20 +45,22 @@ const StorefrontIcon = sapIcon('retail-store');
 const PaletteIcon = sapIcon('palette');
 const TuneIcon = sapIcon('customize');
 
-/** rotating palette for small fact tiles, so the grid reads as a lively mosaic instead of one flat color */
-const STAT_VARIANTS = [styles.statVariant0, styles.statVariant1, styles.statVariant2, styles.statVariant3, styles.statVariant4, styles.statVariant5];
-
 /** feature-highlight badge accents (was MUI success / info / secondary / warning) */
 const FEATURE_ACCENTS = ['var(--sapPositiveColor)', 'var(--sapInformativeColor)', 'var(--sapAccentColor9)', 'var(--sapCriticalColor)'];
 
+/** gives a tile its grey tone (.toneA / .toneB) and its React key */
+function withTone(tile: React.ReactElement, tone: 0 | 1, key: string) {
+    const el = tile as React.ReactElement<{ className?: string }>;
+    return cloneElement(el, { key, className: cx(el.props.className, tone ? styles.toneB : styles.toneA) });
+}
+
 /** small icon + value + label tile, used both for real facts (brand/category/color) and for filling leftover grid gaps */
-function factCell(area: GridArea, variantIndex: number, FactIcon: IconType, value: string, label: string, h = 2) {
+function factCell(area: GridArea, FactIcon: IconType, value: string, label: string, h = 2) {
     const compact = h <= 1;
-    const variant = STAT_VARIANTS[variantIndex % STAT_VARIANTS.length];
 
     if (compact) {
         return (
-            <div style={area} className={cx(styles.cell, styles.factCompact, variant)}>
+            <div style={area} className={cx(styles.cell, styles.factCompact)}>
                 <FactIcon fontSize="small" className={styles.factIcon} />
                 <span className={cx(styles.factCompactValue, styles.noWrap)}>{value}</span>
             </div>
@@ -65,7 +68,7 @@ function factCell(area: GridArea, variantIndex: number, FactIcon: IconType, valu
     }
 
     return (
-        <div style={area} className={cx(styles.cell, styles.fact, variant)}>
+        <div style={area} className={cx(styles.cell, styles.fact)}>
             <FactIcon fontSize="medium" className={styles.factIcon} />
             <span className={cx(styles.factValue, styles.noWrap)}>{value}</span>
             <span className={cx(styles.factLabel, styles.noWrap)}>{label}</span>
@@ -73,12 +76,22 @@ function factCell(area: GridArea, variantIndex: number, FactIcon: IconType, valu
     );
 }
 
-export default function ProductShow({ product, related }: { product: Product | null; related: Product[] }) {
+export default function ProductShow({
+    product,
+    related,
+    searchProducts = [],
+}: {
+    product: Product | null;
+    related: Product[];
+    /** Home's products — the shell-bar search looks only through these */
+    searchProducts?: SearchableProduct[];
+}) {
     const { auth } = usePage<SharedData>().props;
     const tagLabel = useProductTagLabel();
     const { t } = useTranslation();
     const { resolved: mode } = useResolvedAppearance();
     const [imageFailed, setImageFailed] = useState(false);
+    const [search, setSearch] = useState('');
     const { ref: bentoRef, width: bentoWidth } = useElementWidth<HTMLDivElement>();
 
     useStorefrontWatcher(({ id, enabled }) => {
@@ -110,6 +123,8 @@ export default function ProductShow({ product, related }: { product: Product | n
                     PIM <span className={styles.brandAccent}>Pumpkin</span>
                 </span>
             </Link>
+            {/* products only: a hit (or Enter → the first match) opens that product page directly */}
+            <StorefrontSearch value={search} onChange={setSearch} products={searchProducts} />
             <div className={styles.toolbarActions}>
                 <LocaleDropdown />
                 <AppearanceToggleDropdown />
@@ -165,12 +180,10 @@ export default function ProductShow({ product, related }: { product: Product | n
                 </div>
             </div>
             <div className={styles.heroActions}>
-                <Button design="Emphasized" icon="edit" className={styles.pillButton}>
+                <Button design="Emphasized" icon="edit">
                     {t('productDetail.editInfo')}
                 </Button>
-                <Button icon="print" className={styles.ghostButton}>
-                    {t('productDetail.printInfo')}
-                </Button>
+                <Button icon="print">{t('productDetail.printInfo')}</Button>
             </div>
         </div>
     );
@@ -230,15 +243,15 @@ export default function ProductShow({ product, related }: { product: Product | n
     );
 
     const priceRender = (area: GridArea) => (
-        <div style={area} className={cx(styles.cell, styles.stat, styles.price)}>
+        <div style={area} className={cx(styles.cell, styles.stat)}>
             <Ui5Icon name="money-bills" className={styles.statIcon} />
             <span className={styles.statValue}>{currency(product.price)}</span>
-            <span className={cx(styles.statCaption, styles.statCaptionStrong)}>ราคาต่อหน่วย</span>
+            <span className={styles.statCaption}>ราคาต่อหน่วย</span>
         </div>
     );
 
     const packagingRender = (area: GridArea) => (
-        <div style={area} className={cx(styles.cell, styles.stat, styles.packaging)}>
+        <div style={area} className={cx(styles.cell, styles.stat)}>
             <Ui5Icon name="product" className={cx(styles.statIcon, styles.statIconMuted)} />
             <span className={styles.statValue}>
                 {product.packQty}
@@ -253,7 +266,7 @@ export default function ProductShow({ product, related }: { product: Product | n
     );
 
     const discountRender = (area: GridArea) => (
-        <div style={area} className={cx(styles.cell, styles.stat, styles.discount)}>
+        <div style={area} className={cx(styles.cell, styles.stat)}>
             <Ui5Icon name="tag" className={cx(styles.statIcon, styles.discountIcon)} />
             <div className={styles.discountTitle}>ส่วนลดตามจำนวนสั่งซื้อ</div>
             <p className={cx(styles.discountNote, styles.clamp3)}>{product.discountNote}</p>
@@ -292,13 +305,13 @@ export default function ProductShow({ product, related }: { product: Product | n
         w: 2,
         h: 2,
         weight: 2,
-        data: { key: 'brand', type: 'info', render: (area) => factCell(area, 0, StorefrontIcon, product.brand, t('productDetail.brand')) },
+        data: { key: 'brand', type: 'info', render: (area) => factCell(area, StorefrontIcon, product.brand, t('productDetail.brand')) },
     });
     cells.push({
         w: 2,
         h: 2,
         weight: 2,
-        data: { key: 'category', type: 'info', render: (area) => factCell(area, 1, Icon, product.category, t('productDetail.category')) },
+        data: { key: 'category', type: 'info', render: (area) => factCell(area, Icon, product.category, t('productDetail.category')) },
     });
 
     if (product.color) {
@@ -307,7 +320,7 @@ export default function ProductShow({ product, related }: { product: Product | n
             w: 2,
             h: 2,
             weight: 2,
-            data: { key: 'color', type: 'info', render: (area) => factCell(area, 2, PaletteIcon, color, 'สี') },
+            data: { key: 'color', type: 'info', render: (area) => factCell(area, PaletteIcon, color, 'สี') },
         });
     }
 
@@ -330,6 +343,8 @@ export default function ProductShow({ product, related }: { product: Product | n
     const { placed, grid } = packBento(scaled, cols);
     const maxY = placed.reduce((m, p) => Math.max(m, p.y + p.h), 0);
     const gaps = findBentoGaps(grid, cols, maxY);
+    // touching tiles get alternating grey tones (flat Fiori tiles, see .bento in show.module.css)
+    const tones = assignBentoTones([...placed, ...gaps]);
 
     const fillerPool: { label: string; value: string }[] =
         Object.keys(product.specs).length > 0
@@ -355,20 +370,18 @@ export default function ProductShow({ product, related }: { product: Product | n
                 </Button>
 
                 <div ref={bentoRef} className={styles.bento} style={{ gridTemplateColumns: `repeat(${cols}, 1fr)`, gridAutoRows: `${rowH}px` }}>
-                    {placed.map((p) => cloneElement(p.data.render(gridArea(p.x, p.y, p.w, p.h)), { key: p.data.key }))}
+                    {placed.map((p, index) => withTone(p.data.render(gridArea(p.x, p.y, p.w, p.h)), tones[index], p.data.key))}
                     {gaps.map((g, index) =>
-                        cloneElement(
+                        withTone(
                             factCell(
                                 gridArea(g.x, g.y, g.w, g.h),
-                                index,
                                 TuneIcon,
                                 fillerPool[index % fillerPool.length].value,
                                 fillerPool[index % fillerPool.length].label,
                                 g.h,
                             ),
-                            {
-                                key: `gap-${g.x}-${g.y}`,
-                            },
+                            tones[placed.length + index],
+                            `gap-${g.x}-${g.y}`,
                         ),
                     )}
                 </div>
