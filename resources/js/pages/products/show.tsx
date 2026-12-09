@@ -310,7 +310,7 @@ export default function ProductShow({
     cells.push({ w: 3, h: 4, weight: 4, data: { key: 'product-photo', type: 'product', render: productRender } });
 
     if (hasVideo) {
-        cells.push({ w: 4, h: 4, weight: 4, data: { key: 'video', type: 'video', render: videoRender } });
+        cells.push({ w: 4, h: 6, weight: 4, data: { key: 'video', type: 'video', render: videoRender } });
     }
 
     if (product.canViewPricing !== false) {
@@ -355,7 +355,7 @@ export default function ProductShow({
         });
     });
 
-    const narrowHeights: Partial<Record<CellType, number>> = { hero: 6, spec: 8, product: 5, video: 5 };
+    const narrowHeights: Partial<Record<CellType, number>> = { hero: 6, spec: 8, product: 5, video: 6 };
     const { cols, rowH } = computeBentoLayout(bentoWidth);
     const scaled = scaleBentoItems(cells, cols, (item) => narrowHeights[item.data.type]);
     const { placed, grid } = packBento(scaled, cols);
