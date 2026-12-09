@@ -20,6 +20,7 @@
     --_ui5_dynamic_page_header_padding_M: 0 2rem 0.25rem;
     --_ui5_dynamic_page_header_padding_L: 0 2rem 0.25rem;
     --_ui5_dynamic_page_header_padding_XL: 0 3rem 0.25rem;
+    --_ui5_dynamic_page_header-box-shadow: none;
 }
 
 /* one slim title line (page name + actions) like the SAP sample apps' page bar, instead of
