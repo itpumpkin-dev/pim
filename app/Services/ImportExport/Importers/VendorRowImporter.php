@@ -5,6 +5,8 @@ namespace App\Services\ImportExport\Importers;
 use App\Models\Currency;
 use App\Models\ImportConfig;
 use App\Models\Vendor;
+use App\Models\VendorBusinessType;
+use App\Models\VendorPaymentType;
 use App\Models\VendorTranslation;
 use App\Services\ImportExport\Importers\Concerns\WritesLocalizedTranslation;
 use App\Services\ImportExport\RowImportException;
@@ -72,8 +74,20 @@ class VendorRowImporter implements RowImporterInterface
 
     /** BusinessTypeName / VendType → vendors.vendor_group */
     public const VENDOR_GROUP = [
-        'ในประเทศ' => 'domestic', 'localvend' => 'domestic',
-        'ต่างประเทศ' => 'foreign', 'importvend' => 'foreign',
+        'ในประเทศ' => 'domestic', 'localvend' => 'domestic', 'localdirectvend' => 'domestic',
+        'ต่างประเทศ' => 'foreign', 'importvend' => 'foreign', 'importdirectvend' => 'foreign',
+    ];
+
+    /**
+     * ช่องที่ฟอร์มเวนเดอร์บังคับกรอก (VendorController::validatePayload) — เวนเดอร์ใหม่ที่ไม่มีค่าเหล่านี้
+     * ยังนำเข้าได้ (ไฟล์ ERP บางแถวไม่มีจริง) แต่ได้คำเตือน จะได้รู้ว่าต้องไปกรอกเพิ่มในหน้าแก้ไข
+     */
+    private const FORM_REQUIRED = [
+        'VendType' => 'vendor_type',
+        'BusinessTypeId' => 'business_type_code',
+        'InvName' => 'invoice_name',
+        'PaymentId' => 'payment_code',
+        'CurrId' => 'currency_id',
     ];
 
     /** รหัสสกุลเงินของ ERP ที่ไม่ตรงกับ ISO ในตาราง currencies (เหมือน seed เดิมของ vendors) */
@@ -137,8 +151,15 @@ class VendorRowImporter implements RowImporterInterface
             $warnings[] = "Unknown BusinessTypeName/VendType '{$groupKey}' — vendor_group left unchanged";
         }
 
-        if ($values['default_price_term'] !== '' && ! in_array($values['default_price_term'], Vendor::PRICE_TERMS, true)) {
-            $warnings[] = "PaymentName '{$values['default_price_term']}' is not one of ".implode('/', Vendor::PRICE_TERMS);
+        if ($values['vendor_type'] !== '' && ! array_key_exists($values['vendor_type'], Vendor::VENDOR_TYPES)) {
+            $warnings[] = "VendType '{$values['vendor_type']}' is not one of ".implode('/', array_keys(Vendor::VENDOR_TYPES));
+        }
+        // codes the "งานตั้งค่าข้อมูลด้านเวนเดอร์" masters don't know yet still import — add them there
+        if ($values['business_type_code'] !== '' && ! in_array($values['business_type_code'], $this->codes(VendorBusinessType::class), true)) {
+            $warnings[] = "BusinessTypeId '{$values['business_type_code']}' is not in the vendor business types (".implode('/', $this->codes(VendorBusinessType::class)).')';
+        }
+        if ($values['payment_code'] !== '' && ! in_array($values['payment_code'], $this->codes(VendorPaymentType::class), true)) {
+            $warnings[] = "PaymentId '{$values['payment_code']}' is not in the vendor payment types (".implode('/', $this->codes(VendorPaymentType::class)).')';
         }
 
         // VendLat/VendLong = 0 ใน ERP แปลว่าไม่ได้กรอก
@@ -171,6 +192,13 @@ class VendorRowImporter implements RowImporterInterface
 
         $vendor = Vendor::updateOrCreate(['code' => $code], $attributes);
 
+        if ($vendor->wasRecentlyCreated) {
+            $missing = array_keys(array_filter(self::FORM_REQUIRED, fn ($field) => blank($vendor->{$field})));
+            if ($missing !== []) {
+                $warnings[] = 'New vendor without '.implode(', ', $missing).' — required on the vendor form, fill them in there';
+            }
+        }
+
         // VendName = ชื่อไทย (ภาษาของคอลัมน์ name ตาม convention), VendEName = ชื่ออังกฤษ —
         // เขียนอังกฤษก่อน AI translate (ถ้าเปิด) จะได้ไม่ไปแปลทับชื่ออังกฤษจริงจาก ERP
         $englishName = $cell('VendEName');
@@ -180,6 +208,18 @@ class VendorRowImporter implements RowImporterInterface
         $this->writeLocalizedTranslation(VendorTranslation::class, 'vendor_id', $vendor->id, $name, self::RAW_COLUMN_LOCALE, (bool) $config->ai_translate);
 
         return $warnings;
+    }
+
+    /** @var array<class-string, array<int, string>> */
+    private array $codeCache = [];
+
+    /**
+     * @param  class-string<VendorBusinessType|VendorPaymentType>  $model
+     * @return array<int, string>
+     */
+    private function codes(string $model): array
+    {
+        return $this->codeCache[$model] ??= $model::ordered()->pluck('code')->all();
     }
 
     private function number(string $value, string $column, array &$warnings, bool $integer = false): string
@@ -196,5 +236,4 @@ class VendorRowImporter implements RowImporterInterface
 
         return $integer ? (string) (int) $clean : $clean;
     }
-
 }

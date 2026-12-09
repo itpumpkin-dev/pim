@@ -5,6 +5,7 @@ namespace App\Services\ImportExport\Exporters;
 use App\Models\ExportConfig;
 use App\Models\Locale;
 use App\Models\Vendor;
+use App\Models\VendorBusinessType;
 use App\Services\ImportExport\Importers\VendorRowImporter;
 
 /**
@@ -25,6 +26,7 @@ class VendorRowExporter implements RowExporterInterface
         $groupName = ['domestic' => 'ในประเทศ', 'foreign' => 'ต่างประเทศ'];
         $groupType = ['domestic' => 'LocalVend', 'foreign' => 'ImportVend'];
         $str = fn ($value): string => $value === null ? '' : (string) $value;
+        $businessTypeName = VendorBusinessType::pluck('name', 'code');
 
         // lazy() ไม่ใช่ cursor() — cursor() ข้าม eager load ทำให้ currency/translations query ทีละแถว
         foreach (Vendor::with('currency')->orderBy('code')->lazy(500) as $vendor) {
@@ -49,7 +51,7 @@ class VendorRowExporter implements RowExporterInterface
                 'CreditLimit' => $str($vendor->credit_limit),
                 'CurrId' => $str($vendor->currency?->code),
                 'BusinessTypeId' => $vendor->business_type_code ?: $vendorType,
-                'BusinessTypeName' => $groupName[$vendor->vendor_group] ?? '',
+                'BusinessTypeName' => $businessTypeName[$vendor->business_type_code ?: $vendorType] ?? ($groupName[$vendor->vendor_group] ?? ''),
                 'RevisionNo' => $str($vendor->erp_revision_no),
             ]);
         }

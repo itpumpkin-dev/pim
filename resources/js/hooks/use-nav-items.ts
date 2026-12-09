@@ -125,9 +125,27 @@ export function useMainNavItems(): NavItem[] {
                                 permission: 'product_grades.list_product_grades',
                             },
                             {
-                                title: t('vendors'),
-                                url: '/catalog/vendors',
-                                permission: 'vendors.list_vendors',
+                                // งานตั้งค่าข้อมูลด้านเวนเดอร์ — a group nested in มาสเตอร์: app-sidebar lifts it to its own
+                                // item (SideNavigation has only 2 levels), shown indented and only while มาสเตอร์ is open
+                                title: t('vendorGroup'),
+                                icon: 'supplier', // the collapsed rail shows only icons
+                                items: [
+                                    {
+                                        title: t('vendorCreate'),
+                                        url: '/catalog/vendors',
+                                        permission: 'vendors.list_vendors',
+                                    },
+                                    {
+                                        title: t('vendorPaymentTypes'),
+                                        url: '/catalog/vendor-payment-types',
+                                        permission: 'vendor_payment_types.list_vendor_payment_types',
+                                    },
+                                    {
+                                        title: t('vendorBusinessTypes'),
+                                        url: '/catalog/vendor-business-types',
+                                        permission: 'vendor_business_types.list_vendor_business_types',
+                                    },
+                                ],
                             },
                             {
                                 title: t('currencies'),

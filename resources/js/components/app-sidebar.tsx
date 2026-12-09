@@ -28,6 +28,7 @@ import '@ui5/webcomponents-icons/dist/product.js';
 import '@ui5/webcomponents-icons/dist/retail-store.js';
 import '@ui5/webcomponents-icons/dist/role.js';
 import '@ui5/webcomponents-icons/dist/settings.js';
+import '@ui5/webcomponents-icons/dist/supplier.js';
 import '@ui5/webcomponents-icons/dist/switch-classes.js';
 import '@ui5/webcomponents-icons/dist/tag.js';
 import '@ui5/webcomponents-icons/dist/task.js';
@@ -64,6 +65,10 @@ addCustomCSS(
 );
 const POPUP_WRAP_CSS = `:host([in-popover]) .ui5-sn-item-text { white-space: normal; overflow-wrap: anywhere; }
     :host([in-popover]) .ui5-sn-item { height: auto; padding-block: 0.375rem; }`;
+// a branch nested one level deeper than SideNavigation allows (มาสเตอร์ > เวนเดอร์ > …, lifted by toItems)
+// is indented under the item it belongs to — not in the collapsed rail's popup, which lists one item only
+const NESTED_ITEM_CSS = `:host([data-nested]:not([in-popover]):not([side-nav-collapsed])) .ui5-sn-item.ui5-sn-item-level1 { padding-inline-start: 1rem; }`;
+const NESTED_SUB_CSS = `:host([data-nested]:not([in-popover]):not([side-nav-collapsed])) .ui5-sn-item.ui5-sn-item-level2 { padding-inline-start: calc(var(--_ui5_side_navigation_group_icon_width) + 1rem); }`;
 // sample look: top-level items (icon + text) in bold dark text, sub-items in grey — a selected
 // or pressed sub-item turns dark again so it still stands out
 addCustomCSS(
@@ -73,11 +78,13 @@ addCustomCSS(
         font-family: var(--sapFontFamily);
         font-weight: 700;
         color: var(--sapList_TextColor);
-    }`,
+    }
+    ${NESTED_ITEM_CSS}`,
 );
 addCustomCSS(
     'ui5-side-navigation-sub-item',
     `${POPUP_WRAP_CSS}
+    ${NESTED_SUB_CSS}
     .ui5-sn-item-level2 .ui5-sn-item-text { color: var(--pim-nav-sub-text, var(--sapContent_LabelColor)); }
     .ui5-sn-item-level2.ui5-sn-item-selected .ui5-sn-item-text,
     .ui5-sn-item-level2:active .ui5-sn-item-text { color: var(--sapList_TextColor); }`,
@@ -134,6 +141,8 @@ interface SideNode {
     url?: string;
     source: NavItem;
     children: SideNode[];
+    /** a lifted branch (see toItems): key of the item it was nested in — shown only while that item is expanded, indented */
+    parent?: string;
 }
 
 // A group whose only child repeats its own title (e.g. "Products" > "Products")
@@ -169,16 +178,18 @@ function toItems(list: NavItem[], parentKey: string): SideNode[] {
         for (const rawChild of children) {
             const child = unwrap(rawChild);
             if (child.items && child.items.length > 0) {
-                lifted.push(...toItems([child], key));
+                lifted.push(...toItems([child], key).map((node) => ({ ...node, parent: node.parent ?? key })));
             } else {
                 subs.push({ key: keyOf(key, child), kind: 'sub', title: child.title, url: child.url, source: child, children: [] });
             }
         }
 
-        if (subs.length > 0 || item.url) {
+        const hasOwnItem = subs.length > 0 || !!item.url;
+        if (hasOwnItem) {
             result.push({ key, kind: 'item', title: item.title, icon: item.icon ?? undefined, url: item.url, source: item, children: subs });
         }
-        result.push(...lifted);
+        // nothing of the parent rendered → its lifted branches stand on their own
+        result.push(...(hasOwnItem ? lifted : lifted.map((node) => (node.parent === key ? { ...node, parent: undefined } : node))));
     }
     return result;
 }
@@ -226,9 +237,22 @@ function findSelected(tree: SideNode[], currentPath: string): { key: string | nu
             }
         }
     };
+    // a lifted item's own parent item (and that one's) must be open too, or the selection stays hidden
+    const parentOf = new Map<string, string>();
+    const collect = (nodes: SideNode[]) =>
+        nodes.forEach((node) => {
+            if (node.parent) parentOf.set(node.key, node.parent);
+            collect(node.children);
+        });
+    collect(tree);
+    const withParents = (branch: string[]) => {
+        const out = [...branch];
+        for (const k of branch) for (let p = parentOf.get(k); p; p = parentOf.get(p)) out.push(p);
+        return out;
+    };
     walk(tree, []);
     const found = best as { key: string; branch: string[] } | null;
-    return { key: found?.key ?? null, branch: found?.branch ?? [] };
+    return { key: found?.key ?? null, branch: found ? withParents(found.branch) : [] };
 }
 
 // Expanded/collapsed state of every group and parent item, remembered across
@@ -319,7 +343,7 @@ export function AppSidebar({ slot }: { slot?: string }) {
     const { t } = useTranslation('nav');
     const page = usePage<SharedData>();
     const { auth } = page.props;
-    const { isMobile, setOpenMobile, width, resizing } = useSidebar();
+    const { isMobile, setOpenMobile, width, resizing, state } = useSidebar();
     const mainNavItems = useMainNavItems();
     const navRef = useRef<SideNavigationDomRef | null>(null);
     useKeepNavScroll(navRef);
@@ -375,12 +399,30 @@ export function AppSidebar({ slot }: { slot?: string }) {
             router.visit(url);
         };
 
+    const byKey = useMemo(() => {
+        const map = new Map<string, SideNode>();
+        const walk = (nodes: SideNode[]) => nodes.forEach((node) => (map.set(node.key, node), walk(node.children)));
+        walk(tree);
+        return map;
+    }, [tree]);
+    // a lifted branch shows only while every item it was nested in is open — except in the collapsed
+    // icon rail, which has no expanded state (each item opens its own flyout)
+    const railMode = !isMobile && state === 'collapsed';
+    const isVisible = (node: SideNode): boolean => {
+        if (railMode) return true;
+        const parent = node.parent ? byKey.get(node.parent) : undefined;
+        return !parent || (isExpanded(parent) && isVisible(parent));
+    };
+
     const renderItem = (node: SideNode) => {
+        if (!isVisible(node)) return null;
         const hasSubs = node.children.length > 0;
+        const nested = node.parent ? '' : undefined;
         return (
             <SideNavigationItem
                 key={node.key}
                 data-key={node.key}
+                data-nested={nested}
                 text={node.title}
                 tooltip={node.title}
                 icon={node.icon}
@@ -396,6 +438,7 @@ export function AppSidebar({ slot }: { slot?: string }) {
                     <SideNavigationSubItem
                         key={sub.key}
                         data-key={sub.key}
+                        data-nested={nested}
                         text={sub.title}
                         tooltip={sub.title}
                         href={sub.url}

@@ -16,11 +16,25 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class Vendor extends Model
 {
-    /** DefaultPriceTerm options shown on the create/edit form. */
-    public const PRICE_TERMS = ['C&F', 'CIF', 'CNF', 'FOB', 'TNV', 'TVAT'];
+    // รหัสการชำระเงิน (payment_code / default_price_term) and รหัสประเภทธุรกิจ (business_type_code)
+    // come from the vendor_payment_types / vendor_business_types masters — see VendorLookupController
 
     /** กลุ่มเวนเดอร์ options shown on the create/edit form. */
     public const VENDOR_GROUPS = ['domestic', 'foreign'];
+
+    /** ประเภทเวนเดอร์ = ERP VendType → vendor_group (Local* = ในประเทศ, Import* = ต่างประเทศ) */
+    public const VENDOR_TYPES = [
+        'LocalVend' => 'domestic',
+        'ImportVend' => 'foreign',
+        'LocalDirectVend' => 'domestic',
+        'ImportDirectVend' => 'foreign',
+    ];
+
+    /** offered in the invoice-country field, besides the countries vendors already use */
+    public const COMMON_COUNTRIES = [
+        'Thailand', 'China', 'Taiwan', 'Japan', 'Korea', 'India', 'Vietnam', 'Germany',
+        'Hong Kong', 'Singapore', 'Malaysia', 'Indonesia', 'United States', 'United Kingdom', 'Italy',
+    ];
 
     protected $with = ['translations'];
 

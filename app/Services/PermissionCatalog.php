@@ -25,25 +25,25 @@ class PermissionCatalog
 
                             $module = 'System'; // Default
                             $uriParts = explode('/', ltrim($route->uri(), '/'));
-                            if (count($uriParts) > 0 && !empty($uriParts[0])) {
+                            if (count($uriParts) > 0 && ! empty($uriParts[0])) {
                                 $module = $uriParts[0];
                             }
 
-                            if (!isset($modules[$module])) {
+                            if (! isset($modules[$module])) {
                                 $modules[$module] = [
                                     'label' => Str::headline($module),
                                     'resources' => [],
                                 ];
                             }
 
-                            if (!isset($modules[$module]['resources'][$resource])) {
+                            if (! isset($modules[$module]['resources'][$resource])) {
                                 $modules[$module]['resources'][$resource] = [
                                     'label' => Str::headline($resource),
                                     'actions' => [],
                                 ];
                             }
 
-                            if (!isset($modules[$module]['resources'][$resource]['actions'][$action])) {
+                            if (! isset($modules[$module]['resources'][$resource]['actions'][$action])) {
                                 $modules[$module]['resources'][$resource]['actions'][$action] = [
                                     'label' => Str::headline($action),
                                 ];
@@ -125,6 +125,8 @@ class PermissionCatalog
                 'category_fields' => ['edit_code'],
                 'channels' => ['edit_code'],
                 'sales_platforms' => ['edit_code'],
+                'vendor_payment_types' => ['edit_code'],
+                'vendor_business_types' => ['edit_code'],
             ],
             'import-export' => [
                 'import_configs' => ['edit_code'],

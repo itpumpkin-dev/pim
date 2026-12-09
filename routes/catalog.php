@@ -42,7 +42,9 @@ use App\Http\Controllers\Catalog\ShopeeConnectionController;
 use App\Http\Controllers\Catalog\SubcategoryController;
 use App\Http\Controllers\Catalog\TikTokAttributeMappingController;
 use App\Http\Controllers\Catalog\TikTokConnectionController;
+use App\Http\Controllers\Catalog\VendorBusinessTypeController;
 use App\Http\Controllers\Catalog\VendorController;
+use App\Http\Controllers\Catalog\VendorPaymentTypeController;
 use App\Http\Controllers\Catalog\WooCommerceAttributeMappingController;
 use App\Http\Controllers\Catalog\WooCommerceConnectionController;
 use Illuminate\Support\Facades\Route;
@@ -560,6 +562,20 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::get('vendors/{vendor}/edit', [VendorController::class, 'edit'])->name('vendors.edit')->middleware('permission:vendors,edit_vendors');
     Route::put('vendors/{vendor}', [VendorController::class, 'update'])->name('vendors.update')->middleware('permission:vendors,edit_vendors');
     Route::delete('vendors/{vendor}', [VendorController::class, 'destroy'])->name('vendors.destroy')->middleware('permission:vendors,edit_vendors');
+
+    // "งานตั้งค่าข้อมูลด้านเวนเดอร์" — the code lists of the vendor form (VendorLookupController)
+    Route::get('vendor-payment-types', [VendorPaymentTypeController::class, 'index'])->name('vendorPaymentTypes.index')->middleware('permission:vendor_payment_types,list_vendor_payment_types');
+    Route::get('vendor-payment-types/create', [VendorPaymentTypeController::class, 'create'])->name('vendorPaymentTypes.create')->middleware('permission:vendor_payment_types,edit_vendor_payment_types');
+    Route::post('vendor-payment-types', [VendorPaymentTypeController::class, 'store'])->name('vendorPaymentTypes.store')->middleware('permission:vendor_payment_types,edit_vendor_payment_types');
+    Route::get('vendor-payment-types/{id}/edit', [VendorPaymentTypeController::class, 'edit'])->whereNumber('id')->name('vendorPaymentTypes.edit')->middleware('permission:vendor_payment_types,edit_vendor_payment_types');
+    Route::put('vendor-payment-types/{id}', [VendorPaymentTypeController::class, 'update'])->whereNumber('id')->name('vendorPaymentTypes.update')->middleware('permission:vendor_payment_types,edit_vendor_payment_types');
+    Route::delete('vendor-payment-types/{id}', [VendorPaymentTypeController::class, 'destroy'])->whereNumber('id')->name('vendorPaymentTypes.destroy')->middleware('permission:vendor_payment_types,edit_vendor_payment_types');
+    Route::get('vendor-business-types', [VendorBusinessTypeController::class, 'index'])->name('vendorBusinessTypes.index')->middleware('permission:vendor_business_types,list_vendor_business_types');
+    Route::get('vendor-business-types/create', [VendorBusinessTypeController::class, 'create'])->name('vendorBusinessTypes.create')->middleware('permission:vendor_business_types,edit_vendor_business_types');
+    Route::post('vendor-business-types', [VendorBusinessTypeController::class, 'store'])->name('vendorBusinessTypes.store')->middleware('permission:vendor_business_types,edit_vendor_business_types');
+    Route::get('vendor-business-types/{id}/edit', [VendorBusinessTypeController::class, 'edit'])->whereNumber('id')->name('vendorBusinessTypes.edit')->middleware('permission:vendor_business_types,edit_vendor_business_types');
+    Route::put('vendor-business-types/{id}', [VendorBusinessTypeController::class, 'update'])->whereNumber('id')->name('vendorBusinessTypes.update')->middleware('permission:vendor_business_types,edit_vendor_business_types');
+    Route::delete('vendor-business-types/{id}', [VendorBusinessTypeController::class, 'destroy'])->whereNumber('id')->name('vendorBusinessTypes.destroy')->middleware('permission:vendor_business_types,edit_vendor_business_types');
 
     // "สกุลเงิน" (Currencies) master — the existing `currencies` table
     // (already used by Channels' currency picker and Vendor's main-currency

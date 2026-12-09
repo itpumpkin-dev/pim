@@ -9,6 +9,8 @@ use App\Models\AuditLog;
 use App\Models\Currency;
 use App\Models\Locale;
 use App\Models\Vendor;
+use App\Models\VendorBusinessType;
+use App\Models\VendorPaymentType;
 use App\Models\VendorTranslation;
 use App\Support\TranslationTracking;
 use Illuminate\Http\RedirectResponse;
@@ -39,6 +41,18 @@ class VendorController extends Controller
     use SyncsAttributeOptionMirror;
 
     private const MIRROR_ATTRIBUTE = 'vendor';
+
+    /** the columns the vendor form edits (vendors/vendor-form.tsx), besides name / translations / is_active */
+    private const FORM_FIELDS = [
+        'code', 'vendor_type', 'short_name', 'business_type_code', 'remark', 'ship_remark',
+        'invoice_name', 'tax_invoice_address_1', 'tax_invoice_address_2',
+        'invoice_sub_district', 'invoice_district', 'invoice_province', 'invoice_zipcode', 'invoice_country',
+        'tax_id', 'branch',
+        'payment_code', 'credit_term_days', 'credit_limit', 'currency_id',
+        'line_discount_rate', 'doc_discount_rate', 'payment_terms',
+        'contact_name', 'contact_position', 'contact_phone', 'contact_fax', 'contact_email',
+    ];
+
     public function index(Request $request): Response
     {
         $search = trim((string) $request->input('search', ''));
@@ -98,9 +112,7 @@ class VendorController extends Controller
 
     public function create(): Response
     {
-        return Inertia::render('catalog/vendors/create', [
-            'currencies' => $this->currencyOptions(),
-        ]);
+        return Inertia::render('catalog/vendors/create', $this->formOptions());
     }
 
     public function store(Request $request): RedirectResponse
@@ -130,16 +142,9 @@ class VendorController extends Controller
             ->all();
 
         return Inertia::render('catalog/vendors/edit', [
-            'vendor' => $vendor->only([
-                'id', 'code', 'name', 'short_name', 'vendor_group', 'tax_id', 'branch',
-                'tax_invoice_address_1', 'tax_invoice_address_2', 'tax_invoice_address_3', 'tax_invoice_address_4',
-                'currency_id', 'payment_terms', 'default_price_term', 'remark',
-                'contact_name', 'contact_position', 'contact_phone', 'contact_fax', 'contact_email',
-                'contact_address_1', 'contact_address_2', 'contact_address_3', 'contact_address_4', 'contact_country',
-                'is_active',
-            ]),
+            'vendor' => $vendor->only(['id', 'name', ...self::FORM_FIELDS, 'is_active']),
             'translations' => $translations,
-            'currencies' => $this->currencyOptions(),
+            ...$this->formOptions($vendor),
         ]);
     }
 
@@ -186,9 +191,51 @@ class VendorController extends Controller
         return to_route('catalog.vendors.index')->with('success', 'Vendor deleted successfully.');
     }
 
-    private function currencyOptions()
+    /**
+     * Options of the vendor form (vendors/vendor-form.tsx): the ERP code lists, currencies,
+     * countries (the ones vendors use + common ones) and the locale ids of the two name fields.
+     *
+     * @return array<string, mixed>
+     */
+    private function formOptions(?Vendor $vendor = null): array
     {
-        return Currency::orderBy('code')->get(['id', 'code', 'name']);
+        $countries = Vendor::query()->whereNotNull('invoice_country')->distinct()->pluck('invoice_country')
+            ->map(fn ($country) => trim((string) $country))
+            ->merge(Vendor::COMMON_COUNTRIES)
+            ->filter()
+            ->unique()
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
+
+        $nameLocaleId = $this->nameLocaleId();
+        $englishLocaleId = Locale::idForCode('en');
+
+        return [
+            'currencies' => Currency::orderBy('code')->get(['id', 'code', 'name']),
+            'countries' => $countries,
+            'vendorTypes' => array_keys(Vendor::VENDOR_TYPES),
+            // "งานตั้งค่าข้อมูลด้านเวนเดอร์" masters (VendorLookupController): the active codes, plus
+            // the vendor's own one even if it has been deactivated since
+            'businessTypes' => VendorBusinessType::ordered()
+                ->where(fn ($q) => $q->where('is_active', true)->orWhere('code', $vendor?->business_type_code))
+                ->get(['code', 'name']),
+            'paymentCodes' => VendorPaymentType::ordered()
+                ->where(fn ($q) => $q->where('is_active', true)->orWhere('code', $vendor?->payment_code))
+                ->get(['code', 'name']),
+            'nameLocales' => [
+                'name' => $nameLocaleId,
+                'english' => $englishLocaleId !== $nameLocaleId ? $englishLocaleId : null,
+            ],
+        ];
+    }
+
+    /**
+     * "ชื่อเวนเดอร์" is the Thai name (ERP VendName — VendorRowImporter writes it to the th row
+     * too); the app's default locale only when there is no Thai locale.
+     */
+    private function nameLocaleId(): ?int
+    {
+        return Locale::idForCode('th') ?? Locale::idForCode(config('app.locale'));
     }
 
     /**
@@ -201,6 +248,8 @@ class VendorController extends Controller
      */
     private function validatePayload(Request $request, ?Vendor $vendor = null): array
     {
+        $nameLocaleId = $this->nameLocaleId();
+
         $validated = $request->validate([
             'code' => [
                 'required',
@@ -208,31 +257,39 @@ class VendorController extends Controller
                 'max:50',
                 Rule::unique('vendors', 'code')->ignore($vendor?->id),
             ],
+            'vendor_type' => ['required', Rule::in(array_keys(Vendor::VENDOR_TYPES))],
             'translations' => ['required', 'array'],
             'translations.*' => ['nullable', 'string', 'max:255'],
+            ...($nameLocaleId !== null ? ["translations.{$nameLocaleId}" => ['required', 'string', 'max:255']] : []),
             'short_name' => ['nullable', 'string', 'max:255'],
-            'vendor_group' => ['nullable', Rule::in(Vendor::VENDOR_GROUPS)],
-            'tax_id' => ['nullable', 'string', 'max:50'],
-            'branch' => ['nullable', 'string', 'max:255'],
+            'business_type_code' => ['required', Rule::exists('vendor_business_types', 'code')],
+            'remark' => ['nullable', 'string', 'max:2000'],
+            'ship_remark' => ['nullable', 'string', 'max:2000'],
+            'invoice_name' => ['required', 'string', 'max:255'],
             'tax_invoice_address_1' => ['nullable', 'string', 'max:255'],
             'tax_invoice_address_2' => ['nullable', 'string', 'max:255'],
-            'tax_invoice_address_3' => ['nullable', 'string', 'max:255'],
-            'tax_invoice_address_4' => ['nullable', 'string', 'max:255'],
-            'currency_id' => ['nullable', 'integer', Rule::exists('currencies', 'id')],
+            'invoice_sub_district' => ['nullable', 'string', 'max:255'],
+            'invoice_district' => ['nullable', 'string', 'max:255'],
+            'invoice_province' => ['nullable', 'string', 'max:255'],
+            'invoice_zipcode' => ['nullable', 'string', 'max:20'],
+            'invoice_country' => ['nullable', 'string', 'max:255'],
+            'tax_id' => ['nullable', 'string', 'max:50'],
+            'branch' => ['nullable', 'string', 'max:255'],
+            'payment_code' => ['required', Rule::exists('vendor_payment_types', 'code')],
+            'credit_term_days' => ['required', 'integer', 'min:0', 'max:3650'],
+            'credit_limit' => ['required', 'numeric', 'min:0', 'max:9999999999999'],
+            'currency_id' => ['required', 'integer', Rule::exists('currencies', 'id')],
+            'line_discount_rate' => ['nullable', 'string', 'max:50'],
+            'doc_discount_rate' => ['nullable', 'string', 'max:50'],
             'payment_terms' => ['nullable', 'string', 'max:255'],
-            'default_price_term' => ['nullable', Rule::in(Vendor::PRICE_TERMS)],
-            'remark' => ['nullable', 'string', 'max:2000'],
             'contact_name' => ['nullable', 'string', 'max:255'],
             'contact_position' => ['nullable', 'string', 'max:255'],
             'contact_phone' => ['nullable', 'string', 'max:50'],
             'contact_fax' => ['nullable', 'string', 'max:50'],
             'contact_email' => ['nullable', 'email', 'max:255'],
-            'contact_address_1' => ['nullable', 'string', 'max:255'],
-            'contact_address_2' => ['nullable', 'string', 'max:255'],
-            'contact_address_3' => ['nullable', 'string', 'max:255'],
-            'contact_address_4' => ['nullable', 'string', 'max:255'],
-            'contact_country' => ['nullable', 'string', 'max:255'],
             'is_active' => ['boolean'],
+        ], [], [
+            "translations.{$nameLocaleId}" => __('validation.attributes.name'),
         ]);
 
         Validator::make(
@@ -241,6 +298,14 @@ class VendorController extends Controller
         )->validate();
 
         $validated['is_active'] = $request->boolean('is_active', true);
+
+        // derived the same way VendorRowImporter does, so the list page / export / older screens
+        // that read these columns keep working
+        $validated['vendor_group'] = Vendor::VENDOR_TYPES[$validated['vendor_type']];
+        $validated['default_price_term'] = $validated['payment_code'];
+        $validated['tax_invoice_address_3'] = trim(($validated['invoice_sub_district'] ?? '').' '.($validated['invoice_district'] ?? '')) ?: null;
+        $validated['tax_invoice_address_4'] = trim(($validated['invoice_province'] ?? '').' '.($validated['invoice_zipcode'] ?? '')) ?: null;
+        $validated['contact_country'] = $validated['invoice_country'] ?? null;
 
         return $validated;
     }
@@ -251,7 +316,7 @@ class VendorController extends Controller
      */
     private function resolveName(array $translations): ?string
     {
-        $defaultLocaleId = Locale::idForCode(config('app.locale'));
+        $defaultLocaleId = $this->nameLocaleId();
 
         if ($defaultLocaleId !== null && ! empty(trim((string) ($translations[$defaultLocaleId] ?? '')))) {
             return trim($translations[$defaultLocaleId]);
@@ -358,14 +423,7 @@ class VendorController extends Controller
     {
         $prefix = "vendor#{$vendor->id}";
 
-        $fields = collect($vendor->only([
-            'code', 'name', 'short_name', 'vendor_group', 'tax_id', 'branch',
-            'tax_invoice_address_1', 'tax_invoice_address_2', 'tax_invoice_address_3', 'tax_invoice_address_4',
-            'currency_id', 'payment_terms', 'default_price_term', 'remark',
-            'contact_name', 'contact_position', 'contact_phone', 'contact_fax', 'contact_email',
-            'contact_address_1', 'contact_address_2', 'contact_address_3', 'contact_address_4', 'contact_country',
-            'credit_term_days', 'is_active',
-        ]))
+        $fields = collect($vendor->only(['name', ...self::FORM_FIELDS, 'is_active']))
             ->mapWithKeys(fn ($value, $key) => ["{$prefix}.{$key}" => $value])
             ->all();
 
