@@ -340,6 +340,7 @@ export default function ProductGroupFamilyCreate({ templateFamilies }: Props) {
                 </FioriFormGroup>
 
                 <FioriFormGroup
+                    wide
                     title={t('productGroupFamilies.stepGroups')}
                     description={t('productGroupFamilies.stepGroupsHelp')}
                     actions={

@@ -16,7 +16,7 @@ import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { masterTableExport } from '@/components/catalog/master-export-button';
-import { FioriFormErrorSummary, FioriSmartForm, countSmartGroups } from '@/components/fiori-form';
+import { FioriFormErrorSummary, FioriSmartForm, smartFormColumns } from '@/components/fiori-form';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
 import { SmartTableExportContext } from '@/components/list-report/smart-table';
@@ -257,8 +257,8 @@ export function MasterFormPage({
         <form
             onSubmit={onSubmit}
             className={styles.formPage}
-            // 2+ groups sit side by side as smart form columns — give them the room
-            style={{ '--master-form-max-width': countSmartGroups(children) > 1 ? '100%' : `${maxWidth}px` } as CSSProperties}
+            // groups side by side as smart form columns — give them the room
+            style={{ '--master-form-max-width': smartFormColumns(children) > 1 ? '100%' : `${maxWidth}px` } as CSSProperties}
         >
             {before}
             <div className={styles.header}>

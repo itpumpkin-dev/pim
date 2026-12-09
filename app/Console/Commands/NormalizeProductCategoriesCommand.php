@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\Attribute;
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\Catalog\ProductCategoryLinker;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -238,7 +239,9 @@ class NormalizeProductCategoriesCommand extends Command
         }
 
         if (! $this->dryRun) {
+            $before = $product->categories()->pluck('categories.id')->all();
             $product->categories()->sync($target);
+            ProductCategoryLinker::recordChange($product, $before, $target, ProductCategoryLinker::SOURCE_NORMALIZE);
         }
 
         return true;

@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Models\Attribute;
-use App\Models\AuditLog;
 use App\Models\Product;
 use App\Services\Catalog\ProductCategoryLinker;
 use Illuminate\Console\Command;
@@ -74,7 +73,7 @@ class PruneStaleProductCategoriesCommand extends Command
                 $before = $product->categories()->pluck('categories.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
                 $product->categories()->detach($stale);
                 $after = $product->categories()->pluck('categories.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
-                AuditLog::record('categories_updated', $product, ['category_ids' => $before], ['category_ids' => $after]);
+                ProductCategoryLinker::recordChange($product, $before, $after, ProductCategoryLinker::SOURCE_PRUNE);
             }
         }
 

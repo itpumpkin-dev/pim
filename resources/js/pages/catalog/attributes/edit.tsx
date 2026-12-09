@@ -5,8 +5,10 @@ import { HistoryPanel } from '@/components/history-panel';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import AppLayout from '@/layouts/app-layout';
 import { codeHintKey, normalizeCodeInput, type CodeEditState } from '@/lib/code-field';
+import { masterSourceUrl } from '@/lib/master-source';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/react';
+import '@ui5/webcomponents-icons/dist/action.js';
 import '@ui5/webcomponents-icons/dist/nav-back.js';
 import '@ui5/webcomponents-icons/dist/save.js';
 import { Button, CheckBox, FlexBox, Input, Option, Select, Tab, TabContainer, Title, Link as Ui5Link } from '@ui5/webcomponents-react';
@@ -154,7 +156,9 @@ export default function AttributeEdit({
         }
     };
 
-    const masterBound = data.master_source !== '';
+    // the binding as saved — the options panel follows it (an unsaved change in the form hasn't rebuilt them yet)
+    const savedMasterSource = attribute.master_source || null;
+    const savedMasterLabel = savedMasterSource ? t(masterSources.find((s) => s.value === savedMasterSource)?.labelKey ?? savedMasterSource) : '';
     const apiBound = data.api_source_id !== '';
 
     const submit = (event?: FormEvent) => {
@@ -405,11 +409,21 @@ export default function AttributeEdit({
 
                             {showSwatchType && (
                                 <FioriFormGroup title={t('optionsTitle')}>
-                                    {masterBound && (
+                                    {savedMasterSource && (
+                                        // bound (as saved): the options are the master's — edited on its page only
                                         <FioriMessageStrip severity="information" style={{ marginBottom: '1rem' }}>
-                                            {t('masterSourceOptionsCustomizable', {
-                                                source: t(masterSources.find((s) => s.value === data.master_source)?.labelKey ?? data.master_source),
-                                            })}
+                                            <FlexBox alignItems="Center" justifyContent="SpaceBetween" wrap="Wrap" style={{ gap: '0.5rem' }}>
+                                                <span>{t('masterSourceOptionsReadOnly', { source: savedMasterLabel })}</span>
+                                                {masterSourceUrl(savedMasterSource) && (
+                                                    <Button
+                                                        design="Transparent"
+                                                        icon="action"
+                                                        onClick={() => router.visit(masterSourceUrl(savedMasterSource)!)}
+                                                    >
+                                                        {t('masterSourceOpenMaster', { source: savedMasterLabel })}
+                                                    </Button>
+                                                )}
+                                            </FlexBox>
                                         </FioriMessageStrip>
                                     )}
                                     {apiBound && (
@@ -423,7 +437,7 @@ export default function AttributeEdit({
                                         attributeId={attribute.id}
                                         swatchType={data.swatch_type}
                                         options={options}
-                                        isMasterBound={masterBound}
+                                        isMasterBound={savedMasterSource !== null}
                                         isApiBound={apiBound}
                                     />
                                 </FioriFormGroup>

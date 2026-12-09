@@ -320,10 +320,12 @@ export default function ProductGroupEdit({
                                 <ComboBox
                                     key={familyPickerKey}
                                     style={{ width: '100%' }}
+                                    // typeahead fires selection-change while typing — adding then would remount the field mid-typing
+                                    noTypeahead
                                     placeholder={t('addAttributeFamilyPlaceholder')}
                                     onSelectionChange={(e) => {
                                         const id = e.detail.item?.value;
-                                        if (!id) return;
+                                        if (!id || e.detail.trigger === 'Typeahead') return;
                                         addFamily(Number(id));
                                         setFamilyPickerKey((k) => k + 1);
                                     }}

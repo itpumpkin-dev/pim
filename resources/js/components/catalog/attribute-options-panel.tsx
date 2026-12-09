@@ -3,7 +3,6 @@ import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-
 import { useLocale } from '@/hooks/use-locale';
 import { router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/delete.js';
-import '@ui5/webcomponents-icons/dist/reset.js';
 import '@ui5/webcomponents-icons/dist/search.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-left.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
@@ -102,7 +101,11 @@ export function AttributeOptionsPanel({
     attributeId: number;
     swatchType: string;
     options: AttributeOptionItem[];
-    /** attribute นี้ผูก master_source ไว้ — โชว์คอลัมน์ "Customized" + ปุ่ม "Reset to master" เพิ่ม และซ่อนปุ่มลบ (ลบแล้วจะโดน master sync คืนกลับมาใหม่อยู่ดี) */
+    /**
+     * attribute นี้ผูก master_source ไว้ — ตัวเลือกเป็นของมาสเตอร์ล้วนๆ อ่านอย่างเดียว (ไม่มีแถวเพิ่ม
+     * ไม่มีแก้ชื่อ/Active/swatch/ลบ ไม่มี Save all) แก้ได้ที่หน้ามาสเตอร์เท่านั้น
+     * (AttributeOptionController ก็ปฏิเสธการแก้ฝั่ง server เหมือนกัน)
+     */
     isMasterBound?: boolean;
     /** attribute นี้ผูก AttributeApiSource ไว้แทน — ซ่อนปุ่มลบเหมือนกัน (ลบแล้วจะโดน API sync คืนกลับมาใหม่อยู่ดี) แต่ยังไม่มีปุ่ม "Reset" แบบ master (ดู ApiAttributeOptionSync — ยังไม่รองรับ reset รายตัวใน v1 นี้) */
     isApiBound?: boolean;
@@ -113,7 +116,6 @@ export function AttributeOptionsPanel({
     const [saving, setSaving] = useState(false);
     const [search, setSearch] = useState('');
     const [perPage, setPerPage] = useState(10);
-    const [resettingId, setResettingId] = useState<number | null>(null);
     const [page, setPage] = useState(1);
     const activeLocale = locales.find((l) => l.code === locale) ?? locales[0];
     const activeLocaleId = activeLocale?.id;
@@ -220,37 +222,6 @@ export function AttributeOptionsPanel({
         });
     };
 
-    const resetToMaster = (id: number) => {
-        setResettingId(id);
-        router.post(
-            `/catalog/attributes/${attributeId}/options/${id}/reset-to-master`,
-            {},
-            {
-                preserveScroll: true,
-                onSuccess: (page) => {
-                    // ทำไมต้องแก้ตรงนี้ตรงๆ แทนที่จะรอ effect reconciliation
-                    // ด้านบน (บรรทัด ~123): effect นั้นตั้งใจ "เก็บของเดิมไว้ก่อน"
-                    // เสมอสำหรับแถวที่มีอยู่แล้วในเครื่อง (กันงานที่ยังพิมพ์ค้างอยู่
-                    // หายตอน add/delete/save-all แถวอื่น) แต่พอเอามาใช้กับ
-                    // resetToMaster ผลข้างเคียงคือแถวที่เพิ่ง reset สำเร็จจะยังโชว์
-                    // ค่า custom เดิมค้างอยู่ (ปุ่ม "Reset to master" ไม่หายไปด้วย)
-                    // จนกว่าจะโหลดหน้าใหม่ทั้งหน้า — แย่กว่านั้นคือถ้าเผลอกด
-                    // "Save all" ต่อจากนั้น ค่า custom เดิมที่ยังค้างอยู่ในฟอร์มจะถูก
-                    // ส่งไปทับค่าที่เพิ่ง reset กลับไปเป็น master แล้ว กลาย
-                    // เป็น custom ใหม่อีกรอบทั้งที่ไม่มีใครตั้งใจแก้อะไรเลย จึง
-                    // ต้องดึงค่าสดของแถวนี้ตัวเดียวจาก response แล้วเขียนทับ
-                    // ในเครื่องทันที ไม่รอ effect ด้านบน
-                    const freshOptions = (page.props as { options?: AttributeOptionItem[] }).options ?? [];
-                    const fresh = freshOptions.find((o) => o.id === id);
-                    if (fresh) {
-                        setRows((prev) => prev.map((r) => (r.id === id ? toEditableOption(fresh, swatchType) : r)));
-                    }
-                },
-                onFinish: () => setResettingId(null),
-            },
-        );
-    };
-
     // panel นี้จะถูก render อยู่ใน <form> ของหน้าแก้ไขแอตทริบิวต์เสมอ เลยทำ
     // เป็น <form> ซ้อนตัวเองไม่ได้ (form ซ้อน form เป็น HTML ที่ผิด แล้ว React
     // ก็จะ warn หรือ hydration พังด้วย) เลยต้องต่อปุ่ม Enter เองแบบ manual
@@ -284,6 +255,8 @@ export function AttributeOptionsPanel({
     const currentPage = Math.min(page, pageCount);
     const pagedRows = filteredRows.slice((currentPage - 1) * perPage, currentPage * perPage);
     const showSwatchColumn = swatchType === 'color' || swatchType === 'image';
+    // master-bound: the options belong to the master — shown, never edited here
+    const readOnly = isMasterBound;
 
     // แถว "Auto / new option" จะถูกปักหมุดไว้บนสุดของกริดเสมอ (มันคือฟอร์ม
     // สำหรับเพิ่มแถวใหม่ ไม่ใช่ข้อมูลจริง) เลยทำเป็น row kind ของตัวเองแยก
@@ -295,7 +268,7 @@ export function AttributeOptionsPanel({
     // ยังไงก็โดน AttributeOptionController::store() ปฏิเสธกลับมาเสมอ (ดู
     // docblock ของมัน) เลยซ่อนแถวนี้ไปเลยแทนที่จะปล่อยให้กดแล้วเจอ error
     const tableRows: OptionRow[] = [
-        ...(isApiBound ? [] : [{ kind: 'new' } as OptionRow]),
+        ...(isApiBound || readOnly ? [] : [{ kind: 'new' } as OptionRow]),
         ...pagedRows.map((option): OptionRow => ({ kind: 'existing', option })),
     ];
 
@@ -313,6 +286,8 @@ export function AttributeOptionsPanel({
             render: (row) =>
                 row.kind === 'new' ? (
                     <Text style={{ fontStyle: 'italic', color: 'var(--sapContent_LabelColor)', fontSize: 'var(--sapFontSmallSize)' }}>Auto</Text>
+                ) : readOnly ? (
+                    <Text>{row.option.code}</Text>
                 ) : (
                     <Input value={row.option.code} disabled style={{ width: '100%' }} />
                 ),
@@ -332,6 +307,10 @@ export function AttributeOptionsPanel({
                         }}
                         onKeyDownCapture={submitOnEnter}
                     />
+                ) : readOnly ? (
+                    <Text>
+                        {activeLocaleId !== undefined ? (row.option.translations[String(activeLocaleId)] ?? row.option.adminLabel ?? '') : ''}
+                    </Text>
                 ) : (
                     <Input
                         style={{ width: '100%' }}
@@ -363,33 +342,13 @@ export function AttributeOptionsPanel({
         priority: 'medium',
         render: (row) =>
             row.kind === 'new' ? null : (
-                <CheckBox checked={row.option.isActive} onChange={(e) => updateRow(row.option.id, { ...row.option, isActive: e.target.checked })} />
+                <CheckBox
+                    checked={row.option.isActive}
+                    readonly={readOnly}
+                    onChange={(e) => updateRow(row.option.id, { ...row.option, isActive: e.target.checked })}
+                />
             ),
     });
-
-    if (isMasterBound) {
-        columns.push({
-            key: 'customized',
-            header: 'Customized',
-            priority: 'low',
-            render: (row) =>
-                row.kind === 'new' || !row.option.isCustomized ? (
-                    <Text style={{ color: 'var(--sapContent_DisabledTextColor)', fontSize: 'var(--sapFontSmallSize)' }}>
-                        {row.kind === 'new' ? '' : 'From master'}
-                    </Text>
-                ) : (
-                    <Button
-                        icon="reset"
-                        tooltip="Reset this option back to its master value"
-                        loading={resettingId === row.option.id}
-                        onClick={() => resetToMaster(row.option.id)}
-                        disabled={resettingId === row.option.id}
-                    >
-                        Reset to master
-                    </Button>
-                ),
-        });
-    }
 
     if (showSwatchColumn) {
         columns.push({
@@ -411,6 +370,7 @@ export function AttributeOptionsPanel({
                 }
 
                 const option = row.option;
+                if (readOnly) return <SwatchPreview swatchType={swatchType} value={option.existingSwatchValue} />;
                 return swatchType === 'color' ? (
                     <FlexBox alignItems="Center" style={{ gap: '0.5rem' }}>
                         <Input
@@ -434,37 +394,38 @@ export function AttributeOptionsPanel({
         });
     }
 
-    columns.push({
-        key: 'actions',
-        header: 'Actions',
-        priority: 'always',
-        align: 'right',
-        render: (row) =>
-            row.kind === 'new' ? (
-                <Button onClick={addOption} disabled={!hasNewLabel || adding} loading={adding}>
-                    {adding ? 'Adding…' : 'Add Row'}
-                </Button>
-            ) : isMasterBound || isApiBound ? (
-                // ลบไม่ได้สำหรับ attribute ที่ผูก master/API source — record
-                // ต้นทางยังอยู่ ตัวเลือกจะถูก sync กลับมาใหม่ทันทีอยู่ดี (ดู
-                // MasterAttributeOptionSync::rebuildAttribute() /
-                // ApiAttributeOptionSync::rebuildAttribute()) ปิดที่ Active
-                // แทนถ้าไม่อยากให้โผล่ในหน้าสินค้า
-                <span title="Can't delete an option mirrored from a Master/API source — turn off Active instead.">
-                    <Button design="Transparent" icon="delete" disabled accessibleName="Delete" />
-                </span>
-            ) : (
-                <Button
-                    design="Transparent"
-                    icon="delete"
-                    onClick={() => destroy(row.option.id)}
-                    disabled={deletingId === row.option.id}
-                    loading={deletingId === row.option.id}
-                    tooltip="Delete"
-                    accessibleName="Delete"
-                />
-            ),
-    });
+    if (!readOnly)
+        columns.push({
+            key: 'actions',
+            header: 'Actions',
+            priority: 'always',
+            align: 'right',
+            render: (row) =>
+                row.kind === 'new' ? (
+                    <Button onClick={addOption} disabled={!hasNewLabel || adding} loading={adding}>
+                        {adding ? 'Adding…' : 'Add Row'}
+                    </Button>
+                ) : isMasterBound || isApiBound ? (
+                    // ลบไม่ได้สำหรับ attribute ที่ผูก master/API source — record
+                    // ต้นทางยังอยู่ ตัวเลือกจะถูก sync กลับมาใหม่ทันทีอยู่ดี (ดู
+                    // MasterAttributeOptionSync::rebuildAttribute() /
+                    // ApiAttributeOptionSync::rebuildAttribute()) ปิดที่ Active
+                    // แทนถ้าไม่อยากให้โผล่ในหน้าสินค้า
+                    <span title="Can't delete an option mirrored from a Master/API source — turn off Active instead.">
+                        <Button design="Transparent" icon="delete" disabled accessibleName="Delete" />
+                    </span>
+                ) : (
+                    <Button
+                        design="Transparent"
+                        icon="delete"
+                        onClick={() => destroy(row.option.id)}
+                        disabled={deletingId === row.option.id}
+                        loading={deletingId === row.option.id}
+                        tooltip="Delete"
+                        accessibleName="Delete"
+                    />
+                ),
+        });
 
     return (
         <div
@@ -477,9 +438,11 @@ export function AttributeOptionsPanel({
         >
             <FlexBox justifyContent="SpaceBetween" alignItems="Center" style={{ marginBottom: '1rem' }}>
                 <Title level="H5">Options</Title>
-                <Button design="Emphasized" disabled={saving || rows.length === 0} onClick={saveAll} loading={saving}>
-                    {saving ? 'Saving…' : 'Save all'}
-                </Button>
+                {!readOnly && (
+                    <Button design="Emphasized" disabled={saving || rows.length === 0} onClick={saveAll} loading={saving}>
+                        {saving ? 'Saving…' : 'Save all'}
+                    </Button>
+                )}
             </FlexBox>
 
             {/* กล่องแจ้ง Error ของ Options — 'option' (เอกพจน์) เป็นคีย์ที่

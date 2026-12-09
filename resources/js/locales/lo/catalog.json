@@ -397,6 +397,8 @@
         "moveToAvailable": "Remove from group",
         "moveUp": "Move up",
         "moveDown": "Move down",
+        "expandAll": "ຂະຫຍາຍທຸກກຸ່ມ",
+        "collapseAll": "ຫຍໍ້ທຸກກຸ່ມ",
         "removeGroup": "Remove group from family",
         "dropHere": "Drop attributes here",
         "availableEmpty": "No unassigned attributes",

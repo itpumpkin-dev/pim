@@ -1,6 +1,9 @@
 import { useResolvedAppearance } from '@/hooks/use-appearance';
 import { xsrfToken } from '@/lib/csrf';
 import { useEffect, useMemo, useState, type ComponentType } from 'react';
+import type { Editor as TinyEditor } from 'tinymce';
+
+import { RichTextToolbar } from './rich-text-toolbar';
 
 import styles from './rich-text-editor.module.css';
 
@@ -101,6 +104,7 @@ export default function RichTextEditor({ value, onChange, placeholder, readOnly,
             await import('tinymce/plugins/image');
             await import('tinymce/plugins/code');
             await import('tinymce/plugins/autoresize');
+            await import('tinymce/plugins/table');
             const tinymceReact = await import('@tinymce/tinymce-react');
             if (!cancelled) setEditor(() => tinymceReact.Editor);
         })();
@@ -117,6 +121,8 @@ export default function RichTextEditor({ value, onChange, placeholder, readOnly,
     // ตอนสลับธีม (content_style เป็นค่าที่ TinyMCE อ่านแค่ตอน init เท่านั้น ไม่ใช่
     // reactive prop)
     const { resolved } = useResolvedAppearance();
+    // the live TinyMCE instance — RichTextToolbar drives it (a new one after each theme remount)
+    const [instance, setInstance] = useState<TinyEditor | null>(null);
 
     const imagesUploadHandler = useMemo(
         () =>
@@ -150,8 +156,11 @@ export default function RichTextEditor({ value, onChange, placeholder, readOnly,
 
     return (
         <div className={[styles.editor, valueState === 'error' ? styles.error : '', readOnly ? styles.readOnly : ''].filter(Boolean).join(' ')}>
+            {/* sap.ui.richtexteditor "customToolbar": a UI5 Toolbar instead of TinyMCE's own */}
+            {!readOnly && instance && <RichTextToolbar editor={instance} allowImages={Boolean(imageUploadUrl)} />}
             <Editor
                 key={resolved}
+                onInit={(_event: unknown, editor: TinyEditor) => setInstance(editor)}
                 licenseKey="gpl"
                 value={value}
                 disabled={Boolean(readOnly)}
@@ -167,20 +176,14 @@ export default function RichTextEditor({ value, onChange, placeholder, readOnly,
                     // "ติด" ที่ขอบบนสุดของกล่อง scroll นั้น ลอยทับแท็บ/ฟิลด์อื่นด้านบนแทนที่
                     // จะเลื่อนไปกับกล่องของตัวเองตามปกติ
                     toolbar_sticky: false,
-                    toolbar: readOnly
-                        ? false
-                        : [
-                              'blocks',
-                              'bold italic underline strikethrough',
-                              'bullist numlist',
-                              imageUploadUrl ? 'link image' : 'link',
-                              'code',
-                              'removeformat',
-                          ].join(' | '),
+                    // the toolbar is RichTextToolbar (UI5) above — TinyMCE's own stays off
+                    toolbar: false,
                     // autoresize: iframe สูงขึ้นตามเนื้อหาแล้วให้หน้า scroll เอง (แทนที่
                     // จะเกิด scrollbar ซ้อนในกรอบเล็กๆ) min_height ด้านล่างเป็นแค่ความสูง
                     // เริ่มต้น/ต่ำสุด — พฤติกรรมเดียวกับ .ql-editor { min-height } ของ Quill เดิม
-                    plugins: ['link', 'lists', 'image', 'code', 'autoresize'],
+                    plugins: ['link', 'lists', 'image', 'code', 'table', 'autoresize'],
+                    // TinyMCE's floating table toolbar would bring its own buttons back — row/column edits via the context menu
+                    table_toolbar: '',
                     placeholder,
                     min_height: 280,
                     // skin.css ถูก import มือไว้ข้างบนแล้ว (ครั้งเดียว, ไม่ผูกกับธีม —

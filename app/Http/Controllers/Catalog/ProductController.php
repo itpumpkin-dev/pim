@@ -3720,7 +3720,7 @@ class ProductController extends Controller
                 // categories()->sync() never fires Product's own model events
                 // (it's a pivot-table change, not a $product->save()) — same
                 // reasoning as the published_shops_updated log right below.
-                AuditLog::record('categories_updated', $product, ['category_ids' => $oldCategoryIds], ['category_ids' => $newCategoryIds]);
+                ProductCategoryLinker::recordChange($product, $oldCategoryIds, $newCategoryIds, ProductCategoryLinker::SOURCE_PRODUCT_EDIT);
             }
 
             $oldShopIds = $product->platformShops()->pluck('sales_platform_shops.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
@@ -3809,7 +3809,7 @@ class ProductController extends Controller
                 // ต้องตั้ง $categoryChanged เอง ไม่งั้น ProductDataChanged (auto-sync marketplace/cache หน้าร้าน) ไม่ยิง
                 if (! $categoryChanged) {
                     $categoryChanged = true;
-                    AuditLog::record('categories_updated', $product, ['category_ids' => $oldCategoryIds], ['category_ids' => $finalCategoryIds]);
+                    ProductCategoryLinker::recordChange($product, $oldCategoryIds, $finalCategoryIds, ProductCategoryLinker::SOURCE_MASTER_PANEL);
                 }
             }
 
@@ -4568,7 +4568,7 @@ class ProductController extends Controller
 
             if ($newCategoryIds !== $oldCategoryIds) {
                 $lostPlatformMappings = $this->reconcilePlatformCategoryOverrides($product, $oldCategoryIds, $newCategoryIds, $oldPlatformCategoryOverrides);
-                AuditLog::record('categories_updated', $product, ['category_ids' => $oldCategoryIds], ['category_ids' => $newCategoryIds]);
+                ProductCategoryLinker::recordChange($product, $oldCategoryIds, $newCategoryIds, ProductCategoryLinker::SOURCE_MASTER_PANEL);
                 // pivot ไม่ทำให้ products.updated_at ขยับเอง — touch() ให้ OCC check เห็นว่าแผงนี้เพิ่งเปลี่ยน
                 $product->touch();
             }
@@ -4628,7 +4628,7 @@ class ProductController extends Controller
 
         DB::transaction(function () use ($validated, $product) {
             $chain = ProductCategoryLinker::assignCategory($product, (int) $validated['category_id']);
-            AuditLog::record('categories_updated', $product, ['category_ids' => []], ['category_ids' => $chain]);
+            ProductCategoryLinker::recordChange($product, [], $chain, ProductCategoryLinker::SOURCE_ASSIGN);
         });
 
         return response()->json(['success' => true]);

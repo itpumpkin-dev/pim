@@ -2,6 +2,7 @@
 
 namespace App\Services\ImportExport\Importers;
 
+use App\Jobs\AutoTranslateProductValueJob;
 use App\Models\Attribute;
 use App\Models\AttributeFamily;
 use App\Models\FamilyAttribute;
@@ -11,7 +12,6 @@ use App\Models\Locale;
 use App\Models\Product;
 use App\Models\ProductValue;
 use App\Models\User;
-use App\Jobs\AutoTranslateProductValueJob;
 use App\Services\Catalog\AttributeAccessPolicy;
 use App\Services\Catalog\EffectiveFamilyAttributeResolver;
 use App\Services\Catalog\ProductCategoryLinker;
@@ -63,8 +63,7 @@ class ProductRowImporter implements RowImporterInterface
         private readonly ?User $user = null,
         private readonly ?int $jobTrackerId = null,
         private readonly ?string $familyCode = null,
-    ) {
-    }
+    ) {}
 
     /**
      * When the import is scoped to one or more Attribute Families (the
@@ -89,7 +88,7 @@ class ProductRowImporter implements RowImporterInterface
                 $familyIds = AttributeFamily::whereIn('code', $codes)->pluck('id', 'code');
                 $attributeCodes = [];
                 foreach ($codes as $code) {
-                    if (!$familyIds->has($code)) {
+                    if (! $familyIds->has($code)) {
                         continue;
                     }
                     array_push($attributeCodes, ...FamilyAttribute::where('family_id', $familyIds[$code])
@@ -220,8 +219,9 @@ class ProductRowImporter implements RowImporterInterface
 
         foreach ($attributeCodes as $code) {
             $attribute = $attributesByCode->get($code);
-            if (!$attribute) {
+            if (! $attribute) {
                 $labels[$code] = $code;
+
                 continue;
             }
 
@@ -270,16 +270,17 @@ class ProductRowImporter implements RowImporterInterface
 
         if ($config->action === 'delete') {
             $product = Product::where('sku', $sku)->first();
-            if (!$product) {
+            if (! $product) {
                 throw new RowImportException("Product with sku '{$sku}' not found");
             }
             ProductValue::where('product_id', $product->id)->delete();
             $product->delete();
+
             return [];
         }
 
         $type = strtolower(trim((string) ($row['type'] ?? 'simple')));
-        if (!in_array($type, ['simple', 'configurable'], true)) {
+        if (! in_array($type, ['simple', 'configurable'], true)) {
             throw new RowImportException("type must be 'simple' or 'configurable'");
         }
 
@@ -290,7 +291,7 @@ class ProductRowImporter implements RowImporterInterface
         // ไม่แตะค่าเดิมของสินค้าที่มีอยู่แล้ว ส่วนสินค้าใหม่ได้ 'new' ตาม
         // default ของคอลัมน์ (ดู Product::$attributes)
         $statusRaw = strtolower(trim((string) ($row['status'] ?? '')));
-        if ($statusRaw !== '' && !in_array($statusRaw, Product::STATUSES, true)) {
+        if ($statusRaw !== '' && ! in_array($statusRaw, Product::STATUSES, true)) {
             throw new RowImportException('status must be one of: '.implode(', ', Product::STATUSES));
         }
 
@@ -342,7 +343,16 @@ class ProductRowImporter implements RowImporterInterface
             try {
                 $categoryId = ProductCategoryLinker::categoryIdFromCodes($chosenCategoryCodes, $unmatchedCategoryCodes);
                 if ($categoryId !== null) {
-                    ProductCategoryLinker::assignCategory($product, $categoryId);
+                    $categoriesBefore = $product->categories()->pluck('categories.id')->all();
+                    $categoriesAfter = ProductCategoryLinker::assignCategory($product, $categoryId);
+                    ProductCategoryLinker::recordChange(
+                        $product,
+                        $categoriesBefore,
+                        $categoriesAfter,
+                        ProductCategoryLinker::SOURCE_IMPORT,
+                        array_filter(['job_id' => $this->jobTrackerId, 'config' => $config->code ?? null]),
+                        $this->jobTrackerId ? JobTracker::whereKey($this->jobTrackerId)->value('user_id') : null,
+                    );
                 }
             } catch (\DomainException $e) {
                 $categoryError = $e->getMessage();
@@ -380,8 +390,9 @@ class ProductRowImporter implements RowImporterInterface
             }
 
             $attribute = Attribute::where('code', $key)->first();
-            if (!$attribute) {
+            if (! $attribute) {
                 $unknownColumns[] = $key;
+
                 continue;
             }
 
@@ -389,8 +400,9 @@ class ProductRowImporter implements RowImporterInterface
             // allowed to edit (see AttributeAccessPolicy) — skipped exactly
             // like an unknown column, just with a distinct warning so it
             // doesn't read as a typo.
-            if ($this->user && isset($importableAttributeCodes[$key]) && !isset($editableAttributeCodes[$key])) {
+            if ($this->user && isset($importableAttributeCodes[$key]) && ! isset($editableAttributeCodes[$key])) {
                 $restrictedColumns[] = $key;
+
                 continue;
             }
 
@@ -410,6 +422,7 @@ class ProductRowImporter implements RowImporterInterface
 
                 if ($takenBySku !== null) {
                     $duplicateUniqueValues[] = "{$key} \"{$value}\" (SKU {$takenBySku})";
+
                     continue;
                 }
             }
@@ -443,7 +456,7 @@ class ProductRowImporter implements RowImporterInterface
 
         $warnings = [];
 
-        if (!empty($unmatchedCategoryCodes)) {
+        if (! empty($unmatchedCategoryCodes)) {
             $warnings[] = 'Category code(s) not found, product not linked to them: '.implode(', ', $unmatchedCategoryCodes);
         }
 
@@ -455,15 +468,15 @@ class ProductRowImporter implements RowImporterInterface
             $warnings[] = "No Attribute Family resolved for this product (none of its categories is bound to one) — values were saved without an attribute group and won't show in the product edit page's group panels. Check pcatname/psubcatname/productgroupname.";
         }
 
-        if (!empty($unknownColumns)) {
-            $warnings[] = "Column(s) ignored, no matching attribute found: ".implode(', ', $unknownColumns);
+        if (! empty($unknownColumns)) {
+            $warnings[] = 'Column(s) ignored, no matching attribute found: '.implode(', ', $unknownColumns);
         }
 
-        if (!empty($restrictedColumns)) {
+        if (! empty($restrictedColumns)) {
             $warnings[] = "Column(s) skipped, your role doesn't have edit access to: ".implode(', ', $restrictedColumns);
         }
 
-        if (!empty($duplicateUniqueValues)) {
+        if (! empty($duplicateUniqueValues)) {
             $warnings[] = 'Value(s) must be unique but are already used by another product, not imported: '.implode(', ', $duplicateUniqueValues);
         }
 

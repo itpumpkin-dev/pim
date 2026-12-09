@@ -1,5 +1,7 @@
 import { EmptyIllustration } from '@/components/empty-illustration';
+import '@ui5/webcomponents-icons/dist/collapse-all.js';
 import '@ui5/webcomponents-icons/dist/delete.js';
+import '@ui5/webcomponents-icons/dist/expand-all.js';
 import '@ui5/webcomponents-icons/dist/folder-blank.js';
 import '@ui5/webcomponents-icons/dist/navigation-down-arrow.js';
 import '@ui5/webcomponents-icons/dist/navigation-left-arrow.js';
@@ -260,6 +262,11 @@ export function FamilyStructureDnD({
         return i !== -1 && i < list.length - 1;
     })();
 
+    // expand / collapse every group at once (a search shows every matching group open anyway)
+    const allExpanded = groups.every((g) => g.expanded);
+    const allCollapsed = groups.every((g) => !g.expanded);
+    const setAllExpanded = (expanded: boolean) => groups.filter((g) => g.expanded !== expanded).forEach((g) => onToggleGroup(g.id));
+
     // ── rows ──────────────────────────────────────────────────────────────
     const structureRows = groups.flatMap((group) => {
         const attrs = structureQuery ? group.attributes.filter((a) => matches(a, structureQuery)) : group.attributes;
@@ -449,6 +456,22 @@ export function FamilyStructureDnD({
                             icon={<Icon name="search" />}
                             showClearIcon
                             className={styles.search}
+                        />
+                        <Button
+                            design="Transparent"
+                            icon="expand-all"
+                            tooltip={t('familyStructure.expandAll')}
+                            accessibleName={t('familyStructure.expandAll')}
+                            disabled={groups.length === 0 || allExpanded || structureQuery !== ''}
+                            onClick={() => setAllExpanded(true)}
+                        />
+                        <Button
+                            design="Transparent"
+                            icon="collapse-all"
+                            tooltip={t('familyStructure.collapseAll')}
+                            accessibleName={t('familyStructure.collapseAll')}
+                            disabled={groups.length === 0 || allCollapsed || structureQuery !== ''}
+                            onClick={() => setAllExpanded(false)}
                         />
                         <Button
                             design="Transparent"

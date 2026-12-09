@@ -29,6 +29,7 @@
     "exports": "Exports",
     "jobTracker": "Job Tracker",
     "familyBindings": "Family Bindings by Group",
+    "productCategoryTrace": "Product Group Trace",
     "quickCreate": "Quick Create",
     "quickCreateProduct": "Product",
     "quickCreateCategory": "Category",

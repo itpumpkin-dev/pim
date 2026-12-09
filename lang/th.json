@@ -79,5 +79,7 @@
     "WooCommerce approved the key, but it did not reach this system. The store must be able to call the callback URL over HTTPS.": "WooCommerce อนุมัติ Key แล้ว แต่ Key ไม่ได้ส่งมาถึงระบบนี้ — เว็บร้านต้องเรียก Callback URL ของระบบนี้ผ่าน HTTPS ได้",
     "WooCommerce is not configured yet.": "ยังไม่ได้ตั้งค่า WooCommerce",
     "WooCommerce connection works.": "เชื่อมต่อ WooCommerce ได้ปกติ",
-    "WooCommerce connection test failed: :message": "ทดสอบการเชื่อมต่อ WooCommerce ไม่ผ่าน: :message"
+    "WooCommerce connection test failed: :message": "ทดสอบการเชื่อมต่อ WooCommerce ไม่ผ่าน: :message",
+    "This attribute's options come from its master — edit them on the master's page.": "ตัวเลือกของแอตทริบิวต์นี้มาจากมาสเตอร์ — แก้ไขได้ที่หน้ามาสเตอร์เท่านั้น",
+    "Link removed: :count categories": "เอาลิงก์ออกแล้ว :count หมวด"
 }

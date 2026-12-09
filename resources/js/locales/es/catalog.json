@@ -1014,6 +1014,8 @@
         "moveToAvailable": "Quitar del grupo",
         "moveUp": "Subir",
         "moveDown": "Bajar",
+        "expandAll": "Expandir todos los grupos",
+        "collapseAll": "Contraer todos los grupos",
         "removeGroup": "Quitar el grupo de la familia",
         "dropHere": "Suelte atributos aquí",
         "availableEmpty": "No hay atributos sin asignar",

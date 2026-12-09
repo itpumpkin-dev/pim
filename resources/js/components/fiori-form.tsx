@@ -105,9 +105,16 @@ function flatChildren(children: ReactNode, prefix = ''): ReactNode[] {
     return out;
 }
 
-/** how many smart groups a form body has — MasterFormPage widens the page for 2+ (side-by-side columns) */
-export function countSmartGroups(children: ReactNode): number {
-    return flatChildren(children).filter((child) => roleOf(child) === 'group').length;
+/** a group asking for the whole form width (`wide`, e.g. one holding a table) */
+const isWideGroup = (node: ReactNode) => isValidElement<{ wide?: boolean }>(node) && Boolean(node.props.wide);
+
+/**
+ * How many smart-form columns a form body lays its groups out in — MasterFormPage widens the
+ * page when it is 2+. A `wide` group stacks every group of its form instead (1 column).
+ */
+export function smartFormColumns(children: ReactNode): number {
+    const groups = flatChildren(children).filter((child) => roleOf(child) === 'group');
+    return groups.some(isWideGroup) ? 1 : Math.min(groups.length, 3);
 }
 
 const LAYOUT_BY_GROUPS = ['S1 M1 L1 XL1', 'S1 M1 L1 XL1', 'S1 M1 L2 XL2', 'S1 M2 L3 XL3'] as const;
@@ -133,7 +140,7 @@ export function FioriSmartForm({ children, className }: { children: ReactNode; c
                         <SmartFormContext.Provider value="form">
                             <Form
                                 className={styles.smartForm}
-                                layout={LAYOUT_BY_GROUPS[Math.min(run.nodes.length, 3)]}
+                                layout={LAYOUT_BY_GROUPS[run.nodes.some(isWideGroup) ? 1 : Math.min(run.nodes.length, 3)]}
                                 labelSpan="S12 M4 L4 XL4"
                                 itemSpacing="Normal"
                             >
@@ -149,10 +156,13 @@ export function FioriSmartForm({ children, className }: { children: ReactNode; c
     );
 }
 
+// a label-less item uses the whole row — no empty label column in front of it
+const CONTENT_ITEM_STYLE = { '--ui5-form-item-layout': '0fr 1fr 0fr', '--ui5-form-item-label-padding': '0' } as CSSProperties;
+
 /** a FormItem with no label holding arbitrary content — the content lays itself out the classic way */
 export function SmartFormContentItem({ children }: { children: ReactNode }) {
     return (
-        <FormItem>
+        <FormItem style={CONTENT_ITEM_STYLE}>
             <div className={styles.smartControl}>
                 <SmartFormContext.Provider value="off">{children}</SmartFormContext.Provider>
             </div>
@@ -176,6 +186,8 @@ export function SmartGroupItems({ children }: { children: ReactNode }) {
 }
 
 interface FioriFormGroupProps {
+    /** smart form only: this group needs the whole width (a table, a long list) — the form stacks its groups instead of columns */
+    wide?: boolean;
     title?: ReactNode;
     description?: ReactNode;
     actions?: ReactNode;

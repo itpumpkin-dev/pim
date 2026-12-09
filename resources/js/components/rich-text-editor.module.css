@@ -1,5 +1,11 @@
 /* SAP Fiori (Horizon) look for TinyMCE's oxide skin — see rich-text-editor.tsx. */
 
+/* RichTextToolbar (UI5 Toolbar, sap.ui.richtexteditor customToolbar) — the strip on top of the content */
+.toolbar {
+    border-bottom: 1px solid var(--sapGroup_ContentBorderColor);
+    background: var(--sapList_HeaderBackground);
+}
+
 .placeholder {
     min-height: 220px;
     border: var(--sapField_BorderWidth, 1px) solid var(--sapField_BorderColor);

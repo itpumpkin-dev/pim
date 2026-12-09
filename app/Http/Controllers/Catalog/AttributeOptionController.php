@@ -20,6 +20,7 @@ use App\Services\Catalog\MasterAttributeOptionSync;
 use App\Services\CodeGenerator;
 use App\Support\TranslationTracking;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -216,6 +217,10 @@ class AttributeOptionController extends Controller
 
     public function update(Request $request, Attribute $attribute, AttributeOption $option): RedirectResponse
     {
+        if ($attribute->master_source !== null) {
+            return $this->masterOwnedOptions();
+        }
+
         $validated = $request->validate([
             'admin_label' => ['nullable', 'string', 'max:255'],
             'translations' => ['nullable', 'array'],
@@ -302,6 +307,10 @@ class AttributeOptionController extends Controller
      */
     public function batchUpdate(Request $request, Attribute $attribute): RedirectResponse
     {
+        if ($attribute->master_source !== null) {
+            return $this->masterOwnedOptions();
+        }
+
         $validated = $request->validate([
             'options' => ['required', 'array'],
             'options.*.id' => [
@@ -363,7 +372,7 @@ class AttributeOptionController extends Controller
             }
         });
 
-        if (!empty($allOldFields) || !empty($allNewFields)) {
+        if (! empty($allOldFields) || ! empty($allNewFields)) {
             AuditLog::record('options_batch_updated', $attribute, $allOldFields, $allNewFields);
         }
 
@@ -372,6 +381,10 @@ class AttributeOptionController extends Controller
 
     public function destroy(Attribute $attribute, AttributeOption $option): RedirectResponse
     {
+        if ($attribute->master_source !== null) {
+            return $this->masterOwnedOptions();
+        }
+
         $oldFields = $this->optionAuditFields($option);
         $option->delete();
 
@@ -381,13 +394,26 @@ class AttributeOptionController extends Controller
     }
 
     /**
+     * A master-bound attribute's options belong to the master (MasterAttributeOptionSync mirrors
+     * them): they are edited on the master's own page only, never per option here. Adding one
+     * from the product page (store() → storeMasterBackedOption()) still works — it creates the
+     * master row, the option follows.
+     */
+    private function masterOwnedOptions(): RedirectResponse
+    {
+        throw ValidationException::withMessages([
+            'options' => __('This attribute\'s options come from its master — edit them on the master\'s page.'),
+        ]);
+    }
+
+    /**
      * รายการ option ดิบ (id/code/label) ของ attribute หนึ่งตัว แบบอ่านอย่างเดียว
      * — ไม่เคยมี JSON endpoint แบบนี้มาก่อน (ทุกอันข้างบนเป็น Inertia
      * redirect ทั้งหมด) เพิ่มไว้ให้ LazadaAttributeOptionMappingDialog ฝั่ง
      * frontend ใช้สร้างตาราง "จับคู่ตัวเลือก" (PIM option แต่ละตัว <-> ตัวเลือก
      * ของ Lazada) — ดู LazadaAttributeMappingController::updateOptionMappings()
      */
-    public function listForMapping(Attribute $attribute): \Illuminate\Http\JsonResponse
+    public function listForMapping(Attribute $attribute): JsonResponse
     {
         $options = $attribute->options()
             ->orderBy('sort_order')
@@ -463,7 +489,7 @@ class AttributeOptionController extends Controller
     {
         $defaultLocaleId = Locale::idForCode(config('app.locale'));
 
-        if ($defaultLocaleId !== null && !empty(trim((string) ($translations[$defaultLocaleId] ?? '')))) {
+        if ($defaultLocaleId !== null && ! empty(trim((string) ($translations[$defaultLocaleId] ?? '')))) {
             return trim($translations[$defaultLocaleId]);
         }
 
@@ -484,7 +510,7 @@ class AttributeOptionController extends Controller
      */
     private function autoTranslate(Attribute $attribute, AttributeOption $option, array $translations): void
     {
-        if (!$attribute->is_ai_translate) {
+        if (! $attribute->is_ai_translate) {
             return;
         }
 

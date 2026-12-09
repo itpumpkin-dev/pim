@@ -27,6 +27,7 @@ use App\Http\Controllers\Catalog\MarketplaceSettingsController;
 use App\Http\Controllers\Catalog\MasterExportController;
 use App\Http\Controllers\Catalog\PlatformPushController;
 use App\Http\Controllers\Catalog\PointController;
+use App\Http\Controllers\Catalog\ProductCategoryTraceController;
 use App\Http\Controllers\Catalog\ProductController;
 use App\Http\Controllers\Catalog\ProductGradeController;
 use App\Http\Controllers\Catalog\ProductGroupController;
@@ -200,6 +201,8 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // literal-prefixed group ("attributes/api-sources/...") ahead of the
     // attributes/{attribute}/... wildcard routes below, same convention as
     // attributes/create and attributes/export above.
+    // "ผูกกับมาสเตอร์" tab (attributes list): which dropdown attributes mirror a catalog Master
+    Route::get('attributes/master-bindings', [AttributeController::class, 'masterBindings'])->name('attributes.masterBindings')->middleware('permission:attributes,list_attributes');
     Route::get('attributes/api-sources', [AttributeApiSourceController::class, 'index'])->name('attributeApiSources.index')->middleware('permission:attribute_api_sources,list_attribute_api_sources');
     Route::get('attributes/api-sources/create', [AttributeApiSourceController::class, 'create'])->name('attributeApiSources.create')->middleware('permission:attribute_api_sources,create_attribute_api_sources');
     Route::post('attributes/api-sources', [AttributeApiSourceController::class, 'store'])->name('attributeApiSources.store')->middleware('permission:attribute_api_sources,create_attribute_api_sources');
@@ -313,6 +316,8 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::get('attributes/{attribute}/edit', [AttributeController::class, 'edit'])->name('attributes.edit')->middleware('permission:attributes,edit_attributes');
     Route::put('attributes/{attribute}', [AttributeController::class, 'update'])->name('attributes.update')->middleware('permission:attributes,edit_attributes');
     Route::delete('attributes/{attribute}', [AttributeController::class, 'destroy'])->name('attributes.destroy')->middleware('permission:attributes,delete_attributes');
+    Route::put('attributes/{attribute}/master-binding', [AttributeController::class, 'updateMasterBinding'])->name('attributes.masterBinding.update')->middleware('permission:attributes,edit_attributes');
+    Route::post('attributes/{attribute}/master-binding/sync', [AttributeController::class, 'syncMasterBinding'])->name('attributes.masterBinding.sync')->middleware('permission:attributes,edit_attributes');
     Route::get('attributes/{attribute}/history', [AttributeController::class, 'history'])->name('attributes.history')->middleware('permission:attributes,view_history');
     Route::get('attributes/{attribute}/options-list', [AttributeOptionController::class, 'listForMapping'])->name('attributes.options.listForMapping')->middleware('permission:attributes,edit_attributes');
     Route::post('attributes/{attribute}/options', [AttributeOptionController::class, 'store'])->name('attributes.options.store')->middleware('permission:attributes,edit_attributes');
@@ -455,6 +460,8 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // ตั้งค่าผูกตระกูลแอตทริบิวต์ตามกลุ่มสินค้า — สิทธิ์เดียวกับแท็บ "จัดการ" ของหน้าตระกูลแอตทริบิวต์
     Route::get('product-group-families', [ProductGroupFamilyController::class, 'index'])->name('productGroupFamilies.index')->middleware('permission:attribute_families,list_attribute_families');
     Route::get('product-group-families/create', [ProductGroupFamilyController::class, 'create'])->name('productGroupFamilies.create')->middleware('permission:attribute_families,create_attribute_families');
+    Route::get('family-bindings/trace', [ProductCategoryTraceController::class, 'index'])->name('productCategoryTrace.index')->middleware('permission:products,list_products');
+    Route::delete('family-bindings/trace/{product}/categories/{category}', [ProductCategoryTraceController::class, 'destroyLink'])->name('productCategoryTrace.destroyLink')->middleware('permission:products,edit_products');
     Route::get('family-bindings', [FamilyBindingController::class, 'index'])->name('familyBindings.index')->middleware('permission:attribute_families,list_attribute_families');
     Route::get('family-bindings/create', [FamilyBindingController::class, 'create'])->name('familyBindings.create')->middleware('permission:attribute_families,assign_default_family');
     Route::post('family-bindings', [FamilyBindingController::class, 'store'])->name('familyBindings.store')->middleware('permission:attribute_families,assign_default_family');

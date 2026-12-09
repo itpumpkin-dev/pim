@@ -3,6 +3,7 @@ import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/chain-link.js';
+import '@ui5/webcomponents-icons/dist/search.js';
 import {
     Button,
     ComboBox,
@@ -72,6 +73,7 @@ export default function FamilyBindingIndex({ bindings, statusCounts, categories,
 
     const { auth } = usePage<SharedData>().props;
     const canManage = (auth.permissions || []).includes('attribute_families.assign_default_family');
+    const canTrace = (auth.permissions || []).includes('products.list_products');
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: tNav('catalog'), href: '#' },
@@ -249,6 +251,13 @@ export default function FamilyBindingIndex({ bindings, statusCounts, categories,
                 title={t('familyBindings.title')}
                 addLabel={t('familyBindings.create')}
                 onAdd={canManage ? () => router.visit(`${URL}/create`) : undefined}
+                actions={
+                    canTrace ? (
+                        <Button icon="search" onClick={() => router.visit(`${URL}/trace`)}>
+                            {tNav('productCategoryTrace')}
+                        </Button>
+                    ) : undefined
+                }
                 filterBar={
                     <MasterListToolbar
                         search={search}

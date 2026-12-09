@@ -1030,6 +1030,8 @@
         "moveToAvailable": "从分组移除",
         "moveUp": "上移",
         "moveDown": "下移",
+        "expandAll": "展开所有分组",
+        "collapseAll": "折叠所有分组",
         "removeGroup": "从属性族移除分组",
         "dropHere": "将属性拖放到此处",
         "availableEmpty": "没有未分组的属性",

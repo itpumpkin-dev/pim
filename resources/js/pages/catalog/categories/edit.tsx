@@ -173,7 +173,7 @@ export default function CategoryEdit({
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={`${t('editCategory')}: ${category.code}`} />
-            <form onSubmit={submit} className={`${styles.formPage} ${styles.formPageWide}`}>
+            <form onSubmit={submit} className={styles.formPage}>
                 {canViewHistory && (
                     <TabContainer
                         collapsed
@@ -337,7 +337,7 @@ export default function CategoryEdit({
                                     </FioriField>
                                 </FioriFormGroup>
 
-                                <FioriFormGroup title={t('subcategoriesColumn')}>
+                                <FioriFormGroup wide title={t('subcategoriesColumn')}>
                                     <div className={styles.subStack}>
                                         {isRoot && (
                                             <Button icon="add" onClick={() => router.visit(`/catalog/categories/create?parent=${category.id}`)}>

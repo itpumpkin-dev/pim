@@ -21,7 +21,7 @@ import '@ui5/webcomponents-icons/dist/sys-last-page.js';
 import { Button, FlexBox, Tab, TabContainer, Text } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ManageDefaultsTab } from './manage-defaults-tab';
+import { ManageDefaultsFilterBar, ManageDefaultsTab } from './manage-defaults-tab';
 
 interface GridColumn {
     label: string;
@@ -91,6 +91,9 @@ export default function AttributeFamilyIndex({ gridConfig, gridData, filters, ot
     const [duplicating, setDuplicating] = useState(false);
     const [activeFilters, setActiveFilters] = useState<Record<string, FilterValue>>(filters.filters ?? {});
     const [tab, setTab] = useState<'list' | 'manage'>('list');
+    // the "จัดการ" tab's filters live here: its filter bar is the page header's
+    const [manageSearch, setManageSearch] = useState('');
+    const [manageFamily, setManageFamily] = useState<OtherFamily | null>(null);
     const firstRender = useRef(true);
 
     useEffect(() => {
@@ -210,7 +213,15 @@ export default function AttributeFamilyIndex({ gridConfig, gridData, filters, ot
                     )
                 }
                 filterBar={
-                    tab === 'list' && (
+                    tab === 'manage' ? (
+                        <ManageDefaultsFilterBar
+                            families={otherFamilies}
+                            search={manageSearch}
+                            onSearchChange={setManageSearch}
+                            familyFilter={manageFamily}
+                            onFamilyChange={setManageFamily}
+                        />
+                    ) : (
                         <GridFilterBar
                             columns={gridConfig.columns}
                             value={activeFilters}
@@ -232,6 +243,8 @@ export default function AttributeFamilyIndex({ gridConfig, gridData, filters, ot
                 {tab === 'manage' && (
                     <ManageDefaultsTab
                         families={otherFamilies}
+                        search={manageSearch}
+                        familyFilter={manageFamily}
                         canEdit={canEdit}
                         canAssignDefault={canAssignDefault}
                         canEditProductGroup={canEditProductGroup}

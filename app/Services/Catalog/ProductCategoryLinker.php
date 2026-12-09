@@ -4,9 +4,11 @@ namespace App\Services\Catalog;
 
 use App\Models\Attribute;
 use App\Models\AttributeOption;
+use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductValue;
+use Illuminate\Support\Facades\DB;
 
 /**
  * เชื่อมระบบหมวดหมู่สองระบบที่วิ่งขนานกันอยู่เข้าด้วยกัน: การ import จาก ERP
@@ -48,13 +50,51 @@ class ProductCategoryLinker
         return $chain;
     }
 
+    /** ที่มาของการเปลี่ยนหมวด — เก็บใน audit_logs.new_values.source ให้หน้า "ตรวจสอบการผูกกลุ่มสินค้า" บอกได้ว่ามาจากไหน */
+    public const SOURCE_PRODUCT_EDIT = 'product_edit';
+
+    public const SOURCE_MASTER_PANEL = 'master_category_panel';
+
+    public const SOURCE_ASSIGN = 'assign_category';
+
+    public const SOURCE_IMPORT = 'import';
+
+    public const SOURCE_CATEGORY_TREE = 'category_tree_changed';
+
+    public const SOURCE_LEGACY_CODES = 'legacy_codes';
+
+    public const SOURCE_NORMALIZE = 'normalize_command';
+
+    public const SOURCE_PRUNE = 'prune_command';
+
+    public const SOURCE_TRACE_PAGE = 'trace_page';
+
+    /**
+     * บันทึก categories_updated ของสินค้า (pivot sync ไม่ยิง model event ของ Product เอง) — ข้ามถ้าชุดหมวดไม่เปลี่ยน
+     *
+     * @param  array<int, int|string>  $oldIds
+     * @param  array<int, int|string>  $newIds
+     * @param  array<string, mixed>  $extra  เช่น ['job_id' => …] ของ import
+     */
+    public static function recordChange(Product $product, array $oldIds, array $newIds, string $source, array $extra = [], ?int $userId = null): void
+    {
+        $normalize = fn (array $ids) => collect($ids)->map(fn ($id) => (int) $id)->unique()->sort()->values()->all();
+        $old = $normalize($oldIds);
+        $new = $normalize($newIds);
+        if ($old === $new) {
+            return;
+        }
+
+        AuditLog::record('categories_updated', $product, ['category_ids' => $old], ['category_ids' => $new, 'source' => $source] + $extra, $userId);
+    }
+
     /**
      * หมวดลึกสุดจาก code ที่เลือก (productgroupname > psubcatname > pcatname) — code ใน attribute/option
      * เป็นตัวพิมพ์เล็กเสมอ จึงเทียบกับ categories.code แบบไม่สนตัวพิมพ์ null = ไม่ได้เลือกหมวดเลย
      *
      * @param  array<string, string|null>  $codesByAttribute  attribute code => code ที่เลือก
      * @param  array<int, string>|null  $unknownCodes  ส่ง array มา = code ที่ไม่มีหมวดจริงถูกข้ามแล้วเก็บไว้ในนี้
-     *                                                  (import: ใช้ระดับลึกสุดที่หาเจอ + เตือน) ไม่ส่ง = throw
+     *                                                 (import: ใช้ระดับลึกสุดที่หาเจอ + เตือน) ไม่ส่ง = throw
      *
      * @throws \DomainException code ชนกันหลายหมวดเมื่อไม่สนตัวพิมพ์ หรือ code ไม่มีหมวดจริง (เมื่อไม่ส่ง $unknownCodes)
      */
@@ -91,7 +131,7 @@ class ProductCategoryLinker
     public static function chainIds(int $categoryId): array
     {
         $chain = [];
-        for ($id = $categoryId; $id !== null && ! in_array($id, $chain, true); ) {
+        for ($id = $categoryId; $id !== null && ! in_array($id, $chain, true);) {
             $parentId = Category::whereKey($id)->value('parent_id');
             array_unshift($chain, $id);
             $id = $parentId !== null ? (int) $parentId : null;
@@ -109,8 +149,10 @@ class ProductCategoryLinker
     public static function resyncProducts(iterable $productIds): void
     {
         foreach (Product::whereIn('id', collect($productIds)->unique()->values())->get() as $product) {
-            $leaf = self::deepestAncestorChain($product->categories()->pluck('categories.id')->all());
-            self::assignCategory($product, $leaf ? end($leaf)->id : null);
+            $before = $product->categories()->pluck('categories.id')->all();
+            $leaf = self::deepestAncestorChain($before);
+            $after = self::assignCategory($product, $leaf ? end($leaf)->id : null);
+            self::recordChange($product, $before, $after, self::SOURCE_CATEGORY_TREE);
         }
     }
 
@@ -121,7 +163,7 @@ class ProductCategoryLinker
      */
     public static function productIdsUnder(int $categoryId): array
     {
-        return array_map('intval', array_column(\Illuminate\Support\Facades\DB::select(<<<'SQL'
+        return array_map('intval', array_column(DB::select(<<<'SQL'
             WITH RECURSIVE sub AS (
                 SELECT id FROM categories WHERE id = ?
                 UNION SELECT c.id FROM categories c JOIN sub ON c.parent_id = sub.id)
@@ -146,7 +188,9 @@ class ProductCategoryLinker
             return;
         }
 
+        $before = $product->categories()->pluck('categories.id')->all();
         $product->categories()->syncWithoutDetaching($categoryIds);
+        self::recordChange($product, $before, array_merge($before, $categoryIds->all()), self::SOURCE_LEGACY_CODES, ['codes' => $codes]);
     }
 
     /**
@@ -234,7 +278,7 @@ class ProductCategoryLinker
 
         foreach (self::LEGACY_CODE_LEVELS as $attributeCode => $level) {
             $attributeId = $attributeIds->get($attributeCode);
-            if (!$attributeId) {
+            if (! $attributeId) {
                 continue;
             }
 
@@ -325,7 +369,7 @@ class ProductCategoryLinker
             ->sort(fn (Category $a, Category $b) => $depthOf($b) <=> $depthOf($a) ?: $a->id <=> $b->id)
             ->first();
 
-        if (!$deepest) {
+        if (! $deepest) {
             return [];
         }
 

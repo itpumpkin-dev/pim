@@ -22,9 +22,11 @@ import '@ui5/webcomponents-icons/dist/slim-arrow-left.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
-import { Button, FlexBox } from '@ui5/webcomponents-react';
+import { Button, FlexBox, Tab, TabContainer } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { MasterBindingsTab } from './master-bindings-tab';
 
 type GridColumn = FilterableGridColumn;
 interface GridAction {
@@ -69,6 +71,8 @@ export default function AttributeIndex({ gridConfig, gridData, filters }: Props)
     const canCreate = permissions.includes('attributes.create_attributes');
     const canEdit = permissions.includes('attributes.edit_attributes');
     const canDelete = permissions.includes('attributes.delete_attributes');
+    // แท็บ "แอตทริบิวต์ทั้งหมด" / "ผูกกับมาสเตอร์" (MasterBindingsTab)
+    const [tab, setTab] = useState<'list' | 'masters'>('list');
 
     const [search, setSearch] = useState(filters.search ?? '');
     const [perPage, setPerPage] = useState<number>(gridData.per_page ?? 10);
@@ -198,38 +202,49 @@ export default function AttributeIndex({ gridConfig, gridData, filters }: Props)
                     </>
                 }
                 filterBar={
-                    <GridFilterBar
-                        columns={gridConfig.columns as Record<string, FilterableGridColumn>}
-                        value={activeFilters}
-                        onApply={applyFilters}
-                        search={search}
-                        onSearchChange={setSearch}
-                        searchPlaceholder={tCatalog('searchAttributes')}
-                        t={t}
-                    />
+                    tab === 'list' && (
+                        <GridFilterBar
+                            columns={gridConfig.columns as Record<string, FilterableGridColumn>}
+                            value={activeFilters}
+                            onApply={applyFilters}
+                            search={search}
+                            onSearchChange={setSearch}
+                            searchPlaceholder={tCatalog('searchAttributes')}
+                            t={t}
+                        />
+                    )
+                }
+                before={
+                    <TabContainer collapsed onTabSelect={(event) => setTab(event.detail.tabIndex === 1 ? 'masters' : 'list')}>
+                        <Tab text={tCatalog('masterBindings.listTab')} selected={tab === 'list'} />
+                        <Tab text={tCatalog('masterBindings.tab')} selected={tab === 'masters'} />
+                    </TabContainer>
                 }
             >
-                <SmartTable
-                    tableId="attributes"
-                    export={{ formats: ['xlsx', 'csv'], onExport: (format) => handleExport(format) }}
-                    title={tCatalog('attributesTitle')}
-                    count={gridData.total}
-                    columns={columns}
-                    rows={gridData.data}
-                    getRowKey={(row) => row.id}
-                    loading={isFetching}
-                    emptyMessage={tCatalog('noAttributesFound')}
-                    toolbarEnd={
-                        <ListPager
-                            currentPage={currentPage}
-                            lastPage={lastPage}
-                            onPageChange={goToPage}
-                            perPage={perPage}
-                            perPageOptions={[10, 25, 50]}
-                            onPerPageChange={handlePerPageChange}
-                        />
-                    }
-                />
+                {tab === 'masters' && <MasterBindingsTab canEdit={canEdit} />}
+                {tab === 'list' && (
+                    <SmartTable
+                        tableId="attributes"
+                        export={{ formats: ['xlsx', 'csv'], onExport: (format) => handleExport(format) }}
+                        title={tCatalog('attributesTitle')}
+                        count={gridData.total}
+                        columns={columns}
+                        rows={gridData.data}
+                        getRowKey={(row) => row.id}
+                        loading={isFetching}
+                        emptyMessage={tCatalog('noAttributesFound')}
+                        toolbarEnd={
+                            <ListPager
+                                currentPage={currentPage}
+                                lastPage={lastPage}
+                                onPageChange={goToPage}
+                                perPage={perPage}
+                                perPageOptions={[10, 25, 50]}
+                                onPerPageChange={handlePerPageChange}
+                            />
+                        }
+                    />
+                )}
             </ListReportPage>
             <FioriMessageBox
                 open={deleteAttributeId !== null}

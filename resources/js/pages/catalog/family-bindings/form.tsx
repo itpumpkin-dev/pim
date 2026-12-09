@@ -195,12 +195,14 @@ export default function FamilyBindingForm({ group, groupOptions, families, prese
                                 <ComboBox
                                     key={familyPickerKey}
                                     style={{ width: '100%' }}
+                                    // typeahead fires selection-change while typing — adding then would remount the field mid-typing
+                                    noTypeahead
                                     filter="Contains"
                                     placeholder={t('addAttributeFamilyPlaceholder')}
                                     valueState={ui5ValueState(valueStateOf(familyError))}
                                     onSelectionChange={(e) => {
                                         const id = e.detail.item?.value;
-                                        if (!id) return;
+                                        if (!id || e.detail.trigger === 'Typeahead') return;
                                         setFamilies([...data.family_ids, Number(id)]);
                                         // remount empty, ready for the next pick
                                         setFamilyPickerKey((k) => k + 1);

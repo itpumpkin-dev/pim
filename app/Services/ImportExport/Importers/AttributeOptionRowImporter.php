@@ -35,25 +35,30 @@ class AttributeOptionRowImporter implements RowImporterInterface
     {
         $attributeCode = trim((string) ($row['attribute_code'] ?? ''));
         $attribute = Attribute::where('code', $attributeCode)->first();
-        if (!$attribute) {
+        if (! $attribute) {
             throw new RowImportException("Unknown attribute_code '{$attributeCode}'");
+        }
+        if ($attribute->master_source !== null) {
+            // its options mirror the master (MasterAttributeOptionSync) — import into the master instead
+            throw new RowImportException("Attribute '{$attributeCode}' takes its options from the '{$attribute->master_source}' master — import them into that master instead");
         }
 
         $code = trim((string) ($row['code'] ?? ''));
-        if ($code === '' || !preg_match('/^[a-z][a-z0-9_]*$/', $code)) {
+        if ($code === '' || ! preg_match('/^[a-z][a-z0-9_]*$/', $code)) {
             throw new RowImportException("Invalid or missing code '{$code}' (lowercase letters, numbers, underscores; must start with a letter)");
         }
 
         $existing = AttributeOption::where('attribute_id', $attribute->id)->where('code', $code)->first();
 
         if ($config->action === 'delete') {
-            if (!$existing) {
+            if (! $existing) {
                 throw new RowImportException("Option '{$code}' not found for attribute '{$attributeCode}'");
             }
 
             $oldFields = $this->auditFields($existing);
             $existing->delete();
             AuditLog::record('option_deleted', $attribute, $oldFields, null, $config->created_by);
+
             return [];
         }
 
@@ -84,8 +89,9 @@ class AttributeOptionRowImporter implements RowImporterInterface
 
         $newFields = $this->auditFields($option);
 
-        if (!$existing) {
+        if (! $existing) {
             AuditLog::record('option_created', $attribute, null, $newFields, $config->created_by);
+
             return [];
         }
 

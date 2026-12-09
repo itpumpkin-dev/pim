@@ -1,18 +1,15 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { ListPager } from '@/components/list-report/list-pager';
+import { SmartFilterBar } from '@/components/list-report/smart-filter-bar';
+import { SmartTable } from '@/components/list-report/smart-table';
 import { TwoLineListItem } from '@/components/two-line-list-item';
-import { FioriBusyOverlay } from '@/lib/fiori-style';
 import { router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/broken-link.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/popup-window.js';
-import '@ui5/webcomponents-icons/dist/search.js';
-import '@ui5/webcomponents-icons/dist/slim-arrow-left.js';
-import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/switch-views.js';
-import '@ui5/webcomponents-icons/dist/sys-first-page.js';
-import '@ui5/webcomponents-icons/dist/sys-last-page.js';
-import { Button, ComboBox, ComboBoxItemCustom, FlexBox, Icon, Input, Option, Select, Text } from '@ui5/webcomponents-react';
+import { Button, ComboBox, ComboBoxItemCustom, FilterBarSearchIcon, FilterGroupItem, FlexBox, Input, Text } from '@ui5/webcomponents-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -41,6 +38,9 @@ interface DefaultAssignmentResponse {
 
 interface Props {
     families: FamilyOption[];
+    /** the filter bar's values — the bar itself (ManageDefaultsFilterBar) sits in the page header */
+    search: string;
+    familyFilter: FamilyOption | null;
     canEdit: boolean;
     canAssignDefault: boolean;
     canEditProductGroup: boolean;
@@ -49,18 +49,88 @@ interface Props {
 const familyLabel = (f: { code: string; name?: string | null }) => (f.name ? `${f.name} (${f.code})` : f.code);
 
 /**
+ * The "จัดการ" tab's SmartFilterBar (page header, like the list tab's GridFilterBar): search +
+ * the attribute family filter, both applied right away.
+ */
+export function ManageDefaultsFilterBar({
+    families,
+    search,
+    onSearchChange,
+    familyFilter,
+    onFamilyChange,
+}: {
+    families: FamilyOption[];
+    search: string;
+    onSearchChange: (value: string) => void;
+    familyFilter: FamilyOption | null;
+    onFamilyChange: (family: FamilyOption | null) => void;
+}) {
+    const { t: tCatalog } = useTranslation('catalog');
+    const familyText = tCatalog('manageDefaultsFamilyFilter');
+
+    return (
+        <SmartFilterBar<{ search: string; familyId: number | null }>
+            id="attribute-families-manage"
+            value={{ search, familyId: familyFilter?.id ?? null }}
+            standardValue={{ search: '', familyId: null }}
+            onApplyVariant={(v) => {
+                onSearchChange(v.search);
+                onFamilyChange(families.find((f) => f.id === v.familyId) ?? null);
+            }}
+            activeCount={familyFilter ? 1 : 0}
+            onClear={() => {
+                onSearchChange('');
+                onFamilyChange(null);
+            }}
+            search={
+                <Input
+                    value={search}
+                    placeholder={tCatalog('manageDefaultsSearch')}
+                    accessibleName={tCatalog('manageDefaultsSearch')}
+                    icon={<FilterBarSearchIcon />}
+                    onInput={(e) => onSearchChange(e.target.value)}
+                />
+            }
+        >
+            <FilterGroupItem filterKey="family" label={familyText} active={familyFilter !== null}>
+                <ComboBox
+                    accessibleName={familyText}
+                    placeholder={tCatalog('manageDefaultsAllFamilies')}
+                    showClearIcon
+                    filter="Contains"
+                    selectedValue={familyFilter ? String(familyFilter.id) : undefined}
+                    value={familyFilter ? familyLabel(familyFilter) : ''}
+                    onInput={(e) => {
+                        // cleared (clear button or emptied) = every family again
+                        if ((e.target.value ?? '') === '' && familyFilter) onFamilyChange(null);
+                    }}
+                    onSelectionChange={(e) => {
+                        const id = e.detail.item?.value;
+                        onFamilyChange(id ? (families.find((f) => String(f.id) === id) ?? null) : null);
+                    }}
+                >
+                    {families.map((f) => (
+                        <ComboBoxItemCustom key={f.id} value={String(f.id)} text={familyLabel(f)}>
+                            <TwoLineListItem title={f.name || f.code} description={f.name ? f.code : null} />
+                        </ComboBoxItemCustom>
+                    ))}
+                </ComboBox>
+            </FilterGroupItem>
+        </SmartFilterBar>
+    );
+}
+
+/**
  * แท็บ "จัดการ" บนหน้า index ตระกูลแอตทริบิวต์ — ตารางว่าตอนนี้แต่ละกลุ่มสินค้า
  * ใช้ตระกูลไหนเป็นค่าเริ่มต้นอยู่ (ดู AttributeFamilyController::defaultAssignments())
  * พร้อมปุ่มเปลี่ยน/ถอดตระกูลทีละกลุ่ม ซึ่งยิงไปที่ endpoint set/unset-default-for-groups
  * ตัวเดียวกับ dialog บนหน้าแก้ไขตระกูล แค่ส่ง category_ids ไปกลุ่มเดียว
  */
-export function ManageDefaultsTab({ families, canEdit, canAssignDefault, canEditProductGroup }: Props) {
+export function ManageDefaultsTab({ families, search, familyFilter, canEdit, canAssignDefault, canEditProductGroup }: Props) {
     const { t } = useTranslation('grid');
     const { t: tCatalog } = useTranslation('catalog');
 
-    const [search, setSearch] = useState('');
-    const [debouncedSearch, setDebouncedSearch] = useState('');
-    const [familyFilter, setFamilyFilter] = useState<FamilyOption | null>(null);
+    const [debouncedSearch, setDebouncedSearch] = useState(search);
     const [page, setPage] = useState(1);
     const [perPage, setPerPage] = useState(15);
     const [data, setData] = useState<DefaultAssignmentResponse | null>(null);
@@ -79,6 +149,9 @@ export function ManageDefaultsTab({ families, canEdit, canAssignDefault, canEdit
         }, 300);
         return () => clearTimeout(timeout);
     }, [search]);
+
+    // another family picked in the filter bar → back to page 1
+    useEffect(() => setPage(1), [familyFilter]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -124,7 +197,6 @@ export function ManageDefaultsTab({ families, canEdit, canAssignDefault, canEdit
 
     const currentPage = data?.current_page ?? 1;
     const lastPage = data?.last_page ?? 1;
-    const initialLoading = loading && !data;
 
     const columns: FioriResponsiveColumn<DefaultAssignmentRow>[] = [
         { key: 'id', header: t('fields.id'), priority: 'low', render: (row) => row.family_id },
@@ -200,105 +272,29 @@ export function ManageDefaultsTab({ families, canEdit, canAssignDefault, canEdit
 
     return (
         <>
-            <div
-                style={{
-                    background: 'var(--sapGroup_ContentBackground)',
-                    border: '1px solid var(--sapGroup_ContentBorderColor)',
-                    borderRadius: 'var(--sapElement_BorderCornerRadius)',
-                    overflow: 'hidden',
-                }}
-            >
-                <FlexBox justifyContent="SpaceBetween" alignItems="Center" wrap="Wrap" style={{ gap: '1rem', padding: '1rem' }}>
-                    <FlexBox alignItems="Center" wrap="Wrap" style={{ gap: '0.75rem' }}>
-                        <Input
-                            value={search}
-                            onInput={(event) => setSearch(event.target.value)}
-                            placeholder={tCatalog('manageDefaultsSearch')}
-                            icon={<Icon name="search" />}
-                            style={{ minWidth: 260 }}
-                        />
-                        <ComboBox
-                            placeholder={tCatalog('manageDefaultsAllFamilies')}
-                            showClearIcon
-                            selectedValue={familyFilter ? String(familyFilter.id) : undefined}
-                            value={familyFilter ? familyLabel(familyFilter) : ''}
-                            onInput={(e) => {
-                                // ช่องถูกล้าง (ปุ่ม clear หรือลบจนว่าง) = กลับไปแสดงทุกตระกูล
-                                if ((e.target.value ?? '') === '' && familyFilter) {
-                                    setFamilyFilter(null);
-                                    setPage(1);
-                                }
-                            }}
-                            onSelectionChange={(e) => {
-                                const id = e.detail.item?.value;
-                                const next = id ? (families.find((f) => String(f.id) === id) ?? null) : null;
-                                setFamilyFilter(next);
-                                setPage(1);
-                            }}
-                            style={{ minWidth: 260 }}
-                        >
-                            {families.map((f) => (
-                                <ComboBoxItemCustom key={f.id} value={String(f.id)} text={familyLabel(f)}>
-                                    <TwoLineListItem title={f.name || f.code} description={f.name ? f.code : null} />
-                                </ComboBoxItemCustom>
-                            ))}
-                        </ComboBox>
-                    </FlexBox>
-
-                    <FlexBox alignItems="Center" wrap="Wrap" style={{ gap: '0.75rem', rowGap: '0.5rem' }}>
-                        <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('results', { count: data?.total ?? 0 })}</Text>
-                        <Select
-                            value={String(perPage)}
-                            onChange={(e) => {
-                                setPerPage(Number(e.detail.selectedOption.value));
-                                setPage(1);
-                            }}
-                            style={{ width: '5rem' }}
-                        >
-                            <Option value="10">10</Option>
-                            <Option value="15">15</Option>
-                            <Option value="25">25</Option>
-                            <Option value="50">50</Option>
-                        </Select>
-                        <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('perPage')}</Text>
-                        <Text>{currentPage}</Text>
-                        <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('pageOf', { lastPage })}</Text>
-                        <FlexBox style={{ gap: '0.125rem' }}>
-                            <Button design="Transparent" icon="sys-first-page" disabled={currentPage <= 1} onClick={() => setPage(1)} />
-                            <Button
-                                design="Transparent"
-                                icon="slim-arrow-left"
-                                disabled={currentPage <= 1}
-                                onClick={() => setPage(currentPage - 1)}
-                            />
-                            <Button
-                                design="Transparent"
-                                icon="slim-arrow-right"
-                                disabled={currentPage >= lastPage}
-                                onClick={() => setPage(currentPage + 1)}
-                            />
-                            <Button design="Transparent" icon="sys-last-page" disabled={currentPage >= lastPage} onClick={() => setPage(lastPage)} />
-                        </FlexBox>
-                    </FlexBox>
-                </FlexBox>
-
-                <div style={{ borderTop: '1px solid var(--sapGroup_ContentBorderColor)' }} />
-
-                {/* โชว์ indicator ทันทีทุกครั้งที่โหลด (ไม่รอ delay) ให้รู้ว่ากำลังดึงข้อมูล
-                    และกันความสูงไว้ตอนยังไม่มีแถว ไม่งั้น spinner จะเบียดอยู่ในพื้นที่แคบๆ */}
-                <FioriBusyOverlay busy={loading} delayMs={0}>
-                    {initialLoading && <div style={{ minHeight: 160 }} />}
-                    {!initialLoading && (
-                        <FioriResponsiveTable
-                            variant="plain"
-                            columns={columns}
-                            rows={data?.data ?? []}
-                            getRowKey={(row) => `${row.group_id}-${row.family_id}`}
-                            emptyMessage={tCatalog('manageDefaultsEmpty')}
-                        />
-                    )}
-                </FioriBusyOverlay>
-            </div>
+            <SmartTable
+                tableId="attribute-families-manage"
+                title={tCatalog('manageDefaultsTableTitle')}
+                count={data?.total ?? 0}
+                columns={columns}
+                rows={data?.data ?? []}
+                getRowKey={(row) => `${row.group_id}-${row.family_id}`}
+                loading={loading}
+                emptyMessage={tCatalog('manageDefaultsEmpty')}
+                toolbarEnd={
+                    <ListPager
+                        currentPage={currentPage}
+                        lastPage={lastPage}
+                        onPageChange={setPage}
+                        perPage={perPage}
+                        perPageOptions={[10, 15, 25, 50]}
+                        onPerPageChange={(next) => {
+                            setPerPage(next);
+                            setPage(1);
+                        }}
+                    />
+                }
+            />
 
             {/* เปลี่ยนตระกูลเริ่มต้นของกลุ่มสินค้านี้ */}
             <FioriMessageBox

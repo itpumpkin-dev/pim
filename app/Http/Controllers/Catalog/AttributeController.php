@@ -22,6 +22,7 @@ use App\Support\TranslationTracking;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -69,7 +70,6 @@ class AttributeController extends Controller
             ? [...self::LOCKED_CODES, $attribute->code]
             : self::LOCKED_CODES;
     }
-
 
     public function index(Request $request): Response
     {
@@ -186,7 +186,7 @@ class AttributeController extends Controller
                     $value = $attribute->{$column};
                     if (is_bool($value)) {
                         $value = $value ? '1' : '0';
-                    } elseif ($value instanceof \Illuminate\Support\Carbon) {
+                    } elseif ($value instanceof Carbon) {
                         $value = $value->toDateTimeString();
                     }
                     $row[$column] = $value;
@@ -310,7 +310,7 @@ class AttributeController extends Controller
             'name' => ['nullable', 'string', 'max:255'],
             'type' => ['required', 'in:text,textarea,price,number,boolean,select,multiselect,datetime,date,image,gallery,file,checkbox,video'],
             'swatch_type' => ['nullable', 'required_if:type,select,multiselect', 'in:text,color,image'],
-            'master_source' => ['nullable', 'in:' . implode(',', MasterAttributeOptionSync::keys())],
+            'master_source' => ['nullable', 'in:'.implode(',', MasterAttributeOptionSync::keys())],
             'api_source_id' => ['nullable', 'exists:attribute_api_sources,id'],
             'is_required' => ['boolean'],
             'is_unique' => ['boolean'],
@@ -346,7 +346,7 @@ class AttributeController extends Controller
         $this->autoTranslate($attribute, $translations);
 
         $newTranslations = $this->currentTranslations($attribute);
-        if (!empty($newTranslations)) {
+        if (! empty($newTranslations)) {
             AuditLog::record('labels_set', $attribute, null, $newTranslations);
         }
 
@@ -422,7 +422,7 @@ class AttributeController extends Controller
             'name' => ['nullable', 'string', 'max:255'],
             'type' => ['required', 'in:text,textarea,price,number,boolean,select,multiselect,datetime,date,image,gallery,file,checkbox,video'],
             'swatch_type' => ['nullable', 'required_if:type,select,multiselect', 'in:text,color,image'],
-            'master_source' => ['nullable', 'in:' . implode(',', MasterAttributeOptionSync::keys())],
+            'master_source' => ['nullable', 'in:'.implode(',', MasterAttributeOptionSync::keys())],
             'api_source_id' => ['nullable', 'exists:attribute_api_sources,id'],
             'is_required' => ['boolean'],
             'is_unique' => ['boolean'],
@@ -512,7 +512,7 @@ class AttributeController extends Controller
     {
         $defaultLocaleId = Locale::where('code', config('app.locale'))->value('id');
 
-        if ($defaultLocaleId !== null && !empty(trim((string) ($translations[$defaultLocaleId] ?? '')))) {
+        if ($defaultLocaleId !== null && ! empty(trim((string) ($translations[$defaultLocaleId] ?? '')))) {
             return trim($translations[$defaultLocaleId]);
         }
 
@@ -535,7 +535,7 @@ class AttributeController extends Controller
      */
     private function autoTranslate(Attribute $attribute, array $translations): void
     {
-        if (!$attribute->is_ai_translate) {
+        if (! $attribute->is_ai_translate) {
             return;
         }
 
@@ -605,6 +605,100 @@ class AttributeController extends Controller
                 ['label' => $label]
             );
         }
+    }
+
+    /**
+     * "ผูกกับมาสเตอร์" tab on the attributes list: every dropdown attribute whose options
+     * mirror a catalog Master (attributes.master_source), plus the dropdown attributes that
+     * could be bound (no master, no API source) and the masters to pick from.
+     */
+    public function masterBindings(): JsonResponse
+    {
+        $attributes = Attribute::query()
+            ->with('translations')
+            ->withCount('options')
+            ->whereIn('type', ['select', 'multiselect'])
+            ->whereNull('api_source_id')
+            ->orderBy('code')
+            ->get(['id', 'code', 'name', 'type', 'master_source']);
+
+        $row = fn (Attribute $a) => [
+            'id' => $a->id,
+            'code' => $a->code,
+            'name' => $a->name ?: $a->code,
+            'type' => $a->type,
+            'master_source' => $a->master_source,
+            'options_count' => $a->options_count,
+        ];
+
+        // which attribute families use each bound attribute (an attribute may sit in several
+        // groups of one family — counted once)
+        $bound = $attributes->whereNotNull('master_source')->values();
+        $familyIdsByAttribute = DB::table('family_attributes')
+            ->whereIn('attribute_id', $bound->pluck('id'))
+            ->select('attribute_id', 'family_id')
+            ->distinct()
+            ->get()
+            ->groupBy('attribute_id');
+        $families = AttributeFamily::query()
+            ->with('translations')
+            ->whereIn('id', $familyIdsByAttribute->flatten()->pluck('family_id')->unique())
+            ->get(['id', 'code', 'name'])
+            ->keyBy('id');
+
+        return response()->json([
+            'sources' => MasterAttributeOptionSync::pickerOptions(),
+            'bindings' => $bound->map(fn (Attribute $a) => [
+                ...$row($a),
+                'families' => collect($familyIdsByAttribute->get($a->id, []))
+                    ->map(fn ($link) => $families->get($link->family_id))
+                    ->filter()
+                    ->map(fn (AttributeFamily $f) => ['id' => $f->id, 'code' => $f->code, 'name' => $f->name ?: $f->code])
+                    ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
+                    ->values(),
+            ]),
+            'bindable' => $attributes->whereNull('master_source')->values()->map($row),
+        ]);
+    }
+
+    /**
+     * Bind a dropdown attribute to a Master, change its Master, or unbind it (master_source
+     * null — the options it has stay, as ordinary editable options). A new / changed Master
+     * rebuilds the option list from it, so the product edit page offers the Master's rows
+     * from its next load on.
+     */
+    public function updateMasterBinding(Request $request, Attribute $attribute): RedirectResponse
+    {
+        $validated = $request->validate([
+            'master_source' => ['nullable', 'string', Rule::in(MasterAttributeOptionSync::keys())],
+        ]);
+
+        abort_unless(in_array($attribute->type, ['select', 'multiselect'], true), 422, 'Only dropdown attributes can be bound to a master.');
+        abort_if($attribute->api_source_id !== null, 422, 'This attribute takes its options from an API source.');
+
+        $old = $attribute->master_source;
+        $new = $validated['master_source'] ?? null;
+
+        if ($new !== $old) {
+            $attribute->update(['master_source' => $new, 'updated_by' => $request->user()->id]);
+            if ($new !== null) {
+                app(MasterAttributeOptionSync::class)->rebuildAttribute($attribute);
+            }
+            Attribute::bumpListVersion();
+        }
+
+        return back()->with('success', __('Saved successfully.'));
+    }
+
+    /** re-mirror a bound attribute's options from its Master now (adds missing rows, refreshes labels) */
+    public function syncMasterBinding(Attribute $attribute): RedirectResponse
+    {
+        abort_if($attribute->master_source === null, 422, 'This attribute is not bound to a master.');
+
+        app(MasterAttributeOptionSync::class)->rebuildAttribute($attribute);
+        Attribute::bumpListVersion();
+
+        return back()->with('success', __('Saved successfully.'));
     }
 
     public function destroy(Attribute $attribute): RedirectResponse
