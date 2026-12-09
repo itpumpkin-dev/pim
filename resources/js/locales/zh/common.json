@@ -86,5 +86,25 @@
         "ignore": "忽略",
         "delete": "删除",
         "leavePage": "离开页面"
+    },
+    "sessionTimeout": {
+        "dialogTitle": "会话信息",
+        "titleExpiring": "您的会话即将过期。",
+        "titleExpired": "您的会话已过期。",
+        "descriptionExpiring": "您将在 {{seconds}} 秒后被注销。",
+        "descriptionExpired": "请登录以从上次中断的地方继续。",
+        "continueWorking": "继续工作",
+        "signIn": "登录",
+        "close": "关闭"
+    },
+    "requestError": {
+        "dialogTitle": "错误",
+        "title": "无法加载数据",
+        "server": "服务器出错 ({{status}})。请重试；如果问题仍然存在，请联系管理员。",
+        "maintenance": "系统正在维护，请稍后再试。",
+        "offline": "无法连接到服务器。请检查网络连接后重试。",
+        "unexpected": "服务器返回了意外的响应 ({{status}})。请重试。",
+        "details": "详细信息",
+        "close": "关闭"
     }
 }

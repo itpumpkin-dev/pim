@@ -65,6 +65,8 @@ export interface SharedData {
     created_option_code?: string | null;
     locale: string;
     locales: Locale[];
+    /** idle session lifetime (minutes) for the session-timeout dialog; null for guests */
+    session_timeout?: { lifetime: number; remembered: boolean } | null;
     [key: string]: unknown;
 }
 

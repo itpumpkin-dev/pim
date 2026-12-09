@@ -70,7 +70,12 @@ export function useDraftAutosave<T>(key: string, data: T, isDirty: boolean, debo
 
     useEffect(() => {
         window.addEventListener('app:permissions-changed', write);
-        return () => window.removeEventListener('app:permissions-changed', write);
+        // the session-timeout dialog is about to sign the user out (session-timeout-dialog.tsx)
+        window.addEventListener('app:session-expiring', write);
+        return () => {
+            window.removeEventListener('app:permissions-changed', write);
+            window.removeEventListener('app:session-expiring', write);
+        };
     }, [write]);
 
     const readDraft = useCallback((): StoredDraft<T> | null => {

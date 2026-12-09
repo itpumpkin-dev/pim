@@ -61,5 +61,25 @@
         "ignore": "Ignorar",
         "delete": "Excluir",
         "leavePage": "Sair da página"
+    },
+    "sessionTimeout": {
+        "dialogTitle": "Session Info",
+        "titleExpiring": "Your session will expire soon.",
+        "titleExpired": "Your session has expired.",
+        "descriptionExpiring": "You will be signed out in {{seconds}} seconds.",
+        "descriptionExpired": "Sign in to pick up where you left off.",
+        "continueWorking": "Continue Working",
+        "signIn": "Sign In",
+        "close": "Close"
+    },
+    "requestError": {
+        "dialogTitle": "Error",
+        "title": "Unable to load data",
+        "server": "Something went wrong on the server ({{status}}). Please try again; if it keeps happening, contact your administrator.",
+        "maintenance": "The system is under maintenance. Please try again in a moment.",
+        "offline": "Can't reach the server. Check your internet connection and try again.",
+        "unexpected": "The server sent an unexpected response ({{status}}). Please try again.",
+        "details": "Details",
+        "close": "Close"
     }
 }

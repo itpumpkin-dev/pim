@@ -12,6 +12,8 @@ import { createRoot } from 'react-dom/client';
 import { route as routeFn } from 'ziggy-js';
 import { MessageBoxHost } from './components/fiori-message-box';
 import { PermissionsChangedToast } from './components/permissions-changed-toast';
+import { RequestErrorDialog } from './components/request-error-dialog';
+import { SessionTimeoutDialog } from './components/session-timeout-dialog';
 import { AppearanceProvider, useResolvedAppearance } from './hooks/use-appearance';
 import { useLocale, useSyncI18nLanguage } from './hooks/use-locale';
 import { initFocusModality } from './lib/focus-modality';
@@ -56,6 +58,8 @@ function ThemedPage({ children }: { children: ReactNode }) {
     return (
         <Ui5ThemeProvider>
             <PermissionsChangedToast />
+            <SessionTimeoutDialog />
+            <RequestErrorDialog />
             {children}
             {/* messageBox.confirm / alert / error … (sap.m.MessageBox) */}
             <MessageBoxHost />

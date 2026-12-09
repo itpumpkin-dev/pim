@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Locale;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -56,6 +57,13 @@ class HandleInertiaRequests extends Middleware
             'created_option_code' => $request->session()->get('created_option_code'),
             'locale' => app()->getLocale(),
             'locales' => Locale::active(),
+            // the session-timeout dialog (session-timeout-dialog.tsx): idle minutes until the
+            // session ends; "remembered" users are signed back in by the remember-me cookie, so
+            // they never see it
+            'session_timeout' => $request->user() ? [
+                'lifetime' => (int) config('session.lifetime'),
+                'remembered' => $request->hasCookie(Auth::guard('web')->getRecallerName()),
+            ] : null,
         ]);
     }
 }

@@ -87,5 +87,25 @@
         "ignore": "Ignorar",
         "delete": "Eliminar",
         "leavePage": "Salir de la página"
+    },
+    "sessionTimeout": {
+        "dialogTitle": "Información de la sesión",
+        "titleExpiring": "Su sesión caducará pronto.",
+        "titleExpired": "Su sesión ha caducado.",
+        "descriptionExpiring": "Se cerrará su sesión en {{seconds}} segundos.",
+        "descriptionExpired": "Inicie sesión para continuar donde lo dejó.",
+        "continueWorking": "Seguir trabajando",
+        "signIn": "Iniciar sesión",
+        "close": "Cerrar"
+    },
+    "requestError": {
+        "dialogTitle": "Error",
+        "title": "No se pueden cargar los datos",
+        "server": "Se produjo un error en el servidor ({{status}}). Inténtelo de nuevo; si persiste, contacte al administrador.",
+        "maintenance": "El sistema está en mantenimiento. Inténtelo de nuevo en un momento.",
+        "offline": "No se puede conectar con el servidor. Compruebe su conexión a internet e inténtelo de nuevo.",
+        "unexpected": "El servidor envió una respuesta inesperada ({{status}}). Inténtelo de nuevo.",
+        "details": "Detalles",
+        "close": "Cerrar"
     }
 }

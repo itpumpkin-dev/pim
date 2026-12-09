@@ -61,5 +61,25 @@
         "ignore": "無視",
         "delete": "削除",
         "leavePage": "ページを離れる"
+    },
+    "sessionTimeout": {
+        "dialogTitle": "セッション情報",
+        "titleExpiring": "セッションの有効期限がまもなく切れます。",
+        "titleExpired": "セッションの有効期限が切れました。",
+        "descriptionExpiring": "{{seconds}} 秒後にサインアウトされます。",
+        "descriptionExpired": "サインインすると、中断したところから再開できます。",
+        "continueWorking": "作業を続ける",
+        "signIn": "サインイン",
+        "close": "閉じる"
+    },
+    "requestError": {
+        "dialogTitle": "エラー",
+        "title": "データを読み込めません",
+        "server": "サーバーでエラーが発生しました ({{status}})。もう一度お試しください。解決しない場合は管理者に連絡してください。",
+        "maintenance": "システムはメンテナンス中です。しばらくしてからもう一度お試しください。",
+        "offline": "サーバーに接続できません。インターネット接続を確認して、もう一度お試しください。",
+        "unexpected": "サーバーから予期しない応答がありました ({{status}})。もう一度お試しください。",
+        "details": "詳細",
+        "close": "閉じる"
     }
 }

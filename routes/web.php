@@ -32,6 +32,10 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::post('/notifications/{notificationId}/read', [NotificationController::class, 'markRead'])->name('notifications.markRead');
     Route::post('/notifications/mark-all-read', [NotificationController::class, 'markAllRead'])->name('notifications.markAllRead');
+
+    // "ทำงานต่อ" in the session-timeout dialog (session-timeout-dialog.tsx): any request
+    // under StartSession refreshes the session's idle timer, so this only has to answer
+    Route::get('/session/keep-alive', fn () => response()->noContent())->name('session.keepAlive');
 });
 
 // Public product detail page. Anonymous visitors always see the full mapped
