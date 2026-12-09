@@ -1,4 +1,5 @@
 import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { PermissionTreeTable } from '@/components/system/permission-tree-table';
 import AppLayout from '@/layouts/app-layout';
 import { codeHintKey, normalizeCodeInput } from '@/lib/code-field';
 import { MasterPagination } from '@/pages/catalog/master-crud';
@@ -187,25 +188,11 @@ export default function RoleFormPage({
         return res;
     }, [catalog]);
 
-    // Default all modules to expanded
-    const initialExpandedModules = Object.keys(catalog).reduce((acc, key) => ({ ...acc, [key]: true }), {});
-    const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>(initialExpandedModules);
-
-    // Permission tree: every resource's action list renders inline (accordion)
-    // instead of a single side panel showing only one resource at a time —
-    // reviewing a role used to require clicking each resource one by one to
-    // see what it grants. Collapsed by default (the tree can run to dozens of
-    // resources per module); "expand all" opens every currently visible one
-    // at once for an audit pass. `expandedActionsByResource` is keyed by
-    // `${resourceKey}:${actionKey}` rather than just `actionKey` because
-    // multiple resources can now be open at the same time and action keys
-    // (e.g. "view") repeat across resources.
+    // Permission tree (PermissionTreeTable) — search filters modules/resources by label
     const [permissionSearch, setPermissionSearch] = useState('');
     const [userSearch, setUserSearch] = useState('');
     const [userPage, setUserPage] = useState(1);
     const [userPerPage, setUserPerPage] = useState(10);
-    const [expandedResources, setExpandedResources] = useState<Record<string, boolean>>({});
-    const [expandedActionsByResource, setExpandedActionsByResource] = useState<Record<string, boolean>>({});
 
     const { data, setData, post, put, processing, errors, clearErrors } = useForm<RoleForm>({
         code: role?.code ?? suggestedCode ?? '',
@@ -464,21 +451,6 @@ export default function RoleFormPage({
             })
             .filter(([, , resourceEntries]) => resourceEntries.length > 0);
     }, [catalog, permissionSearch]);
-
-    const visibleResourceKeys = useMemo(
-        () => filteredModuleEntries.flatMap(([, , resourceEntries]) => resourceEntries.map(([resourceKey]) => resourceKey)),
-        [filteredModuleEntries],
-    );
-
-    const allVisibleResourcesExpanded = visibleResourceKeys.length > 0 && visibleResourceKeys.every((key) => expandedResources[key]);
-
-    const toggleExpandAllResources = () => {
-        const next = { ...expandedResources };
-        visibleResourceKeys.forEach((key) => {
-            next[key] = !allVisibleResourcesExpanded;
-        });
-        setExpandedResources(next);
-    };
 
     // Snapshot of the permissions this role was loaded with, captured once —
     // used only to diff against for the "N changes" summary below, never
@@ -1015,149 +987,25 @@ export default function RoleFormPage({
                                 {t('roleFormPermissionsHint')}
                             </span>
 
-                            <FlexBox alignItems="Center" style={{ gap: '0.75rem', marginBottom: '1rem' }}>
-                                <SearchInput value={permissionSearch} onChange={setPermissionSearch} placeholder={t('searchByName')} />
-                                <Button design="Transparent" onClick={toggleExpandAllResources} disabled={visibleResourceKeys.length === 0}>
-                                    {allVisibleResourcesExpanded ? t('roleFormCollapseAll') : t('roleFormExpandAll')}
-                                </Button>
-                            </FlexBox>
-
-                            <FlexBox direction="Column" style={{ gap: '0.5rem' }}>
-                                {filteredModuleEntries.length === 0 && <Text className={styles.secondaryText}>{t('noResultsFound')}</Text>}
-                                {filteredModuleEntries.map(([moduleKey, module, resourceEntries]) => {
-                                    // While a search is active, force every matching module
-                                    // open regardless of its remembered collapse state —
-                                    // otherwise a module the admin had manually collapsed
-                                    // still shows collapsed even though one of its resources
-                                    // matched the search, so the match exists in
-                                    // filteredModuleEntries but never actually renders.
-                                    const isExpanded = permissionSearch.trim() ? true : (expandedModules[moduleKey] ?? true);
-                                    const grantedCount = moduleGrantedResourceCount(moduleKey);
-                                    const totalCount = Object.keys(module.resources || {}).length;
-                                    const toggleModuleExpanded = () => setExpandedModules({ ...expandedModules, [moduleKey]: !isExpanded });
-                                    const moduleFull = isModuleFullyGranted(moduleKey);
-                                    const modulePartial = isModulePartiallyGranted(moduleKey);
-                                    return (
-                                        <div key={moduleKey} style={{ marginBottom: '0.5rem' }}>
-                                            <FlexBox alignItems="Center" style={{ marginBottom: '0.5rem' }}>
-                                                <ExpandToggle expanded={isExpanded} onClick={toggleModuleExpanded} />
-                                                <CheckBox
-                                                    checked={moduleFull || modulePartial}
-                                                    indeterminate={modulePartial && !moduleFull}
-                                                    onChange={() => toggleModuleAll(moduleKey)}
-                                                    accessibleName={module.label}
-                                                />
-                                                <span className={styles.moduleLabel} onClick={toggleModuleExpanded}>
-                                                    {module.label}
-                                                </span>
-                                                <span
-                                                    className={styles.secondaryText}
-                                                    style={{ marginLeft: '0.5rem', fontSize: 'var(--sapFontSmallSize)' }}
-                                                >
-                                                    ({grantedCount}/{totalCount})
-                                                </span>
-                                            </FlexBox>
-                                            {isExpanded && (
-                                                <FlexBox direction="Column" style={{ paddingLeft: '2rem' }}>
-                                                    {resourceEntries.map(([resourceKey, resource]) => {
-                                                        const resourceExpanded = expandedResources[resourceKey] ?? false;
-                                                        const toggleResourceExpanded = () =>
-                                                            setExpandedResources({ ...expandedResources, [resourceKey]: !resourceExpanded });
-                                                        const resourceFull = isResourceFullyGranted(resourceKey);
-                                                        const resourcePartial = isResourcePartiallyGranted(resourceKey);
-                                                        return (
-                                                            <div key={resourceKey}>
-                                                                <FlexBox alignItems="Center" style={{ gap: '0.25rem', padding: '0 0.25rem' }}>
-                                                                    <ExpandToggle expanded={resourceExpanded} onClick={toggleResourceExpanded} />
-                                                                    <CheckBox
-                                                                        checked={resourceFull || resourcePartial}
-                                                                        indeterminate={resourcePartial && !resourceFull}
-                                                                        onChange={() => toggleResourceAll(resourceKey)}
-                                                                        accessibleName={resource.label}
-                                                                    />
-                                                                    <span className={styles.resourceLabel} onClick={toggleResourceExpanded}>
-                                                                        {resource.label}
-                                                                    </span>
-                                                                </FlexBox>
-                                                                {resourceExpanded && (
-                                                                    <div className={styles.treeBranch} style={{ paddingLeft: '3rem' }}>
-                                                                        {Object.entries(resource.actions).map(([actionKey, action]) => {
-                                                                            const hasChildren = Boolean(action.children);
-                                                                            const actionExpandKey = `${resourceKey}:${actionKey}`;
-                                                                            const actionExpanded = expandedActionsByResource[actionExpandKey] ?? true;
-                                                                            const actionChecked = isChecked(resourceKey, actionKey);
-                                                                            const actionPartial = isParentIndeterminate(
-                                                                                resourceKey,
-                                                                                actionKey,
-                                                                                action.children,
-                                                                            );
-
-                                                                            return (
-                                                                                <div key={actionKey}>
-                                                                                    <FlexBox alignItems="Center">
-                                                                                        <CheckBox
-                                                                                            text={action.label}
-                                                                                            checked={actionChecked || actionPartial}
-                                                                                            indeterminate={actionPartial}
-                                                                                            onChange={() =>
-                                                                                                toggleAction(resourceKey, actionKey, action.children)
-                                                                                            }
-                                                                                        />
-                                                                                        {hasChildren && (
-                                                                                            <ExpandToggle
-                                                                                                expanded={actionExpanded}
-                                                                                                onClick={() =>
-                                                                                                    setExpandedActionsByResource({
-                                                                                                        ...expandedActionsByResource,
-                                                                                                        [actionExpandKey]: !actionExpanded,
-                                                                                                    })
-                                                                                                }
-                                                                                            />
-                                                                                        )}
-                                                                                    </FlexBox>
-                                                                                    {hasChildren && actionExpanded && (
-                                                                                        <FlexBox
-                                                                                            direction="Column"
-                                                                                            alignItems="Start"
-                                                                                            className={styles.treeBranch}
-                                                                                            style={{ paddingLeft: '2rem' }}
-                                                                                        >
-                                                                                            {Object.entries(action.children!).map(
-                                                                                                ([childKey, child]) => (
-                                                                                                    <CheckBox
-                                                                                                        key={childKey}
-                                                                                                        text={child.label}
-                                                                                                        checked={isChecked(
-                                                                                                            resourceKey,
-                                                                                                            `${actionKey}.${childKey}`,
-                                                                                                        )}
-                                                                                                        onChange={() =>
-                                                                                                            toggleChild(
-                                                                                                                resourceKey,
-                                                                                                                actionKey,
-                                                                                                                childKey,
-                                                                                                                Object.keys(action.children!),
-                                                                                                            )
-                                                                                                        }
-                                                                                                    />
-                                                                                                ),
-                                                                                            )}
-                                                                                        </FlexBox>
-                                                                                    )}
-                                                                                </div>
-                                                                            );
-                                                                        })}
-                                                                    </div>
-                                                                )}
-                                                            </div>
-                                                        );
-                                                    })}
-                                                </FlexBox>
-                                            )}
-                                        </div>
-                                    );
-                                })}
-                            </FlexBox>
+                            <PermissionTreeTable
+                                moduleEntries={filteredModuleEntries}
+                                permissions={data.permissions}
+                                search={permissionSearch}
+                                onSearchChange={setPermissionSearch}
+                                handlers={{
+                                    isModuleFullyGranted,
+                                    isModulePartiallyGranted,
+                                    moduleGrantedResourceCount,
+                                    isResourceFullyGranted,
+                                    isResourcePartiallyGranted,
+                                    isChecked,
+                                    isParentIndeterminate,
+                                    toggleModuleAll,
+                                    toggleResourceAll,
+                                    toggleAction,
+                                    toggleChild,
+                                }}
+                            />
 
                             {/* Attribute Access Section - Only show if user has products permission */}
                             {hasProductsPermission ? (
@@ -1488,19 +1336,6 @@ function HelperText({ error, children }: { error?: string; children?: ReactNode 
     const content = error ?? children;
     if (!content) return null;
     return <span className={error ? `${styles.helper} ${styles.helperError}` : styles.helper}>{content}</span>;
-}
-
-function ExpandToggle({ expanded, onClick }: { expanded: boolean; onClick: () => void }) {
-    const label = expanded ? 'Collapse' : 'Expand';
-    return (
-        <Button
-            design="Transparent"
-            icon={expanded ? 'navigation-up-arrow' : 'navigation-down-arrow'}
-            tooltip={label}
-            accessibleName={label}
-            onClick={onClick}
-        />
-    );
 }
 
 /** หัว section แบบพับได้ของตาราง Attribute Access (คลิกทั้งแถวเพื่อพับ/ขยาย) */
