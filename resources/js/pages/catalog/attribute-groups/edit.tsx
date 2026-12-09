@@ -1,5 +1,5 @@
 import LocaleLabelFields from '@/components/catalog/locale-label-fields';
-import { FioriField, FioriFormErrorSummary, FioriFormGroup, ui5ValueState, valueStateOf } from '@/components/fiori-form';
+import { FioriField, FioriFormErrorSummary, FioriFormGroup, FioriSmartForm, ui5ValueState, valueStateOf } from '@/components/fiori-form';
 import { HistoryPanel } from '@/components/history-panel';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import AppLayout from '@/layouts/app-layout';
@@ -81,31 +81,33 @@ export default function AttributeGroupEdit({ group, translations, canViewHistory
                             </FlexBox>
                         </FlexBox>
 
-                        <FlexBox direction="Column" style={{ gap: '1.5rem', maxWidth: 760 }}>
-                            <FioriFormGroup title="General">
-                                <FioriField
-                                    label="Code"
-                                    htmlFor="attribute-group-code"
-                                    hint={t(codeHintKey({ canEditCode, codeLocked }))}
-                                    valueState={valueStateOf(errors.code)}
-                                    message={errors.code}
-                                >
-                                    <Input
-                                        id="attribute-group-code"
-                                        style={{ width: '100%' }}
-                                        value={data.code}
-                                        disabled={!canEditCode}
-                                        maxlength={45}
-                                        valueState={ui5ValueState(valueStateOf(errors.code))}
-                                        onInput={(e) => setData('code', normalizeCodeInput(e.target.value))}
-                                    />
-                                </FioriField>
-                            </FioriFormGroup>
+                        <FlexBox direction="Column" style={{ gap: '1.5rem' }}>
+                            <FioriSmartForm>
+                                <FioriFormGroup title="General">
+                                    <FioriField
+                                        label="Code"
+                                        htmlFor="attribute-group-code"
+                                        hint={t(codeHintKey({ canEditCode, codeLocked }))}
+                                        valueState={valueStateOf(errors.code)}
+                                        message={errors.code}
+                                    >
+                                        <Input
+                                            id="attribute-group-code"
+                                            style={{ width: '100%' }}
+                                            value={data.code}
+                                            disabled={!canEditCode}
+                                            maxlength={45}
+                                            valueState={ui5ValueState(valueStateOf(errors.code))}
+                                            onInput={(e) => setData('code', normalizeCodeInput(e.target.value))}
+                                        />
+                                    </FioriField>
+                                </FioriFormGroup>
 
-                            <LocaleLabelFields
-                                values={data.translations}
-                                onChange={(localeId, value) => setData('translations', { ...data.translations, [localeId]: value })}
-                            />
+                                <LocaleLabelFields
+                                    values={data.translations}
+                                    onChange={(localeId, value) => setData('translations', { ...data.translations, [localeId]: value })}
+                                />
+                            </FioriSmartForm>
                         </FlexBox>
 
                         <FioriFormErrorSummary

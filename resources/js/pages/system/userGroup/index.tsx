@@ -1,3 +1,4 @@
+import AppLink from '@/components/app-link';
 import { FioriMessageBox } from '@/components/fiori-message-box';
 import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListPager } from '@/components/list-report/list-pager';
@@ -9,7 +10,7 @@ import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { formatDateTime } from '@/lib/format';
 import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/copy.js';
 import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
@@ -132,12 +133,9 @@ export default function UserGroupIndex({ gridConfig, gridData, filters }: UserGr
                         formatDateTime(row[key])
                     ) : key === 'code' || key === 'name' ? (
                         // Code/name open the group's read-only permission list.
-                        <Link
-                            href={`/system/userGroup/${row.id}/permissions`}
-                            style={{ color: 'var(--sapLinkColor)', fontWeight: key === 'name' ? 600 : undefined, textDecoration: 'none' }}
-                        >
+                        <AppLink href={`/system/userGroup/${row.id}/permissions`} style={{ fontWeight: key === 'name' ? 600 : undefined }}>
                             {row[key] || '-'}
-                        </Link>
+                        </AppLink>
                     ) : (
                         row[key] || '-'
                     ),

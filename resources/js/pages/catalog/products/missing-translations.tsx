@@ -1,18 +1,17 @@
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { EmptyIllustration } from '@/components/empty-illustration';
+import { ListPager } from '@/components/list-report/list-pager';
+import { ListReportPage } from '@/components/list-report/list-report-page';
+import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { percentToneFiori } from '@/lib/fiori-tokens';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/edit.js';
-import '@ui5/webcomponents-icons/dist/search.js';
-import '@ui5/webcomponents-icons/dist/slim-arrow-left.js';
-import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/translate.js';
-import { Button, CheckBox, Icon, Input, Option, ProgressIndicator, Select, Tag, Title } from '@ui5/webcomponents-react';
+import { Button, ProgressIndicator, Tag, Title } from '@ui5/webcomponents-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-
-import styles from './missing-translations.module.css';
 
 interface LocaleOption {
     id: number;
@@ -61,7 +60,7 @@ export default function MissingTranslations({ rows, totalProducts, locales, attr
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
     const [translatingId, setTranslatingId] = useState<number | null>(null);
     const [bulkTranslating, setBulkTranslating] = useState(false);
-    const [page, setPage] = useState(0);
+    const [page, setPage] = useState(1);
     const [rowsPerPage, setRowsPerPage] = useState(50);
 
     const breadcrumbs: BreadcrumbItem[] = [
@@ -81,41 +80,13 @@ export default function MissingTranslations({ rows, totalProducts, locales, attr
         return rows.filter((row) => row.sku.toLowerCase().includes(needle) || (row.family ?? '').toLowerCase().includes(needle));
     }, [rows, search]);
 
-    const pagedRows = filteredRows.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
-    const pageFrom = filteredRows.length === 0 ? 0 : page * rowsPerPage + 1;
-    const pageTo = Math.min(filteredRows.length, (page + 1) * rowsPerPage);
-    const lastPage = Math.max(0, Math.ceil(filteredRows.length / rowsPerPage) - 1);
+    const lastPage = Math.max(1, Math.ceil(filteredRows.length / rowsPerPage));
+    const currentPage = Math.min(page, lastPage);
+    const pagedRows = filteredRows.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage);
 
     const translatedCount = totalProducts - rows.length;
     const percent = totalProducts > 0 ? Math.round((translatedCount / totalProducts) * 100) : 100;
     const progressState = TONE_STATE[percentToneFiori(percent, { high: 100, mid: 50 })];
-
-    const allFilteredSelected = filteredRows.length > 0 && filteredRows.every((row) => selectedIds.has(row.id));
-    const someFilteredSelected = filteredRows.some((row) => selectedIds.has(row.id));
-
-    const toggleSelectAll = () => {
-        setSelectedIds((prev) => {
-            const next = new Set(prev);
-            if (allFilteredSelected) {
-                filteredRows.forEach((row) => next.delete(row.id));
-            } else {
-                filteredRows.forEach((row) => next.add(row.id));
-            }
-            return next;
-        });
-    };
-
-    const toggleRow = (id: number) => {
-        setSelectedIds((prev) => {
-            const next = new Set(prev);
-            if (next.has(id)) {
-                next.delete(id);
-            } else {
-                next.add(id);
-            }
-            return next;
-        });
-    };
 
     const translateOne = (id: number) => {
         setTranslatingId(id);
@@ -139,31 +110,12 @@ export default function MissingTranslations({ rows, totalProducts, locales, attr
     // checkbox เลือกแถวกับ sku เป็นตัวระบุ/action ของแถวเลยปักหมุดไว้ตลอด
     // ส่วน chip ของ locale ที่ขาดคำแปลคือใจความหลักของหน้านี้เลยตามมาติดๆ
     // family/status เป็นข้อมูลรองประกอบ ส่วน action ของแถวก็ปักหมุดไว้เหมือนกัน
-    const columns: FioriResponsiveColumn<MissingRow>[] = [
-        ...(canEdit
-            ? [
-                  {
-                      key: 'select',
-                      header: (
-                          <CheckBox
-                              // UI5 shows the partial state only while `checked` is also true
-                              checked={someFilteredSelected}
-                              indeterminate={someFilteredSelected && !allFilteredSelected}
-                              onChange={toggleSelectAll}
-                          />
-                      ),
-                      popinText: '',
-                      priority: 'always' as const,
-                      width: 48,
-                      render: (row: MissingRow) => <CheckBox checked={selectedIds.has(row.id)} onChange={() => toggleRow(row.id)} />,
-                  },
-              ]
-            : []),
+    const columns: SmartTableColumn<MissingRow>[] = [
         {
             key: 'sku',
             header: t('missingTranslationsColSku'),
             priority: 'always',
-            render: (row) => <span className={styles.sku}>{row.sku}</span>,
+            render: (row) => <strong>{row.sku}</strong>,
         },
         {
             key: 'family',
@@ -235,18 +187,16 @@ export default function MissingTranslations({ rows, totalProducts, locales, attr
         },
     ];
 
+    const visibleIds = new Set(filteredRows.map((row) => row.id));
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('missingTranslationsTitle')} />
-            <div className={styles.page}>
-                <div className={styles.header}>
-                    <div>
-                        <Title level="H3" wrappingType="Normal">
-                            {t('missingTranslationsTitle')}
-                        </Title>
-                        <span className={styles.subtitle}>{t('missingTranslationsSubtitle')}</span>
-                    </div>
-                    {canEdit && (
+            <ListReportPage
+                title={t('missingTranslationsTitle')}
+                description={t('missingTranslationsSubtitle')}
+                actions={
+                    canEdit ? (
                         <Button
                             design="Emphasized"
                             icon="translate"
@@ -258,88 +208,78 @@ export default function MissingTranslations({ rows, totalProducts, locales, attr
                                 ? t('missingTranslationsTranslating')
                                 : t('missingTranslationsTranslateSelected', { count: selectedIds.size })}
                         </Button>
-                    )}
-                </div>
-
-                <div className={`${styles.card} ${styles.summary}`}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-                        <Title level="H5" wrappingType="Normal">
-                            {t('missingTranslationsSummary', { missing: rows.length, total: totalProducts })}
-                        </Title>
-                        <Tag design={progressState} hideStateIcon>
-                            {`${translatedCount} / ${totalProducts} · ${percent}%`}
-                        </Tag>
-                    </div>
-                    <ProgressIndicator
-                        value={percent}
-                        valueState={progressState}
-                        hideValue
-                        style={{ marginTop: '0.75rem', maxWidth: 320, height: 6 }}
+                    ) : undefined
+                }
+                filterBar={
+                    <SearchFilterBar
+                        search={search}
+                        onSearchChange={(value) => {
+                            setSearch(value);
+                            setPage(1);
+                        }}
+                        searchPlaceholder={t('missingTranslationsSearch')}
                     />
-                </div>
-
+                }
+            >
                 {rows.length === 0 ? (
-                    <div className={`${styles.card} ${styles.allTranslated}`}>{t('missingTranslationsAllTranslated')}</div>
+                    <EmptyIllustration name="SuccessScreen" title={t('missingTranslationsAllTranslated')} />
                 ) : (
-                    <>
-                        <Input
-                            className={styles.search}
-                            value={search}
-                            onInput={(e) => {
-                                setSearch(e.target.value);
-                                setPage(0);
-                            }}
-                            placeholder={t('missingTranslationsSearch')}
-                            icon={<Icon name="search" />}
-                        />
-
-                        <div className={`${styles.card} ${styles.tableCard}`}>
-                            <FioriResponsiveTable
-                                variant="plain"
-                                size="small"
-                                columns={columns}
-                                rows={pagedRows}
-                                getRowKey={(row) => row.id}
-                                rowClassName={(row: MissingRow) => (selectedIds.has(row.id) ? styles.selectedRow : undefined)}
-                                emptyMessage={t('missingTranslationsNoMatches')}
-                            />
-                            <div className={styles.pager}>
-                                <span>{t('missingTranslationsRowsPerPage')}</span>
-                                <Select
-                                    style={{ width: '6rem' }}
-                                    value={String(rowsPerPage)}
-                                    accessibleName={t('missingTranslationsRowsPerPage')}
-                                    onChange={(e) => {
-                                        setRowsPerPage(parseInt(e.detail.selectedOption.value ?? '50', 10));
-                                        setPage(0);
-                                    }}
-                                >
-                                    {ROWS_PER_PAGE_OPTIONS.map((size) => (
-                                        <Option key={size} value={String(size)}>
-                                            {size}
-                                        </Option>
-                                    ))}
-                                </Select>
-                                <span>{`${pageFrom}–${pageTo} / ${filteredRows.length}`}</span>
-                                <Button
-                                    design="Transparent"
-                                    icon="slim-arrow-left"
-                                    accessibleName="‹"
-                                    disabled={page <= 0}
-                                    onClick={() => setPage(page - 1)}
-                                />
-                                <Button
-                                    design="Transparent"
-                                    icon="slim-arrow-right"
-                                    accessibleName="›"
-                                    disabled={page >= lastPage}
-                                    onClick={() => setPage(page + 1)}
+                    <SmartTable
+                        tableId="missing-translations"
+                        title={t('missingTranslationsTitle')}
+                        count={filteredRows.length}
+                        header={
+                            <div style={{ padding: '0.75rem 1rem 0' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                                    <Title level="H5" wrappingType="Normal">
+                                        {t('missingTranslationsSummary', { missing: rows.length, total: totalProducts })}
+                                    </Title>
+                                    <Tag design={progressState} hideStateIcon>
+                                        {`${translatedCount} / ${totalProducts} · ${percent}%`}
+                                    </Tag>
+                                </div>
+                                <ProgressIndicator
+                                    value={percent}
+                                    valueState={progressState}
+                                    displayValue={`${Math.round(percent)}%`}
+                                    style={{ marginTop: '0.5rem', maxWidth: 320 }}
                                 />
                             </div>
-                        </div>
-                    </>
+                        }
+                        columns={columns}
+                        rows={pagedRows}
+                        getRowKey={(row) => row.id}
+                        emptyMessage={t('missingTranslationsNoMatches')}
+                        selectedKeys={canEdit ? Array.from(selectedIds).filter((id) => visibleIds.has(id)) : undefined}
+                        onSelectionChange={
+                            canEdit
+                                ? (keys) => {
+                                      // keys = ticks among the rows on this page + those kept from other pages
+                                      const onPage = new Set(pagedRows.map((row) => row.id));
+                                      setSelectedIds((prev) => {
+                                          const next = new Set([...prev].filter((id) => !onPage.has(id)));
+                                          keys.forEach((k) => next.add(Number(k)));
+                                          return next;
+                                      });
+                                  }
+                                : undefined
+                        }
+                        toolbarEnd={
+                            <ListPager
+                                currentPage={currentPage}
+                                lastPage={lastPage}
+                                onPageChange={setPage}
+                                perPage={rowsPerPage}
+                                perPageOptions={ROWS_PER_PAGE_OPTIONS}
+                                onPerPageChange={(next) => {
+                                    setRowsPerPage(next);
+                                    setPage(1);
+                                }}
+                            />
+                        }
+                    />
                 )}
-            </div>
+            </ListReportPage>
         </AppLayout>
     );
 }

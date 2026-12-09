@@ -1,11 +1,12 @@
+import AppLink from '@/components/app-link';
+import { downloadFile } from '@/components/file-export-dialog';
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { FioriMessageBox } from '@/components/fiori-message-box';
 import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
-import { downloadFile } from '@/components/file-export-dialog';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus, type FioriTone } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/download.js';
 import '@ui5/webcomponents-icons/dist/nav-back.js';
 import '@ui5/webcomponents-icons/dist/sys-cancel.js';
@@ -238,7 +239,7 @@ export default function JobTrackerShow({ job: initialJob }: Props) {
                 {job.status === 'pending' && job.queue_worker_alive === false && (
                     <FioriMessageStrip severity="error" style={{ marginBottom: '1.5rem' }}>
                         ไม่มี queue worker ทำงานอยู่ — งานนี้จะไม่เริ่มจนกว่าจะเปิด <code>php artisan queue:work</code>{' '}
-                        {canViewQueue && <Link href="/system/queue">ดูสถานะคิวงาน</Link>}
+                        {canViewQueue && <AppLink href="/system/queue">ดูสถานะคิวงาน</AppLink>}
                     </FioriMessageStrip>
                 )}
 
@@ -270,7 +271,8 @@ export default function JobTrackerShow({ job: initialJob }: Props) {
                         </div>
                         <ProgressIndicator
                             value={Math.min(100, (job.total_translations_completed / job.total_translations_queued) * 100)}
-                            hideValue
+                            valueState="Information"
+                            displayValue={`${job.total_translations_completed} / ${job.total_translations_queued}`}
                             style={{ width: '100%', marginBottom: '0.5rem' }}
                         />
                         <span className={styles.secondaryText}>

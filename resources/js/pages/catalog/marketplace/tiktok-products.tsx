@@ -1439,7 +1439,7 @@ ${url}`),
                                             attributes
                                             {familySyncResult.newlyCreatedCount > 0 && `, สร้างใหม่ ${familySyncResult.newlyCreatedCount} attribute`})
                                             —{' '}
-                                            <Link href={familySyncResult.editUrl} target="_blank">
+                                            <Link href={familySyncResult.editUrl} target="_blank" endIcon="action">
                                                 เปิดหน้าตรวจสอบ
                                             </Link>
                                         </FioriMessageStrip>

@@ -11,6 +11,7 @@ import { isProductStatus, PRODUCT_STATUS_LABEL_KEYS, PRODUCT_STATUS_TONES } from
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/action-settings.js';
+import '@ui5/webcomponents-icons/dist/action.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/nav-back.js';
 import '@ui5/webcomponents-icons/dist/popup-window.js';
@@ -279,7 +280,7 @@ function RenderAttributeValue({ attr, value }: { attr: AttributeItem; value: str
         }
 
         return (
-            <Link href={resolveStorageUrl(value)} target="_blank">
+            <Link href={resolveStorageUrl(value)} target="_blank" endIcon="action">
                 {filename}
             </Link>
         );
@@ -290,7 +291,7 @@ function RenderAttributeValue({ attr, value }: { attr: AttributeItem; value: str
     // read view with nothing else useful to do with it.
     if (/^https?:\/\//.test(value)) {
         return (
-            <Link href={value} target="_blank" wrappingType="Normal">
+            <Link href={value} target="_blank" endIcon="action" wrappingType="Normal">
                 {value}
             </Link>
         );

@@ -169,7 +169,12 @@ function ContentGroupCard({
                             {`${group.translated} / ${group.total} · ${percent}%`}
                         </Tag>
                     </FlexBox>
-                    <ProgressIndicator value={percent} valueState={state} hideValue style={{ marginTop: '0.5rem', maxWidth: 320, height: 6 }} />
+                    <ProgressIndicator
+                        value={percent}
+                        valueState={state}
+                        displayValue={`${Math.round(percent)}%`}
+                        style={{ marginTop: '0.5rem', maxWidth: 320 }}
+                    />
                 </div>
                 <Button
                     icon="translate"

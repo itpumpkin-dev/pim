@@ -113,9 +113,30 @@ const isWideGroup = (node: ReactNode) => isValidElement<{ wide?: boolean }>(node
  * page when it is 2+. A `wide` group stacks every group of its form instead (1 column).
  */
 export function smartFormColumns(children: ReactNode): number {
-    const groups = flatChildren(children).filter((child) => roleOf(child) === 'group');
-    return groups.some(isWideGroup) ? 1 : Math.min(groups.length, 3);
+    return Math.max(1, ...smartRuns(children).map((run) => (run.groups ? runColumns(run.nodes) : 1)));
 }
+
+type SmartRun = { groups: boolean; nodes: ReactNode[] };
+
+/**
+ * Consecutive smart groups form one UI5 Form; a `wide` group (a table, a long list) gets a Form
+ * of its own so the groups around it still sit side by side as columns.
+ */
+function smartRuns(children: ReactNode): SmartRun[] {
+    const runs: SmartRun[] = [];
+    let lastWide = false;
+    flatChildren(children).forEach((child) => {
+        const isGroup = roleOf(child) === 'group';
+        const wide = isGroup && isWideGroup(child);
+        const last = runs[runs.length - 1];
+        if (last && last.groups === isGroup && !wide && !lastWide) last.nodes.push(child);
+        else runs.push({ groups: isGroup, nodes: [child] });
+        lastWide = wide;
+    });
+    return runs;
+}
+
+const runColumns = (nodes: ReactNode[]) => (nodes.some(isWideGroup) ? 1 : Math.min(nodes.length, 3));
 
 const LAYOUT_BY_GROUPS = ['S1 M1 L1 XL1', 'S1 M1 L1 XL1', 'S1 M1 L2 XL2', 'S1 M2 L3 XL3'] as const;
 
@@ -124,13 +145,7 @@ const LAYOUT_BY_GROUPS = ['S1 M1 L1 XL1', 'S1 M1 L1 XL1', 'S1 M1 L2 XL2', 'S1 M2
  * anything else between them (message strips, tables, custom sections) stays as it is.
  */
 export function FioriSmartForm({ children, className }: { children: ReactNode; className?: string }) {
-    const runs: Array<{ groups: boolean; nodes: ReactNode[] }> = [];
-    flatChildren(children).forEach((child) => {
-        const isGroup = roleOf(child) === 'group';
-        const last = runs[runs.length - 1];
-        if (last && last.groups === isGroup) last.nodes.push(child);
-        else runs.push({ groups: isGroup, nodes: [child] });
-    });
+    const runs = smartRuns(children);
 
     return (
         <>
@@ -140,7 +155,7 @@ export function FioriSmartForm({ children, className }: { children: ReactNode; c
                         <SmartFormContext.Provider value="form">
                             <Form
                                 className={styles.smartForm}
-                                layout={LAYOUT_BY_GROUPS[run.nodes.some(isWideGroup) ? 1 : Math.min(run.nodes.length, 3)]}
+                                layout={LAYOUT_BY_GROUPS[runColumns(run.nodes)]}
                                 labelSpan="S12 M4 L4 XL4"
                                 itemSpacing="Normal"
                             >

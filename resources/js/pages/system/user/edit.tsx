@@ -1,6 +1,6 @@
 import { FioriField, FioriFormErrorSummary, FioriFormGroup, FioriMessageStrip, ui5ValueState, valueStateOf } from '@/components/fiori-form';
 import { useFioriConfirm } from '@/components/fiori-message-box';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
 import { TimelinePanel } from '@/components/timeline-panel';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import AppLayout from '@/layouts/app-layout';
@@ -142,8 +142,6 @@ interface UserForm {
 const TAB_KEYS = ['general', 'groupsAndRoles', 'permissions', 'timeline', 'password', 'interfaces'] as const;
 type TabKey = (typeof TAB_KEYS)[number];
 
-const PERMISSION_PAGE_SIZE = 50;
-
 function humanize(value: string): string {
     return value
         .split('_')
@@ -269,7 +267,7 @@ export default function UserEdit({
     // "granted via" (a wrapping list of source chips) reflows first since
     // it's the least compact/least essential of the three.
     type PermissionRow = (typeof permissionRows)[number];
-    const permissionColumns: FioriResponsiveColumn<PermissionRow>[] = [
+    const permissionColumns: SmartTableColumn<PermissionRow>[] = [
         {
             key: 'resource',
             header: t('resource'),
@@ -760,27 +758,30 @@ export default function UserEdit({
                     )}
 
                     {tab === 'permissions' && (
-                        <div style={{ maxWidth: 800 }}>
+                        <div>
                             <Text style={{ display: 'block', color: 'var(--sapContent_LabelColor)', marginBottom: '1rem' }}>
                                 {t('permissionsDescription')}
                             </Text>
-                            <Input
-                                type="Search"
-                                icon={<Icon name="search" />}
-                                placeholder={tCommon('search')}
-                                value={permissionSearch}
-                                onInput={(e) => setPermissionSearch(e.target.value)}
-                                style={{ width: '100%', maxWidth: 360, marginBottom: '0.75rem' }}
-                            />
-                            {/* ผู้ดูแลระบบมีสิทธิ์ ~1,800 แถว (แต่ละแถวมี Tag อีกหลายตัว) — render ทีเดียวทั้งหมด
-                                ทำให้กดเข้าแท็บนี้แล้วค้างไปหลายวินาที เลยแสดงทีละหน้าแบบ Fiori growing */}
-                            <FioriResponsiveTable
-                                size="small"
+                            {/* ~1,800 rows for an administrator — the grid table renders only the rows in view */}
+                            <SmartTable
+                                tableId="user-permissions"
+                                title={t('tabPermissions')}
+                                count={filteredPermissionRows.length}
                                 columns={permissionColumns}
                                 rows={filteredPermissionRows}
-                                growingPageSize={PERMISSION_PAGE_SIZE}
                                 getRowKey={(row: PermissionRow) => `${row.resource}.${row.action}`}
                                 emptyMessage={t('noPermissionsAssigned')}
+                                fill={false}
+                                toolbarEnd={
+                                    <Input
+                                        type="Search"
+                                        icon={<Icon name="search" />}
+                                        placeholder={tCommon('search')}
+                                        value={permissionSearch}
+                                        onInput={(e) => setPermissionSearch(e.target.value)}
+                                        style={{ width: 280 }}
+                                    />
+                                }
                             />
                         </div>
                     )}

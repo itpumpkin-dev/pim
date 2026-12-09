@@ -1,5 +1,5 @@
 import { FioriField, FioriFormErrorSummary, FioriFormGroup, FioriMessageStrip, ui5ValueState, valueStateOf } from '@/components/fiori-form';
-import { FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { SmartTable } from '@/components/list-report/smart-table';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
@@ -385,7 +385,11 @@ export default function AttributeApiSourceEdit({ attributeApiSource }: Props) {
                                         <FioriMessageStrip severity="success">
                                             {t('testConnectionSuccess', { count: testRows.length })}
                                         </FioriMessageStrip>
-                                        <FioriResponsiveTable
+                                        <SmartTable
+                                            tableId="api-source-test-preview"
+                                            title={t('testConnectionPreviewTitle')}
+                                            count={testRows.length}
+                                            fill={false}
                                             columns={[
                                                 {
                                                     key: 'code',

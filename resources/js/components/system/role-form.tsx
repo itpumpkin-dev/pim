@@ -1,4 +1,4 @@
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
 import { PermissionTreeTable } from '@/components/system/permission-tree-table';
 import AppLayout from '@/layouts/app-layout';
 import { codeHintKey, normalizeCodeInput } from '@/lib/code-field';
@@ -157,8 +157,6 @@ export default function RoleFormPage({
     const isAdministratorRole = role?.label === 'Administrator';
     const isEdit = Boolean(role);
     const [tab, setTab] = useState(0);
-    const [expandedAttrGroups, setExpandedAttrGroups] = useState(true);
-    const [expandedAttributes, setExpandedAttributes] = useState(true);
     // ค้นหาแยกกันคนละกล่องสำหรับตาราง "กลุ่มแอตทริบิวต์"/"แอตทริบิวต์รายตัว" —
     // แอตทริบิวต์รายตัวมักมีเป็นร้อยรายการ (ดูคอมเมนต์ maxHeight/stickyHeader
     // ด้านล่าง) เลื่อนหาทีละบรรทัดไม่ไหว ต้องกรองด้วยชื่อได้ ส่วน "select all"
@@ -167,9 +165,7 @@ export default function RoleFormPage({
     const [attrGroupSearch, setAttrGroupSearch] = useState('');
     const [attributeSearch, setAttributeSearch] = useState('');
     // Section แยกต่างหากสำหรับ group/attribute ที่มาจากการ sync marketplace —
-    // state ชุดเดียวกันแบบขนานกับด้านบน ไม่ผูกกัน (พับ/ค้นหาอิสระจากกัน)
-    const [expandedPlatformGroups, setExpandedPlatformGroups] = useState(true);
-    const [expandedPlatformAttributes, setExpandedPlatformAttributes] = useState(true);
+    // state ชุดเดียวกันแบบขนานกับด้านบน ไม่ผูกกัน (ค้นหาอิสระจากกัน)
     const [platformGroupSearch, setPlatformGroupSearch] = useState('');
     const [platformAttributeSearch, setPlatformAttributeSearch] = useState('');
     // The "general" and "Platform" Attribute Access blocks used to render as
@@ -594,7 +590,7 @@ export default function RoleFormPage({
     const safeUserPage = Math.min(userPage, userLastPage);
     const pagedUsers = filteredUsers.slice((safeUserPage - 1) * userPerPage, safeUserPage * userPerPage);
 
-    const userColumns: FioriResponsiveColumn<RoleUserOption>[] = [
+    const userColumns: SmartTableColumn<RoleUserOption>[] = [
         {
             key: 'hasRole',
             header: 'Has Role',
@@ -645,7 +641,7 @@ export default function RoleFormPage({
     // All three stay 'always'.
     // Factory แทนที่จะเป็น const array ตรงๆ — reuse กับทั้งตาราง "ทั่วไป" และ
     // "Platform" (checkbox หัวตาราง "เลือกทั้งหมด" ต้องอิงจาก list ของตัวเองคนละชุด)
-    const makeAttributeGroupColumns = (groups: AttributeGroup[]): FioriResponsiveColumn<AttributeGroup>[] => [
+    const makeAttributeGroupColumns = (groups: AttributeGroup[]): SmartTableColumn<AttributeGroup>[] => [
         {
             key: 'name',
             header: t('roleFormAttributeGroupColumn'),
@@ -673,6 +669,7 @@ export default function RoleFormPage({
                 />
             ),
             popinText: t('roleFormReadColumn'),
+            settingsLabel: t('roleFormReadColumn'),
             priority: 'always',
             align: 'center',
             width: 100,
@@ -704,6 +701,7 @@ export default function RoleFormPage({
                 />
             ),
             popinText: t('roleFormEditColumn'),
+            settingsLabel: t('roleFormEditColumn'),
             priority: 'always',
             align: 'center',
             width: 100,
@@ -716,7 +714,7 @@ export default function RoleFormPage({
         },
     ];
 
-    const makeAttributeColumns = (attrs: Attribute[]): FioriResponsiveColumn<Attribute>[] => [
+    const makeAttributeColumns = (attrs: Attribute[]): SmartTableColumn<Attribute>[] => [
         {
             key: 'name',
             header: t('roleFormAttributeColumn'),
@@ -744,6 +742,7 @@ export default function RoleFormPage({
                 />
             ),
             popinText: t('roleFormReadColumn'),
+            settingsLabel: t('roleFormReadColumn'),
             priority: 'always',
             align: 'center',
             width: 100,
@@ -784,6 +783,7 @@ export default function RoleFormPage({
                 </FlexBox>
             ),
             popinText: t('roleFormEditColumn'),
+            settingsLabel: t('roleFormEditColumn'),
             priority: 'always',
             align: 'center',
             width: 100,
@@ -1044,119 +1044,88 @@ export default function RoleFormPage({
                                         <>
                                             {/* Platform Attribute Groups */}
                                             <div style={{ marginBottom: '1.5rem' }}>
-                                                <SectionHeader
-                                                    expanded={expandedPlatformGroups}
-                                                    onToggle={() => setExpandedPlatformGroups(!expandedPlatformGroups)}
-                                                >
-                                                    🏷️ {t('roleFormPlatformAttributeGroupsTitle')}
-                                                </SectionHeader>
-
-                                                {expandedPlatformGroups && (
-                                                    <>
+                                                <SmartTable
+                                                    tableId="role-platform-attribute-groups"
+                                                    title={t('roleFormPlatformAttributeGroupsTitle')}
+                                                    count={filteredPlatformAttributeGroups.length}
+                                                    columns={platformAttributeGroupColumns}
+                                                    rows={filteredPlatformAttributeGroups}
+                                                    getRowKey={(group) => group.id}
+                                                    emptyMessage={t('noResultsFound')}
+                                                    fill={false}
+                                                    toolbarEnd={
                                                         <SearchInput
                                                             value={platformGroupSearch}
                                                             onChange={setPlatformGroupSearch}
                                                             placeholder={t('searchByName')}
-                                                            style={{ marginBottom: '0.75rem' }}
                                                         />
-                                                        <FioriResponsiveTable
-                                                            columns={platformAttributeGroupColumns}
-                                                            rows={filteredPlatformAttributeGroups}
-                                                            getRowKey={(group) => group.id}
-                                                            emptyMessage={t('noResultsFound')}
-                                                        />
-                                                    </>
-                                                )}
+                                                    }
+                                                />
                                             </div>
 
                                             {/* Platform Attributes */}
                                             <div>
-                                                <SectionHeader
-                                                    expanded={expandedPlatformAttributes}
-                                                    onToggle={() => setExpandedPlatformAttributes(!expandedPlatformAttributes)}
-                                                >
-                                                    ⚙️ {t('roleFormPlatformAttributesTitle')}
-                                                </SectionHeader>
-
-                                                {expandedPlatformAttributes && (
-                                                    <>
+                                                <SmartTable
+                                                    tableId="role-platform-attributes"
+                                                    title={t('roleFormPlatformAttributesTitle')}
+                                                    count={filteredPlatformAttributes.length}
+                                                    columns={platformAttributeColumns}
+                                                    rows={filteredPlatformAttributes}
+                                                    getRowKey={(attr) => attr.id}
+                                                    emptyMessage={t('noResultsFound')}
+                                                    fill={false}
+                                                    toolbarEnd={
                                                         <SearchInput
                                                             value={platformAttributeSearch}
                                                             onChange={setPlatformAttributeSearch}
                                                             placeholder={t('searchByName')}
-                                                            style={{ marginBottom: '0.75rem' }}
                                                         />
-                                                        <FioriResponsiveTable
-                                                            stickyHeader
-                                                            maxHeight={500}
-                                                            columns={platformAttributeColumns}
-                                                            rows={filteredPlatformAttributes}
-                                                            getRowKey={(attr) => attr.id}
-                                                            emptyMessage={t('noResultsFound')}
-                                                        />
-                                                    </>
-                                                )}
+                                                    }
+                                                />
                                             </div>
                                         </>
                                     ) : (
                                         <>
                                             {/* Attribute Groups */}
                                             <div style={{ marginBottom: '1.5rem' }}>
-                                                <SectionHeader
-                                                    expanded={expandedAttrGroups}
-                                                    onToggle={() => setExpandedAttrGroups(!expandedAttrGroups)}
-                                                >
-                                                    🏷️ {t('roleFormAttributeGroupsTitle')}
-                                                </SectionHeader>
-
-                                                {expandedAttrGroups && (
-                                                    <>
+                                                <SmartTable
+                                                    tableId="role-attribute-groups"
+                                                    title={t('roleFormAttributeGroupsTitle')}
+                                                    count={filteredAttributeGroups.length}
+                                                    columns={attributeGroupColumns}
+                                                    rows={filteredAttributeGroups}
+                                                    getRowKey={(group) => group.id}
+                                                    emptyMessage={t('noResultsFound')}
+                                                    fill={false}
+                                                    toolbarEnd={
                                                         <SearchInput
                                                             value={attrGroupSearch}
                                                             onChange={setAttrGroupSearch}
                                                             placeholder={t('searchByName')}
-                                                            style={{ marginBottom: '0.75rem' }}
                                                         />
-                                                        <FioriResponsiveTable
-                                                            columns={attributeGroupColumns}
-                                                            rows={filteredAttributeGroups}
-                                                            getRowKey={(group) => group.id}
-                                                            emptyMessage={t('noResultsFound')}
-                                                        />
-                                                    </>
-                                                )}
+                                                    }
+                                                />
                                             </div>
 
                                             {/* Attributes */}
                                             <div>
-                                                <SectionHeader
-                                                    expanded={expandedAttributes}
-                                                    onToggle={() => setExpandedAttributes(!expandedAttributes)}
-                                                >
-                                                    ⚙️ {t('roleFormIndividualAttributesTitle')}
-                                                </SectionHeader>
-
-                                                {expandedAttributes && (
-                                                    <>
+                                                <SmartTable
+                                                    tableId="role-attributes"
+                                                    title={t('roleFormIndividualAttributesTitle')}
+                                                    count={filteredAttributes.length}
+                                                    columns={attributeColumns}
+                                                    rows={filteredAttributes}
+                                                    getRowKey={(attr) => attr.id}
+                                                    emptyMessage={t('noResultsFound')}
+                                                    fill={false}
+                                                    toolbarEnd={
                                                         <SearchInput
                                                             value={attributeSearch}
                                                             onChange={setAttributeSearch}
                                                             placeholder={t('searchByName')}
-                                                            style={{ marginBottom: '0.75rem' }}
                                                         />
-                                                        {/* maxHeight ต้องอยู่บน FioriResponsiveTable เอง (ไม่ใช่ div ที่ห่อ
-                                                        ข้างนอก) — ไม่งั้น sticky header จะเกาะกับ container ข้างนอกไม่ได้จริงๆ
-                                                        (เลื่อนพ้นไปแล้วหัวตารางก็หายไปด้วย) ดู FioriResponsiveTable ทีคอมเมนต์ */}
-                                                        <FioriResponsiveTable
-                                                            stickyHeader
-                                                            maxHeight={500}
-                                                            columns={attributeColumns}
-                                                            rows={filteredAttributes}
-                                                            getRowKey={(attr) => attr.id}
-                                                            emptyMessage={t('noResultsFound')}
-                                                        />
-                                                    </>
-                                                )}
+                                                    }
+                                                />
                                             </div>
                                         </>
                                     )}
@@ -1171,48 +1140,56 @@ export default function RoleFormPage({
 
                     {tab === 2 && (
                         <>
-                            <FlexBox alignItems="Center" wrap="Wrap" style={{ gap: '0.75rem', marginBottom: '0.75rem' }}>
-                                <SearchInput
-                                    value={userSearch}
-                                    onChange={(value) => {
-                                        setUserSearch(value);
-                                        setUserPage(1);
-                                    }}
-                                    placeholder={t('searchByUsername')}
-                                />
-                                <Text>
-                                    {data.users.length} / {users.length}
-                                </Text>
-                            </FlexBox>
-                            <FioriResponsiveTable
+                            <SmartTable
+                                tableId="role-users"
+                                title={t('roleFormTabUsers')}
+                                count={filteredUsers.length}
                                 columns={userColumns}
                                 rows={pagedUsers}
                                 getRowKey={(user) => user.id}
-                                rowClassName={(user: RoleUserOption) => (data.users.includes(user.id) ? styles.selectedRow : undefined)}
+                                rowHighlight={(user) => (data.users.includes(user.id) ? 'Information' : 'None')}
                                 emptyMessage="No users found."
+                                fill={false}
+                                toolbarEnd={
+                                    <>
+                                        <SearchInput
+                                            value={userSearch}
+                                            onChange={(value) => {
+                                                setUserSearch(value);
+                                                setUserPage(1);
+                                            }}
+                                            placeholder={t('searchByUsername')}
+                                        />
+                                        <Text>
+                                            {data.users.length} / {users.length}
+                                        </Text>
+                                    </>
+                                }
+                                footer={
+                                    <MasterPagination
+                                        currentPage={safeUserPage}
+                                        lastPage={userLastPage}
+                                        label={tGrid('pageOf', { lastPage: userLastPage })}
+                                        onPageChange={setUserPage}
+                                    >
+                                        <Select
+                                            style={{ width: '5rem' }}
+                                            value={String(userPerPage)}
+                                            accessibleName={tGrid('perPage')}
+                                            onChange={(e) => {
+                                                setUserPerPage(Number(e.detail.selectedOption.value));
+                                                setUserPage(1);
+                                            }}
+                                        >
+                                            {[10, 25, 50].map((n) => (
+                                                <Option key={n} value={String(n)}>
+                                                    {n}
+                                                </Option>
+                                            ))}
+                                        </Select>
+                                    </MasterPagination>
+                                }
                             />
-                            <MasterPagination
-                                currentPage={safeUserPage}
-                                lastPage={userLastPage}
-                                label={tGrid('pageOf', { lastPage: userLastPage })}
-                                onPageChange={setUserPage}
-                            >
-                                <Select
-                                    style={{ width: '5rem' }}
-                                    value={String(userPerPage)}
-                                    accessibleName={tGrid('perPage')}
-                                    onChange={(e) => {
-                                        setUserPerPage(Number(e.detail.selectedOption.value));
-                                        setUserPage(1);
-                                    }}
-                                >
-                                    {[10, 25, 50].map((n) => (
-                                        <Option key={n} value={String(n)}>
-                                            {n}
-                                        </Option>
-                                    ))}
-                                </Select>
-                            </MasterPagination>
                         </>
                     )}
 
@@ -1336,16 +1313,6 @@ function HelperText({ error, children }: { error?: string; children?: ReactNode 
     const content = error ?? children;
     if (!content) return null;
     return <span className={error ? `${styles.helper} ${styles.helperError}` : styles.helper}>{content}</span>;
-}
-
-/** หัว section แบบพับได้ของตาราง Attribute Access (คลิกทั้งแถวเพื่อพับ/ขยาย) */
-function SectionHeader({ expanded, onToggle, children }: { expanded: boolean; onToggle: () => void; children: ReactNode }) {
-    return (
-        <div className={styles.sectionHeader} onClick={onToggle}>
-            <Icon name={expanded ? 'navigation-up-arrow' : 'navigation-down-arrow'} className={styles.sectionHeaderIcon} />
-            <span className={styles.sectionHeaderTitle}>{children}</span>
-        </div>
-    );
 }
 
 function SearchInput({

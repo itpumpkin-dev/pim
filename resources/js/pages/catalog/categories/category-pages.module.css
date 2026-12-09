@@ -219,17 +219,6 @@
     margin-bottom: 1.5rem;
 }
 
-.subStack {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    align-items: flex-start;
-}
-
-.subStack > :last-child {
-    align-self: stretch;
-}
-
 .errorSummary {
     margin-top: 1rem;
     max-width: 760px;

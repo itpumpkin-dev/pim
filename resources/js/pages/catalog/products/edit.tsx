@@ -2371,26 +2371,9 @@ export default function ProductEdit({
                                                                         i18nKey="noAttributeFamilyBoundYet"
                                                                         components={{
                                                                             groupLink: (
-                                                                                <span
-                                                                                    role="button"
-                                                                                    tabIndex={0}
+                                                                                <Link
+                                                                                    style={{ fontWeight: 700 }}
                                                                                     onClick={() => setMasterCategoryPickerOpen(true)}
-                                                                                    onKeyDown={(e) => {
-                                                                                        if (
-                                                                                            e.code === 'Enter' ||
-                                                                                            e.code === 'NumpadEnter' ||
-                                                                                            e.code === 'Space'
-                                                                                        ) {
-                                                                                            e.preventDefault();
-                                                                                            setMasterCategoryPickerOpen(true);
-                                                                                        }
-                                                                                    }}
-                                                                                    style={{
-                                                                                        color: 'var(--sapLinkColor)',
-                                                                                        fontWeight: 700,
-                                                                                        textDecoration: 'underline',
-                                                                                        cursor: 'pointer',
-                                                                                    }}
                                                                                 />
                                                                             ),
                                                                         }}

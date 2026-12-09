@@ -22,17 +22,6 @@
     font-size: var(--sapFontSmallSize);
 }
 
-.skuLink {
-    color: var(--sapLinkColor);
-    font-weight: 600;
-    white-space: nowrap;
-    text-decoration: none;
-}
-
-.skuLink:hover {
-    text-decoration: underline;
-}
-
 .inlineRow {
     display: inline-flex;
     align-items: center;

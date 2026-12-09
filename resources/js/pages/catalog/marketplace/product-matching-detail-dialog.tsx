@@ -236,7 +236,7 @@ export function ProductMatchingDetailDialog({
                 )}
                 <Caption mono>Item {data?.listing.item_id ?? listing?.item_id}</Caption>
                 {listingUrl && (
-                    <Link href={listingUrl} target="_blank" icon="action">
+                    <Link href={listingUrl} target="_blank" endIcon="action">
                         เปิดบน {data?.listing.platform_label ?? 'แพลตฟอร์ม'}
                     </Link>
                 )}
@@ -371,7 +371,7 @@ export function ProductMatchingDetailDialog({
                                     </div>
                                 )}
                                 {detail.video_url && (
-                                    <Link href={detail.video_url} target="_blank" icon="action">
+                                    <Link href={detail.video_url} target="_blank" endIcon="action">
                                         เปิดวิดีโอ
                                     </Link>
                                 )}

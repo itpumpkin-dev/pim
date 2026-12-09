@@ -1,4 +1,5 @@
 import LocaleLabelFields from '@/components/catalog/locale-label-fields';
+import { FioriSmartForm } from '@/components/fiori-form';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
@@ -405,8 +406,15 @@ export default function AttributeFamilyCreate({ groups, attributes, otherFamilie
                     </div>
                 </div>
 
-                <div className={styles.mainGrid}>
-                    {/* คอลัมน์ซ้าย: กลุ่มและแอตทริบิวต์ที่ยังไม่ได้จัดกลุ่ม */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                    <FioriSmartForm>
+                        <LocaleLabelFields
+                            title={t('labelTitle')}
+                            values={data.translations}
+                            onChange={(localeId, value) => setData('translations', { ...data.translations, [localeId]: value })}
+                        />
+                    </FioriSmartForm>
+
                     <div className={styles.card}>
                         <div className={styles.cardHeader}>
                             <div>
@@ -436,15 +444,6 @@ export default function AttributeFamilyCreate({ groups, attributes, otherFamilie
                             onRemoveGroup={handleRemoveGroup}
                             onAddToAnotherGroup={(element, attr, groupId) => setAddToGroupMenu({ element, attr, currentGroupId: groupId })}
                             requireGroup={requireGroupBeforeAssigning}
-                        />
-                    </div>
-
-                    {/* คอลัมน์ขวา: ส่วนข้อมูลทั่วไปและป้ายชื่อ */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-                        <LocaleLabelFields
-                            title={t('labelTitle')}
-                            values={data.translations}
-                            onChange={(localeId, value) => setData('translations', { ...data.translations, [localeId]: value })}
                         />
                     </div>
                 </div>

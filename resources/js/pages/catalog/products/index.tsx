@@ -1,3 +1,4 @@
+import AppLink from '@/components/app-link';
 import { NewProductSkuField, useSkuAvailability } from '@/components/catalog/new-product-sku-field';
 import { type CategoryNode } from '@/components/category-cascade-select';
 import { queueFile } from '@/components/file-export-dialog';
@@ -17,7 +18,7 @@ import AppLayout from '@/layouts/app-layout';
 import { FioriStatus, percentToneFiori } from '@/lib/fiori-style';
 import { isProductStatus, PRODUCT_STATUS_LABEL_KEYS, PRODUCT_STATUS_TONES, PRODUCT_STATUSES } from '@/lib/product-status';
 import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/arrow-bottom.js';
 import '@ui5/webcomponents-icons/dist/copy.js';
 import '@ui5/webcomponents-icons/dist/decline.js';
@@ -386,9 +387,9 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
                 minWidth: 140,
                 // ลิงก์ไปหน้าดูสินค้า (catalog/products/{id}) — เป็น <a> จริง จะได้ ctrl/กลางคลิกเปิดแท็บใหม่ได้
                 render: (row) => (
-                    <Link href={`/catalog/products/${row.id}`} className={styles.skuLink}>
+                    <AppLink href={`/catalog/products/${row.id}`} wrappingType="None" style={{ fontWeight: 600 }}>
                         {row.sku}
-                    </Link>
+                    </AppLink>
                 ),
             },
             {

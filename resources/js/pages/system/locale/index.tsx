@@ -250,9 +250,8 @@ export default function LocaleIndex({ gridData, filters, translationJobs }: Prop
                             />
                             <ProgressIndicator
                                 value={translationPercent(row)}
-                                hideValue
                                 valueState={TONE_VALUE_STATE[TRANSLATION_STATUS_TONE[row.translation_status]]}
-                                title={`${row.translation_translated} / ${row.translation_total}`}
+                                displayValue={`${row.translation_translated} / ${row.translation_total}`}
                                 style={{ flex: 1, minWidth: 60 }}
                             />
                         </div>
@@ -439,7 +438,11 @@ function TranslationJobsPanel({
                             </span>
                             {row.errors > 0 && <Tag design="Negative">{`${row.errors} ${tSystem('tjErrors')}`}</Tag>}
                         </div>
-                        <ProgressIndicator value={percent} hideValue valueState={TONE_VALUE_STATE[JOB_STATUS_TONE[row.status]]} />
+                        <ProgressIndicator
+                            value={percent}
+                            valueState={TONE_VALUE_STATE[JOB_STATUS_TONE[row.status]]}
+                            displayValue={`${Math.round(percent)}%`}
+                        />
                     </div>
                 );
             },

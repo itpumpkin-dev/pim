@@ -1,3 +1,4 @@
+import AppLink from '@/components/app-link';
 import { ShopTokenSourceCell, type ShopTokenSource } from '@/components/catalog/shop-token-source';
 import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListReportPage } from '@/components/list-report/list-report-page';
@@ -5,7 +6,7 @@ import { SmartFilterBar } from '@/components/list-report/smart-filter-bar';
 import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/refresh.js';
 import {
     Button,
@@ -181,9 +182,9 @@ export default function TokenHealth({ summary, tokens, shops, checkedAt }: Props
             priority: 'always',
             render: (r) => (
                 <FlexBox direction="Column">
-                    <Link href={`/catalog/marketplace-connections/${r.platform}`} style={{ fontWeight: 'bold', color: 'var(--sapLinkColor)' }}>
+                    <AppLink href={`/catalog/marketplace-connections/${r.platform}`} style={{ fontWeight: 'bold' }}>
                         {r.shop_name ?? '—'}
-                    </Link>
+                    </AppLink>
                     <Label showColon={false}>
                         {PLATFORM_LABEL[r.platform]}
                         {r.shop_id ? ` · ID ${r.shop_id}` : ''}

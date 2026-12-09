@@ -1,5 +1,6 @@
+import AppLink from '@/components/app-link';
 import { type BreadcrumbItem, type SharedData } from '@/types';
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, useForm, usePage } from '@inertiajs/react';
 import { Button, FlexBox, Input, Label, Text } from '@ui5/webcomponents-react';
 import { FormEventHandler, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -126,21 +127,9 @@ export default function Profile({ mustVerifyEmail, status }: { mustVerifyEmail: 
                                 <div>
                                     <Text style={{ color: 'var(--sapContent_LabelColor)' }}>
                                         {t('emailUnverified')}{' '}
-                                        <Link
-                                            href={route('verification.send')}
-                                            method="post"
-                                            as="button"
-                                            style={{
-                                                background: 'none',
-                                                border: 0,
-                                                padding: 0,
-                                                cursor: 'pointer',
-                                                font: 'inherit',
-                                                color: 'var(--sapLinkColor)',
-                                            }}
-                                        >
+                                        <AppLink href={route('verification.send')} method="post">
                                             {t('resendVerification')}
-                                        </Link>
+                                        </AppLink>
                                     </Text>
 
                                     {status === 'verification-link-sent' && (
@@ -171,7 +160,6 @@ export default function Profile({ mustVerifyEmail, status }: { mustVerifyEmail: 
                         </FlexBox>
                     </form>
                 </FlexBox>
-
             </SettingsLayout>
         </AppLayout>
     );

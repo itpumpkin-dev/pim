@@ -1,5 +1,13 @@
 import LocaleLabelFields from '@/components/catalog/locale-label-fields';
-import { FioriFormErrorSummary, FioriMessageStrip, ui5ValueState, valueStateOf } from '@/components/fiori-form';
+import {
+    FioriField,
+    FioriFormErrorSummary,
+    FioriFormGroup,
+    FioriMessageStrip,
+    FioriSmartForm,
+    ui5ValueState,
+    valueStateOf,
+} from '@/components/fiori-form';
 import { useFioriConfirm } from '@/components/fiori-message-box';
 import { HistoryPanel } from '@/components/history-panel';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
@@ -763,8 +771,37 @@ export default function AttributeFamilyEdit({
                             </div>
                         </div>
 
-                        <div className={styles.mainGrid}>
-                            {/* คอลัมน์ซ้าย: กลุ่มและแอตทริบิวต์ที่ยังไม่ได้จัดกลุ่ม */}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                            {/* smart form (sap.ui.layout.sample.SimpleForm_Column_threeGroups346) */}
+                            <FioriSmartForm>
+                                <FioriFormGroup title="General">
+                                    {/* แก้ code ได้เฉพาะคนที่มีสิทธิ์ attribute_families.edit_code (เช็คซ้ำฝั่ง server ด้วย
+                                    CodeRenameGuard) — family ของ WooCommerce ล็อกไว้เสมอเพราะ generator หาด้วย code นี้ */}
+                                    <FioriField
+                                        label="Code"
+                                        htmlFor="attribute-family-code"
+                                        hint={t(codeHintKey({ canEditCode, codeLocked }))}
+                                        valueState={valueStateOf(errors.code)}
+                                        message={errors.code}
+                                    >
+                                        <Input
+                                            id="attribute-family-code"
+                                            style={{ width: '100%' }}
+                                            value={data.code}
+                                            disabled={!canEditCode}
+                                            maxlength={100}
+                                            valueState={ui5ValueState(valueStateOf(errors.code))}
+                                            onInput={(e) => setData('code', normalizeCodeInput(e.target.value))}
+                                        />
+                                    </FioriField>
+                                </FioriFormGroup>
+
+                                <LocaleLabelFields
+                                    values={data.translations}
+                                    onChange={(localeId, value) => setData('translations', { ...data.translations, [localeId]: value })}
+                                />
+                            </FioriSmartForm>
+
                             <div className={styles.card}>
                                 <div className={styles.cardHeader}>
                                     <div>
@@ -793,40 +830,6 @@ export default function AttributeFamilyEdit({
                                     onRemoveGroup={handleRemoveGroup}
                                     onAddToAnotherGroup={(element, attr, groupId) => setAddToGroupMenu({ element, attr, currentGroupId: groupId })}
                                     requireGroup={requireGroupBeforeAssigning}
-                                />
-                            </div>
-
-                            {/* คอลัมน์ขวา: ส่วนข้อมูลทั่วไปและป้ายชื่อ */}
-                            <div className={styles.rightColumn}>
-                                {/* ส่วนข้อมูลทั่วไป */}
-                                <div className={styles.card}>
-                                    <Title level="H5" className={styles.cardTitle}>
-                                        General
-                                    </Title>
-                                    {/* แก้ code ได้เฉพาะคนที่มีสิทธิ์ attribute_families.edit_code
-                                (เช็คซ้ำฝั่ง server ด้วย CodeRenameGuard) — family ของ
-                                WooCommerce ล็อกไว้เสมอเพราะ generator หาด้วย code นี้ */}
-                                    <div className={styles.codeField}>
-                                        <Label for="attribute-family-code" showColon={false}>
-                                            Code
-                                        </Label>
-                                        <Input
-                                            id="attribute-family-code"
-                                            value={data.code}
-                                            disabled={!canEditCode}
-                                            maxlength={100}
-                                            valueState={ui5ValueState(valueStateOf(errors.code))}
-                                            onInput={(e) => setData('code', normalizeCodeInput(e.target.value))}
-                                        />
-                                        <span className={errors.code ? styles.hintError : styles.hint}>
-                                            {errors.code || t(codeHintKey({ canEditCode, codeLocked }))}
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <LocaleLabelFields
-                                    values={data.translations}
-                                    onChange={(localeId, value) => setData('translations', { ...data.translations, [localeId]: value })}
                                 />
                             </div>
                         </div>

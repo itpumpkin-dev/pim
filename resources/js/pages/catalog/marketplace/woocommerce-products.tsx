@@ -1084,7 +1084,7 @@ ${url}`),
                                     <FioriMessageStrip severity="success" onClose={() => setFamilySyncResult(null)}>
                                         สร้าง/อัปเดต Attribute Family &quot;{familySyncResult.name}&quot; แล้ว ({familySyncResult.count} attributes
                                         {familySyncResult.newlyCreatedCount > 0 && `, สร้างใหม่ ${familySyncResult.newlyCreatedCount} attribute`}) —{' '}
-                                        <Link href={familySyncResult.editUrl} target="_blank">
+                                        <Link href={familySyncResult.editUrl} target="_blank" endIcon="action">
                                             เปิดหน้าตรวจสอบ
                                         </Link>
                                     </FioriMessageStrip>

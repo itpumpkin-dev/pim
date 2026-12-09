@@ -7,7 +7,7 @@ import '@ui5/webcomponents-icons/dist/add.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/nav-back.js';
 import '@ui5/webcomponents-icons/dist/save.js';
-import { Button, CheckBox, Input, Option, Select, Tab, TabContainer, Text, TextArea, Title } from '@ui5/webcomponents-react';
+import { Button, CheckBox, Input, Option, Select, Tab, TabContainer, TextArea, Title } from '@ui5/webcomponents-react';
 import { FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -15,7 +15,7 @@ import { CategoryFieldInput, type CategoryFieldItem } from '@/components/catalog
 import LocaleLabelFields from '@/components/catalog/locale-label-fields';
 import { FioriFileUploader } from '@/components/fiori-file-uploader';
 import { FioriField, FioriFormErrorSummary, FioriFormGroup, FioriSmartForm, ui5ValueState, valueStateOf } from '@/components/fiori-form';
-import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
 import { useLocale } from '@/hooks/use-locale';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import { type CodeEditState, codeHintKey, normalizeCodeInput } from '@/lib/code-field';
@@ -132,7 +132,7 @@ export default function CategoryEdit({
         />
     );
 
-    const subcategoryColumns: FioriResponsiveColumn<SubcategoryItem>[] = [
+    const subcategoryColumns: SmartTableColumn<SubcategoryItem>[] = [
         {
             key: 'status',
             header: t('status'),
@@ -173,7 +173,7 @@ export default function CategoryEdit({
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={`${t('editCategory')}: ${category.code}`} />
-            <form onSubmit={submit} className={styles.formPage}>
+            <form onSubmit={submit} className={`${styles.formPage} ${styles.formPageWide}`}>
                 {canViewHistory && (
                     <TabContainer
                         collapsed
@@ -274,7 +274,9 @@ export default function CategoryEdit({
                                             ))}
                                         </Select>
                                     </FioriField>
+                                </FioriFormGroup>
 
+                                <FioriFormGroup title={t('categoryDisplayGroup')}>
                                     <FioriField
                                         label={t('description')}
                                         htmlFor="category-description"
@@ -337,25 +339,24 @@ export default function CategoryEdit({
                                     </FioriField>
                                 </FioriFormGroup>
 
-                                <FioriFormGroup wide title={t('subcategoriesColumn')}>
-                                    <div className={styles.subStack}>
-                                        {isRoot && (
-                                            <Button icon="add" onClick={() => router.visit(`/catalog/categories/create?parent=${category.id}`)}>
-                                                {t('createSubcategory')}
-                                            </Button>
-                                        )}
-                                        {subcategories.length > 0 ? (
-                                            <FioriResponsiveTable
-                                                variant="plain"
-                                                size="small"
-                                                columns={subcategoryColumns}
-                                                rows={subcategories}
-                                                getRowKey={(row) => row.id}
-                                            />
-                                        ) : (
-                                            <Text className={styles.muted}>{t('noSubcategories')}</Text>
-                                        )}
-                                    </div>
+                                <FioriFormGroup wide>
+                                    <SmartTable
+                                        tableId="category-subcategories"
+                                        title={t('subcategoriesColumn')}
+                                        count={subcategories.length}
+                                        columns={subcategoryColumns}
+                                        rows={subcategories}
+                                        getRowKey={(row) => row.id}
+                                        emptyMessage={t('noSubcategories')}
+                                        fill={false}
+                                        actions={
+                                            isRoot ? (
+                                                <Button icon="add" onClick={() => router.visit(`/catalog/categories/create?parent=${category.id}`)}>
+                                                    {t('createSubcategory')}
+                                                </Button>
+                                            ) : undefined
+                                        }
+                                    />
                                 </FioriFormGroup>
 
                                 {categoryFields.length > 0 && (

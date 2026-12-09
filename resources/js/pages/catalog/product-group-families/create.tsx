@@ -321,7 +321,10 @@ export default function ProductGroupFamilyCreate({ templateFamilies }: Props) {
                             ))}
                         </ComboBox>
                     </FioriField>
-                    <FioriField label={t('productGroupFamilies.preview')} fieldMaxWidth={720}>
+                </FioriFormGroup>
+
+                <FioriFormGroup title={t('productGroupFamilies.preview')}>
+                    <FioriField label="">
                         <div className={styles.chips}>
                             {previewNames.length === 0 ? (
                                 <span className={styles.muted}>{t('productGroupFamilies.previewEmpty')}</span>
