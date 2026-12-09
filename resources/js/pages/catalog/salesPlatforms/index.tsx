@@ -1,5 +1,6 @@
 import { SalesChannelSectionTabs } from '@/components/catalog/sales-channel-section-tabs';
 import { ShopTokenSourceCell, type ShopTokenSource } from '@/components/catalog/shop-token-source';
+import { EmptyIllustration } from '@/components/empty-illustration';
 import { FioriField, ui5ValueState } from '@/components/fiori-form';
 import { FioriMessageBox } from '@/components/fiori-message-box';
 import { FioriResponsiveColumn, FioriResponsiveTable } from '@/components/fiori-responsive-table';
@@ -8,7 +9,6 @@ import { codeHintKey, normalizeCodeInput } from '@/lib/code-field';
 import { FioriStatus } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
-import '@ui5/webcomponents-fiori/dist/illustrations/NoData.js';
 import '@ui5/webcomponents-icons/dist/add.js';
 import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
@@ -21,7 +21,6 @@ import {
     Card,
     Dialog,
     FlexBox,
-    IllustratedMessage,
     Input,
     Label,
     Menu,
@@ -344,7 +343,7 @@ export default function SalesPlatformIndex({ platforms, tokenOptions = {} }: Pro
             >
                 {platforms.length === 0 ? (
                     <Card>
-                        <IllustratedMessage name="NoData" design="Spot" titleText={t('noPlatformsFound')} />
+                        <EmptyIllustration name="NoData" title={t('noPlatformsFound')} />
                     </Card>
                 ) : (
                     <Card>
@@ -395,7 +394,7 @@ export default function SalesPlatformIndex({ platforms, tokenOptions = {} }: Pro
                                 )}
 
                                 {activePlatform.shops.length === 0 ? (
-                                    <IllustratedMessage name="NoData" design="Spot" titleText={t('noShopsYet')} />
+                                    <EmptyIllustration name="NoData" title={t('noShopsYet')} />
                                 ) : (
                                     <FioriResponsiveTable
                                         variant="plain"

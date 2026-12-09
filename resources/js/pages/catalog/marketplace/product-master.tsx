@@ -1,3 +1,4 @@
+import { AnalyticalTableNoData } from '@/components/empty-illustration';
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { FioriResponsiveTable, type FioriColumnSort, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import AppLayout from '@/layouts/app-layout';
@@ -1092,6 +1093,7 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
                                                 ? `ยังไม่มีข้อมูล — ซิงค์ listing ของร้านที่หน้า "จับคู่สินค้า" ก่อน`
                                                 : 'ไม่พบสินค้าที่ตรงตามเงื่อนไข'
                                         }
+                                        NoDataComponent={showBusy ? undefined : AnalyticalTableNoData}
                                     />
                                 ) : (
                                     // Responsive Table (sap.m.Table): columns pop in below the row on narrow screens

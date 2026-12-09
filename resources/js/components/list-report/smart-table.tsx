@@ -1,3 +1,4 @@
+import { EmptyIllustration, type EmptyIllustrationName } from '@/components/empty-illustration';
 import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { useFioriBusy } from '@/lib/fiori-style';
 import { router } from '@inertiajs/react';
@@ -73,7 +74,10 @@ export interface SmartTableProps<Row> {
     rows: Row[];
     getRowKey: (row: Row) => string | number;
     onRowClick?: (row: Row) => void;
+    /** shown with an illustration when there are no rows (EmptyIllustration) */
     emptyMessage?: ReactNode;
+    /** the empty state's illustration — @default emptyIllustrationFor(emptyMessage) */
+    emptyIllustration?: EmptyIllustrationName;
     selectedKeys?: Array<string | number>;
     onSelectionChange?: (keys: string[]) => void;
     /** SmartTable criticality → coloured bar at the row start */
@@ -124,6 +128,8 @@ const HIGHLIGHT_CLASS: Record<SmartTableCriticality, string | undefined> = {
 
 /** room kept under the grid rows for a horizontal scrollbar */
 const GRID_SCROLLBAR_RESERVE = 16;
+/** an empty grid (not `fill`) is this many rows tall, so its illustration has room */
+const EMPTY_GRID_ROWS = 6;
 
 const number = (n: number) => n.toLocaleString('th-TH');
 
@@ -185,6 +191,7 @@ export function SmartTable<Row>({
     getRowKey,
     onRowClick,
     emptyMessage,
+    emptyIllustration,
     selectedKeys,
     onSelectionChange,
     rowHighlight,
@@ -360,6 +367,15 @@ export function SmartTable<Row>({
             disableDragAndDrop: c.key === 'actions',
         };
     });
+    // the grid's empty state: the same illustration as the Responsive Table's (EmptyIllustration)
+    const gridNoData = useMemo(() => {
+        const NoData = ({ className }: { className: string }) => (
+            <div className={className} role="gridcell" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <EmptyIllustration title={emptyMessage} name={emptyIllustration} />
+            </div>
+        );
+        return NoData;
+    }, [emptyMessage, emptyIllustration]);
     const rowKeys = new Set(rows.map((r) => String(getRowKey(r))));
 
     const shownCount = count ?? rows.length;
@@ -469,7 +485,7 @@ export function SmartTable<Row>({
                             savePrefs({ ...prefs, order: [...moved, ...prefs.order.filter((k) => !moved.includes(k))] });
                         }}
                         visibleRowCountMode="Fixed"
-                        visibleRows={fill ? gridRows : Math.max(1, Math.min(rows.length, 15))}
+                        visibleRows={fill ? gridRows : rows.length === 0 ? EMPTY_GRID_ROWS : Math.min(rows.length, 15)}
                         // a short page (e.g. 10 per page on a tall screen) would otherwise shrink the
                         // table to its rows and leave a blank strip under the card — pad with empty
                         // rows down to the bottom of the screen (AutoWithEmptyRows look)
@@ -508,6 +524,7 @@ export function SmartTable<Row>({
                         highlightField={rowHighlight ? (row) => rowHighlight(row as Row) : undefined}
                         loading={busy}
                         noDataText={typeof emptyMessage === 'string' ? emptyMessage : 'ไม่มีข้อมูล'}
+                        NoDataComponent={busy ? undefined : gridNoData}
                     />
                 ) : (
                     <div className={fill ? styles.responsiveScroll : undefined}>
@@ -525,6 +542,7 @@ export function SmartTable<Row>({
                             loading={busy}
                             loadingDelay={0}
                             emptyMessage={emptyMessage}
+                            emptyIllustration={emptyIllustration}
                             columnWidthsKey={columnWidths.responsiveTableProps.columnWidthsKey}
                             widthMode={widthModes ? columnWidths.widthMode : undefined}
                         />

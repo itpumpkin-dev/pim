@@ -138,7 +138,9 @@
 }
 
 .noData {
-    padding: 2rem 1rem;
+    display: flex;
+    justify-content: center;
+    padding: 1rem;
     text-align: center;
     color: var(--sapContent_LabelColor);
 }

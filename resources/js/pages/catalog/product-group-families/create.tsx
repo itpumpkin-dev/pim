@@ -1,3 +1,4 @@
+import { AnalyticalTableNoData } from '@/components/empty-illustration';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, useForm } from '@inertiajs/react';
@@ -357,6 +358,7 @@ export default function ProductGroupFamilyCreate({ templateFamilies }: Props) {
                         loading={loading}
                         loadingDelay={300}
                         noDataText={t('noProductGroupsFound')}
+                        NoDataComponent={loading ? undefined : AnalyticalTableNoData}
                         rowHeight={48}
                         visibleRows={12}
                         minRows={12}

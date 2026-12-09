@@ -10,6 +10,7 @@ import {
 } from '@ui5/webcomponents-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 
+import { EmptyIllustration, type EmptyIllustrationName } from './empty-illustration';
 import styles from './fiori-responsive-table.module.css';
 import {
     clampContentWidth,
@@ -106,7 +107,10 @@ export interface FioriResponsiveTableProps<Row> {
      * `stopPropagation()`.
      */
     onRowClick?: (row: Row) => void;
+    /** shown with an illustration when there are no rows (EmptyIllustration) */
     emptyMessage?: ReactNode;
+    /** the empty state's illustration — @default emptyIllustrationFor(emptyMessage) */
+    emptyIllustration?: EmptyIllustrationName;
     /** 'small' (default) renders in UI5 compact density, 'medium' in cozy density. */
     size?: 'small' | 'medium';
     /**
@@ -173,6 +177,7 @@ function FioriResponsiveTableInner<Row>({
     rowStyle,
     onRowClick,
     emptyMessage,
+    emptyIllustration,
     size = 'small',
     variant = 'card',
     stickyHeader = false,
@@ -268,7 +273,11 @@ function FioriResponsiveTableInner<Row>({
             loadingDelay={loadingDelay}
             features={features.length === 0 ? undefined : features.length === 1 ? features[0] : features}
             onRowClick={onRowClick ? handleRowClick : undefined}
-            noData={<div className={styles.empty}>{emptyMessage}</div>}
+            noData={
+                <div className={styles.empty}>
+                    <EmptyIllustration title={emptyMessage} name={emptyIllustration} />
+                </div>
+            }
             headerRow={
                 <TableHeaderRow sticky={stickyHeader}>
                     {columns.map((column) => {

@@ -1,3 +1,4 @@
+import { EmptyIllustration, type EmptyIllustrationName } from '@/components/empty-illustration';
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { useFioriConfirm } from '@/components/fiori-message-box';
 import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
@@ -5,8 +6,6 @@ import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
-import '@ui5/webcomponents-fiori/dist/illustrations/NoData.js';
-import '@ui5/webcomponents-fiori/dist/illustrations/SuccessScreen.js';
 import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/error.js';
 import '@ui5/webcomponents-icons/dist/it-host.js';
@@ -22,7 +21,6 @@ import {
     DynamicPage,
     DynamicPageHeader,
     DynamicPageTitle,
-    IllustratedMessage,
     ObjectStatus,
     Text,
     Title,
@@ -97,7 +95,7 @@ function ago(value: string | null, now: number): string {
     return `${Math.floor(sec / 86400)} วัน`;
 }
 
-/** การ์ดหนึ่งส่วนของหน้า (Fiori Card + CardHeader) — ว่างแล้วแสดง IllustratedMessage แทนตาราง */
+/** การ์ดหนึ่งส่วนของหน้า (Fiori Card + CardHeader) — ว่างแล้วแสดง EmptyIllustration แทนตาราง */
 function SectionCard({
     sectionRef,
     title,
@@ -112,7 +110,7 @@ function SectionCard({
     subtitle: string;
     icon: string;
     count: string;
-    empty: { show: boolean; name: string; title: string; subtitle: string };
+    empty: { show: boolean; name: EmptyIllustrationName; title: string; subtitle: string };
     children: ReactNode;
 }) {
     return (
@@ -127,11 +125,7 @@ function SectionCard({
                     />
                 }
             >
-                {empty.show ? (
-                    <IllustratedMessage name={empty.name} design="Spot" titleText={empty.title} subtitleText={empty.subtitle} />
-                ) : (
-                    children
-                )}
+                {empty.show ? <EmptyIllustration name={empty.name} title={empty.title} subtitle={empty.subtitle} /> : children}
             </Card>
         </div>
     );
@@ -163,7 +157,11 @@ export default function QueueMonitor({ workers, jobs, jobsTotal, failed, failedT
         return () => clearInterval(timer);
     }, []);
 
-    const act = async (key: string, opts: { title: string; message: string; label: string; destructive?: boolean }, run: (done: () => void) => void) => {
+    const act = async (
+        key: string,
+        opts: { title: string; message: string; label: string; destructive?: boolean },
+        run: (done: () => void) => void,
+    ) => {
         if (!(await confirm({ title: opts.title, message: opts.message, confirmLabel: opts.label, destructive: opts.destructive }))) return;
         setBusy(key);
         run(() => setBusy(null));
@@ -199,7 +197,13 @@ export default function QueueMonitor({ workers, jobs, jobsTotal, failed, failedT
                 ),
         },
         { key: 'done', header: 'ทำแล้ว / ล้มเหลว', priority: 'medium', render: (w) => <Text>{`${w.jobs_processed} / ${w.jobs_failed}`}</Text> },
-        { key: 'seen', header: 'รายงานตัวล่าสุด', priority: 'medium', minWidth: 150, render: (w) => <Text>{`${ago(w.last_seen_at, now)}ที่แล้ว`}</Text> },
+        {
+            key: 'seen',
+            header: 'รายงานตัวล่าสุด',
+            priority: 'medium',
+            minWidth: 150,
+            render: (w) => <Text>{`${ago(w.last_seen_at, now)}ที่แล้ว`}</Text>,
+        },
         { key: 'started', header: 'เริ่มเมื่อ', priority: 'low', minWidth: 160, render: (w) => <Text>{when(w.started_at)}</Text> },
     ];
 
@@ -304,7 +308,11 @@ export default function QueueMonitor({ workers, jobs, jobsTotal, failed, failedT
                                   onClick={() =>
                                       act(
                                           `retry:${f.uuid}`,
-                                          { title: 'ลองงานนี้ใหม่?', message: `${f.name} จะถูกส่งกลับเข้าคิว และทำอีกครั้งเมื่อมี worker`, label: 'ลองใหม่' },
+                                          {
+                                              title: 'ลองงานนี้ใหม่?',
+                                              message: `${f.name} จะถูกส่งกลับเข้าคิว และทำอีกครั้งเมื่อมี worker`,
+                                              label: 'ลองใหม่',
+                                          },
                                           (done) => router.post(`/system/queue/failed/${f.uuid}/retry`, {}, { preserveScroll: true, onFinish: done }),
                                       )
                                   }
@@ -319,7 +327,12 @@ export default function QueueMonitor({ workers, jobs, jobsTotal, failed, failedT
                                   onClick={() =>
                                       act(
                                           `failed:${f.uuid}`,
-                                          { title: 'ลบงานที่ล้มเหลว?', message: `ลบ ${f.name} ออกจากรายการ (ไม่ได้ลองใหม่)`, label: 'ลบ', destructive: true },
+                                          {
+                                              title: 'ลบงานที่ล้มเหลว?',
+                                              message: `ลบ ${f.name} ออกจากรายการ (ไม่ได้ลองใหม่)`,
+                                              label: 'ลบ',
+                                              destructive: true,
+                                          },
                                           (done) => router.delete(`/system/queue/failed/${f.uuid}`, { preserveScroll: true, onFinish: done }),
                                       )
                                   }
@@ -430,7 +443,12 @@ export default function QueueMonitor({ workers, jobs, jobsTotal, failed, failedT
                         subtitle="queue:work ที่รายงานตัวใน 6 ชั่วโมงที่ผ่านมา"
                         icon="it-host"
                         count={`${aliveWorkers} / ${workers.length}`}
-                        empty={{ show: workers.length === 0, name: 'NoData', title: 'ยังไม่มี worker', subtitle: 'ยังไม่มี queue:work รายงานตัวใน 6 ชั่วโมงที่ผ่านมา' }}
+                        empty={{
+                            show: workers.length === 0,
+                            name: 'NoData',
+                            title: 'ยังไม่มี worker',
+                            subtitle: 'ยังไม่มี queue:work รายงานตัวใน 6 ชั่วโมงที่ผ่านมา',
+                        }}
                     >
                         <FioriResponsiveTable variant="plain" columns={workerColumns} rows={workers} getRowKey={(w) => w.worker_id} />
                     </SectionCard>

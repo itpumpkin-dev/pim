@@ -1,3 +1,4 @@
+import { EmptyIllustration } from '@/components/empty-illustration';
 import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/folder-blank.js';
 import '@ui5/webcomponents-icons/dist/navigation-down-arrow.js';
@@ -383,7 +384,11 @@ export function FamilyStructureDnD({
                         className={styles.table}
                         onMoveOver={onAvailableMoveOver}
                         onMove={onAvailableMove}
-                        noData={<div className={styles.noData}>{t('familyStructure.availableEmpty')}</div>}
+                        noData={
+                            <div className={styles.noData}>
+                                <EmptyIllustration title={t('familyStructure.availableEmpty')} name="NoEntries" />
+                            </div>
+                        }
                         features={
                             <TableSelectionSingle selected={selectedAvailable} onChange={(e) => setSelectedAvailable(e.target.selected ?? '')} />
                         }
@@ -470,7 +475,14 @@ export function FamilyStructureDnD({
                         onMove={onStructureMove}
                         noData={
                             <div className={styles.noData}>
-                                {groups.length === 0 ? t('noGroupsAssignedYet') : t('familyStructure.noMatches', { query: structureSearch.trim() })}
+                                <EmptyIllustration
+                                    title={
+                                        groups.length === 0
+                                            ? t('noGroupsAssignedYet')
+                                            : t('familyStructure.noMatches', { query: structureSearch.trim() })
+                                    }
+                                    name={groups.length === 0 ? 'NoEntries' : 'NoSearchResults'}
+                                />
                             </div>
                         }
                         features={
