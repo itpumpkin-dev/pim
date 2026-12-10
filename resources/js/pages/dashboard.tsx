@@ -1,5 +1,5 @@
 import { FioriHeroBanner } from '@/components/fiori-hero-banner';
-import { FioriResponsiveTable } from '@/components/fiori-responsive-table';
+import { SmartTable, type SmartTableExportFormat } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { downloadCsv } from '@/lib/csv';
 import { FioriStatus, type FioriTone } from '@/lib/fiori-style';
@@ -7,7 +7,6 @@ import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/add-product.js';
 import '@ui5/webcomponents-icons/dist/bell.js';
-import '@ui5/webcomponents-icons/dist/download.js';
 import '@ui5/webcomponents-icons/dist/navigation-right-arrow.js';
 import '@ui5/webcomponents-icons/dist/overflow.js';
 import '@ui5/webcomponents-icons/dist/refresh.js';
@@ -207,17 +206,22 @@ export default function Dashboard({
 
     const hasActiveFilters = Boolean(filters.category_id || filters.date_from || filters.date_to);
 
-    const handleExportActivity = () => {
-        const headers = [t('id'), t('user'), t('event'), t('targetResource'), t('targetId'), t('time')];
-        const rows = recentActivities.map((activity) => [
-            activity.id,
-            activity.user,
-            activity.event,
-            activity.auditable_type ?? '-',
-            activity.auditable_id ?? '-',
-            new Date(activity.created_at).toLocaleString(),
-        ]);
-        downloadCsv(`recent-activity-${filters.date_from ?? 'all'}_${filters.date_to ?? 'all'}.csv`, headers, rows);
+    // SmartTable Export: the visible columns, in the order the user arranged them
+    const handleExportActivity = (_format: SmartTableExportFormat, columnKeys: string[]) => {
+        const exportColumns: Record<string, { header: string; value: (activity: RecentActivity) => string | number }> = {
+            id: { header: t('id'), value: (activity) => activity.id },
+            user: { header: t('user'), value: (activity) => activity.user },
+            event: { header: t('event'), value: (activity) => activity.event },
+            resource: { header: t('targetResource'), value: (activity) => activity.auditable_type ?? '-' },
+            targetId: { header: t('targetId'), value: (activity) => activity.auditable_id ?? '-' },
+            time: { header: t('time'), value: (activity) => new Date(activity.created_at).toLocaleString() },
+        };
+        const keys = columnKeys.filter((key) => key in exportColumns);
+        downloadCsv(
+            `recent-activity-${filters.date_from ?? 'all'}_${filters.date_to ?? 'all'}.csv`,
+            keys.map((key) => exportColumns[key].header),
+            recentActivities.map((activity) => keys.map((key) => exportColumns[key].value(activity))),
+        );
     };
 
     // KPI tiles (Fiori analytical cards). Only "low stock" switches to the
@@ -394,10 +398,6 @@ export default function Dashboard({
 
                         <div style={{ flexGrow: 1 }} />
 
-                        <Button icon="download" onClick={handleExportActivity} disabled={recentActivities.length === 0}>
-                            {t('exportActivity')}
-                        </Button>
-
                         {permissions.includes('job_trackers.list_job_trackers') && (
                             <Button
                                 design="Transparent"
@@ -420,12 +420,13 @@ export default function Dashboard({
 
                 {/* Row 2.5 - Top Viewed Products */}
                 {canViewProducts && (
-                    <Card
-                        style={{ marginBottom: '1.5rem' }}
-                        header={<CardHeader titleText={t('topViewedProducts')} subtitleText={t('topViewedSubtitle')} />}
-                    >
-                        <FioriResponsiveTable
-                            variant="plain"
+                    <div className={styles.tableBlock}>
+                        <SmartTable<TopViewedProduct>
+                            tableId="dashboard-top-viewed"
+                            title={t('topViewedProducts')}
+                            fill={false}
+                            widthModes={false}
+                            footer={<Label>{t('topViewedSubtitle')}</Label>}
                             columns={[
                                 {
                                     key: 'rank',
@@ -484,7 +485,7 @@ export default function Dashboard({
                             getRowKey={(product) => product.id}
                             emptyMessage={t('noViewData')}
                         />
-                    </Card>
+                    </div>
                 )}
 
                 {/* Row 2.6 - Charts */}
@@ -588,26 +589,19 @@ export default function Dashboard({
 
                 {/* Recent Activity */}
                 {canViewActivity && (
-                    <Card
-                        style={{ marginTop: '1.5rem' }}
-                        header={
-                            <CardHeader
-                                titleText={t('recentActivity')}
-                                subtitleText={t('operations')}
-                                action={
-                                    <Button
-                                        design="Transparent"
-                                        endIcon="navigation-right-arrow"
-                                        onClick={() => router.visit('/system/activity-logs')}
-                                    >
-                                        {t('viewAll')}
-                                    </Button>
-                                }
-                            />
-                        }
-                    >
-                        <FioriResponsiveTable
-                            variant="plain"
+                    <div className={styles.tableBlock} style={{ marginTop: '1.5rem' }}>
+                        <SmartTable<RecentActivity>
+                            tableId="dashboard-recent-activity"
+                            title={t('recentActivity')}
+                            fill={false}
+                            widthModes={false}
+                            footer={<Label>{t('operations')}</Label>}
+                            export={{ onExport: handleExportActivity, formats: ['csv'], tooltip: t('exportActivity') }}
+                            actions={
+                                <Button design="Transparent" endIcon="navigation-right-arrow" onClick={() => router.visit('/system/activity-logs')}>
+                                    {t('viewAll')}
+                                </Button>
+                            }
                             columns={[
                                 { key: 'id', header: t('id'), width: '5rem', render: (activity) => `#${activity.id}` },
                                 {
@@ -654,7 +648,7 @@ export default function Dashboard({
                             getRowKey={(activity) => activity.id}
                             emptyMessage={t('noActivities')}
                         />
-                    </Card>
+                    </div>
                 )}
             </div>
         </AppLayout>

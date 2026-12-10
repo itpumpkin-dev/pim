@@ -59,3 +59,8 @@
 .hero {
     margin-bottom: 1.5rem;
 }
+
+/* SmartTable blocks among the dashboard cards */
+.tableBlock {
+    margin-bottom: 1.5rem;
+}
