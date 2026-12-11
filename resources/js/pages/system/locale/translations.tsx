@@ -8,7 +8,7 @@ import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/search.js';
 import '@ui5/webcomponents-icons/dist/translate.js';
-import { Button, Icon, Input, Tab, TabContainer, Text, TextArea, Title, Toast } from '@ui5/webcomponents-react';
+import { Button, Icon, Input, SegmentedButton, SegmentedButtonItem, Tab, TabContainer, Text, TextArea, Title, Toast } from '@ui5/webcomponents-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -45,7 +45,12 @@ interface TranslationEntry {
     path: string;
     source: string;
     value: string;
+    /** a translation run returned it unchanged on purpose (brand names, "SKU" …) */
+    identical: boolean;
 }
+
+/** still on its English fallback: the same text as the source and not marked identical on purpose */
+const isUntranslated = (entry: TranslationEntry, value: string) => !entry.identical && value.trim() !== '' && value === entry.source;
 
 interface Props {
     localeModel: LocaleModel;
@@ -73,6 +78,7 @@ export default function LocaleTranslations({ localeModel, namespaces, activeName
     const original = useMemo(() => Object.fromEntries(entries.map((entry) => [entry.path, entry.value])), [entries]);
     const [values, setValues] = useState<Record<string, string>>(original);
     const [search, setSearch] = useState('');
+    const [onlyUntranslated, setOnlyUntranslated] = useState(false);
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     // ปุ่มแปลรายคีย์ (ไอคอนในช่องคำแปล) — แปลแค่คีย์นั้นผ่าน provider ตั้งต้น แล้ว
@@ -98,20 +104,25 @@ export default function LocaleTranslations({ localeModel, namespaces, activeName
     const dirty = useMemo(() => Object.fromEntries(Object.entries(values).filter(([path, value]) => value !== original[path])), [values, original]);
     const dirtyCount = Object.keys(dirty).length;
 
+    // counted from the saved values, so a row doesn't vanish from the filter while it's being typed into
+    const untranslatedCount = useMemo(() => entries.filter((entry) => isUntranslated(entry, entry.value)).length, [entries]);
+
     const filteredEntries = useMemo(() => {
+        const base = onlyUntranslated ? entries.filter((entry) => isUntranslated(entry, entry.value)) : entries;
+
         if (!search.trim()) {
-            return entries;
+            return base;
         }
 
         const needle = search.trim().toLowerCase();
 
-        return entries.filter(
+        return base.filter(
             (entry) =>
                 entry.path.toLowerCase().includes(needle) ||
                 entry.source.toLowerCase().includes(needle) ||
                 (values[entry.path] ?? '').toLowerCase().includes(needle),
         );
-    }, [entries, search, values]);
+    }, [entries, search, values, onlyUntranslated]);
 
     const switchNamespace = async (namespace: string) => {
         if (namespace === activeNamespace) {
@@ -230,6 +241,7 @@ export default function LocaleTranslations({ localeModel, namespaces, activeName
                             setValues((prev) => ({ ...prev, [entry.path]: value }));
                         }}
                         disabled={translatingPaths.has(entry.path)}
+                        valueState={isUntranslated(entry, values[entry.path] ?? '') ? 'Negative' : 'None'}
                         className={dirty[entry.path] !== undefined ? styles.dirtyField : undefined}
                         style={{ flex: 1, minWidth: 0 }}
                     />
@@ -306,20 +318,38 @@ export default function LocaleTranslations({ localeModel, namespaces, activeName
                         contentGroups && <ContentTranslationCoverage localeId={localeModel.id} groups={contentGroups} />
                     ) : (
                         <>
-                            <Input
-                                value={search}
-                                onInput={(e) => setSearch(e.target.value ?? '')}
-                                placeholder={tSystem('searchTranslations')}
-                                icon={<Icon name="search" />}
-                                style={{ marginBottom: '1rem', minWidth: 320, maxWidth: '100%' }}
-                            />
+                            <div className={styles.translationToolbar}>
+                                <Input
+                                    value={search}
+                                    onInput={(e) => setSearch(e.target.value ?? '')}
+                                    placeholder={tSystem('searchTranslations')}
+                                    icon={<Icon name="search" />}
+                                    style={{ minWidth: 320, maxWidth: '100%' }}
+                                />
+                                <SegmentedButton
+                                    accessibleName={tSystem('translationFilterUntranslated')}
+                                    onSelectionChange={(e) =>
+                                        setOnlyUntranslated((e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.value === 'untranslated')
+                                    }
+                                >
+                                    <SegmentedButtonItem data-value="all" selected={!onlyUntranslated}>
+                                        {tSystem('translationFilterAll', { count: entries.length })}
+                                    </SegmentedButtonItem>
+                                    <SegmentedButtonItem data-value="untranslated" selected={onlyUntranslated}>
+                                        {tSystem('translationFilterUntranslated', { count: untranslatedCount })}
+                                    </SegmentedButtonItem>
+                                </SegmentedButton>
+                            </div>
 
                             <FioriResponsiveTable
                                 columns={columns}
                                 rows={filteredEntries}
                                 getRowKey={(entry) => entry.path}
+                                rowClassName={(entry) => (isUntranslated(entry, values[entry.path] ?? '') ? styles.untranslatedRow : undefined)}
                                 size="small"
-                                emptyMessage={tSystem('noTranslationEntriesFound')}
+                                emptyMessage={
+                                    onlyUntranslated && !search.trim() ? tSystem('translationAllDone') : tSystem('noTranslationEntriesFound')
+                                }
                             />
                         </>
                     )}

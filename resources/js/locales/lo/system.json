@@ -93,5 +93,8 @@
     "showPassword": "ສະແດງລະຫັດຜ່ານ",
     "hidePassword": "ເຊື່ອງລະຫັດຜ່ານ",
     "uiLocale": "ພາສາທີ່ໃຊ້ງານ",
-    "timezoneRequired": "ເຂດເວລາ (ຈຳເປັນ)"
+    "timezoneRequired": "ເຂດເວລາ (ຈຳເປັນ)",
+    "translationFilterAll": "ທັງໝົດ ({{count}})",
+    "translationFilterUntranslated": "ຍັງບໍ່ໄດ້ແປ ({{count}})",
+    "translationAllDone": "ແປຄົບທຸກຄີໃນໝວດນີ້ແລ້ວ"
 }

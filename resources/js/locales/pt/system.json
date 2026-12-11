@@ -93,5 +93,8 @@
     "showPassword": "Mostrar senha",
     "hidePassword": "Ocultar senha",
     "uiLocale": "Idioma da interface",
-    "timezoneRequired": "Fuso horário (obrigatório)"
+    "timezoneRequired": "Fuso horário (obrigatório)",
+    "translationFilterAll": "Todas ({{count}})",
+    "translationFilterUntranslated": "Não traduzidas ({{count}})",
+    "translationAllDone": "Todas as chaves desta seção estão traduzidas"
 }

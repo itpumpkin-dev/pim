@@ -213,5 +213,8 @@
     "updated": "已更新",
     "deleted": "已删除",
     "login": "登录",
-    "logout": "退出登录"
+    "logout": "退出登录",
+    "translationFilterAll": "全部 ({{count}})",
+    "translationFilterUntranslated": "未翻译 ({{count}})",
+    "translationAllDone": "本部分的所有键都已翻译"
 }

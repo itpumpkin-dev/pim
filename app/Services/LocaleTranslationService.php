@@ -259,20 +259,24 @@ class LocaleTranslationService
      * English source, paired with the locale's current value (falls back to
      * the English text when nothing has been translated/edited yet).
      *
-     * @return array<int, array{path: string, source: string, value: string}>
+     * @return array<int, array{path: string, source: string, value: string, identical: bool}>
      */
     public function getNamespaceEntries(string $localeCode, string $namespace): array
     {
         $source = $this->readSourceFiles()[$namespace . '.json'] ?? [];
         $target = $this->readTargetNamespace($localeCode, $namespace) ?? [];
+        // keys a translation run returned unchanged on purpose (brand names, "SKU" …) — not "untranslated"
+        $identical = $this->readIdenticalKeys($localeCode)[$namespace . '.json'] ?? [];
 
         $entries = [];
 
         foreach ($this->flatten($source) as [$path, $sourceValue]) {
+            $dotPath = implode('.', $path);
             $entries[] = [
-                'path' => implode('.', $path),
+                'path' => $dotPath,
                 'source' => $sourceValue,
                 'value' => $this->getNested($target, $path) ?? $sourceValue,
+                'identical' => isset($identical[$dotPath]),
             ];
         }
 

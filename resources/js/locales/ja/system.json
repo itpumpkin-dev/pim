@@ -93,5 +93,8 @@
     "showPassword": "パスワードの表示",
     "hidePassword": "パスワードの非表示",
     "uiLocale": "UI言語",
-    "timezoneRequired": "タイムゾーン（必須）"
+    "timezoneRequired": "タイムゾーン（必須）",
+    "translationFilterAll": "すべて ({{count}})",
+    "translationFilterUntranslated": "未翻訳 ({{count}})",
+    "translationAllDone": "このセクションのすべてのキーが翻訳済みです"
 }

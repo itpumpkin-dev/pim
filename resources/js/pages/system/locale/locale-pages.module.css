@@ -102,6 +102,21 @@
 }
 
 /* Unsaved (edited but not yet saved) translation value. */
+/* search + "All / Untranslated" filter above the translation table */
+.translationToolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+/* a key still on its English fallback: red bar at the row start and a faint red tint */
+.untranslatedRow {
+    box-shadow: inset 4px 0 0 var(--sapNegativeColor);
+    background: var(--sapErrorBackground);
+}
+
 .dirtyField {
     outline: 1px solid var(--sapCriticalColor);
     outline-offset: -1px;

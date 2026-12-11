@@ -217,5 +217,8 @@
     "showPassword": "แสดงรหัสผ่าน",
     "hidePassword": "ซ่อนรหัสผ่าน",
     "uiLocale": "ภาษาที่ใช้งาน",
-    "timezoneRequired": "เขตเวลา (จำเป็น)"
+    "timezoneRequired": "เขตเวลา (จำเป็น)",
+    "translationFilterAll": "ทั้งหมด ({{count}})",
+    "translationFilterUntranslated": "ยังไม่ได้แปล ({{count}})",
+    "translationAllDone": "แปลครบทุกคีย์ในหมวดนี้แล้ว"
 }

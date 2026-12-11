@@ -224,5 +224,8 @@
     "showPassword": "Show password",
     "hidePassword": "Hide password",
     "uiLocale": "UI locale",
-    "timezoneRequired": "Timezone (required)"
+    "timezoneRequired": "Timezone (required)",
+    "translationFilterAll": "All ({{count}})",
+    "translationFilterUntranslated": "Untranslated ({{count}})",
+    "translationAllDone": "Every key in this section is translated"
 }
