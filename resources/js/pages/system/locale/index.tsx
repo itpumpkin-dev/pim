@@ -3,7 +3,7 @@ import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/f
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
 import { useGridQuery } from '@/components/list-report/use-grid-query';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus, type FioriTone } from '@/lib/fiori-style';
@@ -208,7 +208,7 @@ export default function LocaleIndex({ gridData, filters, translationJobs }: Prop
     // display name/status are secondary identity/meta and the translation
     // progress (with its own "start/retry" control) reflows in the middle;
     // the numeric id is the least useful column on a phone.
-    const columns: FioriResponsiveColumn<LocaleRow>[] = [
+    const columns: SmartTableColumn<LocaleRow>[] = [
         {
             key: 'id',
             header: t('fields.id'),
@@ -237,7 +237,35 @@ export default function LocaleIndex({ gridData, filters, translationJobs }: Prop
             key: 'translation',
             header: tSystem('translationColumn'),
             priority: 'high',
-            minWidth: 220,
+            minWidth: 340,
+            // grid rows are one fixed height: status, bar and an icon-only start/retry button on one line
+            renderGrid: (row) =>
+                row.code === 'en' ? (
+                    <span className={styles.mutedText}>—</span>
+                ) : (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+                        <FioriStatus
+                            label={`${translationPercent(row)}% · ${tSystem(TRANSLATION_STATUS_LABEL_KEY[row.translation_status])}`}
+                            tone={TRANSLATION_STATUS_TONE[row.translation_status]}
+                        />
+                        <ProgressIndicator
+                            value={translationPercent(row)}
+                            valueState={TONE_VALUE_STATE[TRANSLATION_STATUS_TONE[row.translation_status]]}
+                            displayValue={`${row.translation_translated} / ${row.translation_total}`}
+                            style={{ width: 120, flexShrink: 0 }}
+                        />
+                        {canEdit && (
+                            <Button
+                                design="Transparent"
+                                icon="translate"
+                                tooltip={row.translation_status === 'not_started' ? tSystem('startTranslation') : tSystem('retryTranslation')}
+                                accessibleName={row.translation_status === 'not_started' ? tSystem('startTranslation') : tSystem('retryTranslation')}
+                                disabled={ACTIVE_TRANSLATION_STATUSES.includes(row.translation_status)}
+                                onClick={() => startTranslation(row.id)}
+                            />
+                        )}
+                    </div>
+                ),
             render: (row) =>
                 row.code === 'en' ? (
                     <span className={styles.mutedText}>—</span>
