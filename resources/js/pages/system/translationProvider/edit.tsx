@@ -85,7 +85,10 @@ export default function TranslationProviderEdit({ providerTypes, translationProv
 
     const loadOptions = (field: ProviderField) => {
         setLoadingField(field.key);
-        const params = new URLSearchParams({ type: data.type, field: field.key, ...data.credentials });
+        // secrets stay out of the query string (it ends up in access logs)
+        const secretKeys = new Set(fields.filter((f) => f.type === 'password').map((f) => f.key));
+        const credentials = Object.fromEntries(Object.entries(data.credentials).filter(([key]) => !secretKeys.has(key)));
+        const params = new URLSearchParams({ type: data.type, field: field.key, ...credentials });
 
         fetch(`/system/translationProviders/field-options?${params.toString()}`, { headers: { Accept: 'application/json' } })
             .then((res) => (res.ok ? res.json() : { options: [] }))

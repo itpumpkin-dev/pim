@@ -2,6 +2,7 @@
 
 namespace App\Services\Translation;
 
+use App\Services\Translation\Providers\ClaudeProvider;
 use App\Services\Translation\Providers\DeepLProvider;
 use App\Services\Translation\Providers\GoogleCloudTranslateProvider;
 use App\Services\Translation\Providers\LibreTranslateProvider;
@@ -11,7 +12,7 @@ use App\Services\Translation\Providers\TranslateApiProvider;
 
 class TranslationProviderRegistry
 {
-    public const TYPES = ['libretranslate', 'google_cloud_translate', 'ollama', 'nllb', 'deepl', 'translate_api'];
+    public const TYPES = ['libretranslate', 'google_cloud_translate', 'ollama', 'nllb', 'deepl', 'translate_api', 'claude'];
 
     public static function resolve(string $type): TranslationProviderInterface
     {
@@ -22,6 +23,7 @@ class TranslationProviderRegistry
             'nllb' => new NllbProvider(),
             'deepl' => new DeepLProvider(),
             'translate_api' => new TranslateApiProvider(),
+            'claude' => new ClaudeProvider(),
             default => throw new \InvalidArgumentException("Unknown translation provider type: {$type}"),
         };
     }
@@ -65,6 +67,7 @@ class TranslationProviderRegistry
             'nllb' => NllbProvider::class,
             'deepl' => DeepLProvider::class,
             'translate_api' => TranslateApiProvider::class,
+            'claude' => ClaudeProvider::class,
             default => throw new \InvalidArgumentException("Unknown translation provider type: {$type}"),
         };
     }
