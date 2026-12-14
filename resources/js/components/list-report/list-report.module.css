@@ -216,3 +216,192 @@
 .rowInformation {
     box-shadow: inset 4px 0 0 var(--sapInformativeColor);
 }
+
+/* ---------- animateRows: rows fade in one after another ----------
+   Grid (AnalyticalTable) body rows carry aria-rowindex 2, 3, … and an inline translateY from the
+   virtualizer, so they only fade; responsive rows (ui5-table-row) also slide up a little.
+   Fill mode `backwards`: a row waits invisible for its turn, then falls back to its normal styles. */
+.rowsEnterA [aria-rowindex],
+.rowsEnterB [aria-rowindex] {
+    animation: rowFadeA 0.5s ease-out backwards;
+    animation-delay: calc(var(--row-i, 0) * 40ms);
+}
+.rowsEnterB [aria-rowindex] {
+    animation-name: rowFadeB;
+}
+.rowsEnterA [aria-rowindex='1'],
+.rowsEnterB [aria-rowindex='1'] {
+    animation: none; /* header row */
+}
+
+.rowsEnterA ui5-table-row,
+.rowsEnterB ui5-table-row {
+    animation: rowEnterA 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(var(--row-i, 0) * 40ms);
+}
+.rowsEnterB ui5-table-row {
+    animation-name: rowEnterB;
+}
+.tableArea [aria-rowindex],
+.tableArea ui5-table-row {
+    --row-i: 20; /* rows further down come in together after the first 20 */
+}
+.tableArea [aria-rowindex='2'] {
+    --row-i: 0;
+}
+.tableArea [aria-rowindex='3'] {
+    --row-i: 1;
+}
+.tableArea [aria-rowindex='4'] {
+    --row-i: 2;
+}
+.tableArea [aria-rowindex='5'] {
+    --row-i: 3;
+}
+.tableArea [aria-rowindex='6'] {
+    --row-i: 4;
+}
+.tableArea [aria-rowindex='7'] {
+    --row-i: 5;
+}
+.tableArea [aria-rowindex='8'] {
+    --row-i: 6;
+}
+.tableArea [aria-rowindex='9'] {
+    --row-i: 7;
+}
+.tableArea [aria-rowindex='10'] {
+    --row-i: 8;
+}
+.tableArea [aria-rowindex='11'] {
+    --row-i: 9;
+}
+.tableArea [aria-rowindex='12'] {
+    --row-i: 10;
+}
+.tableArea [aria-rowindex='13'] {
+    --row-i: 11;
+}
+.tableArea [aria-rowindex='14'] {
+    --row-i: 12;
+}
+.tableArea [aria-rowindex='15'] {
+    --row-i: 13;
+}
+.tableArea [aria-rowindex='16'] {
+    --row-i: 14;
+}
+.tableArea [aria-rowindex='17'] {
+    --row-i: 15;
+}
+.tableArea [aria-rowindex='18'] {
+    --row-i: 16;
+}
+.tableArea [aria-rowindex='19'] {
+    --row-i: 17;
+}
+.tableArea [aria-rowindex='20'] {
+    --row-i: 18;
+}
+.tableArea [aria-rowindex='21'] {
+    --row-i: 19;
+}
+.tableArea ui5-table-row:nth-of-type(1) {
+    --row-i: 0;
+}
+.tableArea ui5-table-row:nth-of-type(2) {
+    --row-i: 1;
+}
+.tableArea ui5-table-row:nth-of-type(3) {
+    --row-i: 2;
+}
+.tableArea ui5-table-row:nth-of-type(4) {
+    --row-i: 3;
+}
+.tableArea ui5-table-row:nth-of-type(5) {
+    --row-i: 4;
+}
+.tableArea ui5-table-row:nth-of-type(6) {
+    --row-i: 5;
+}
+.tableArea ui5-table-row:nth-of-type(7) {
+    --row-i: 6;
+}
+.tableArea ui5-table-row:nth-of-type(8) {
+    --row-i: 7;
+}
+.tableArea ui5-table-row:nth-of-type(9) {
+    --row-i: 8;
+}
+.tableArea ui5-table-row:nth-of-type(10) {
+    --row-i: 9;
+}
+.tableArea ui5-table-row:nth-of-type(11) {
+    --row-i: 10;
+}
+.tableArea ui5-table-row:nth-of-type(12) {
+    --row-i: 11;
+}
+.tableArea ui5-table-row:nth-of-type(13) {
+    --row-i: 12;
+}
+.tableArea ui5-table-row:nth-of-type(14) {
+    --row-i: 13;
+}
+.tableArea ui5-table-row:nth-of-type(15) {
+    --row-i: 14;
+}
+.tableArea ui5-table-row:nth-of-type(16) {
+    --row-i: 15;
+}
+.tableArea ui5-table-row:nth-of-type(17) {
+    --row-i: 16;
+}
+.tableArea ui5-table-row:nth-of-type(18) {
+    --row-i: 17;
+}
+.tableArea ui5-table-row:nth-of-type(19) {
+    --row-i: 18;
+}
+.tableArea ui5-table-row:nth-of-type(20) {
+    --row-i: 19;
+}
+
+@keyframes rowFadeA {
+    from {
+        opacity: 0;
+    }
+}
+@keyframes rowFadeB {
+    from {
+        opacity: 0;
+    }
+}
+@keyframes rowEnterA {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}
+@keyframes rowEnterB {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}
+
+/* animateRows: the card fades in once, when the page opens — opacity only: the card measures its
+   own top to fill the screen (fillRef), and a transform would throw that measurement off */
+.cardEnter {
+    animation: rowFadeA 0.6s ease-out backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cardEnter,
+    .rowsEnterA [aria-rowindex],
+    .rowsEnterB [aria-rowindex],
+    .rowsEnterA ui5-table-row,
+    .rowsEnterB ui5-table-row {
+        animation: none;
+    }
+}

@@ -82,3 +82,102 @@
 .variantsTitle {
     margin-bottom: 0.5rem;
 }
+
+/* ---------- Animations (on open) ----------
+   ObjectPage measures and scrolls itself (sticky title, snapping header, scroll-spy), so the
+   page / title / sections only fade; transforms are kept to inner pieces (image, facts, section
+   content) that don't feed those measurements. Fill mode `backwards`: each piece waits invisible
+   for its turn, then falls back to its normal styles. */
+.objectPage [data-component-name='ObjectPageTitle'] {
+    animation: showFade 0.5s ease-out backwards;
+}
+
+.objectPage [data-component-name='ObjectPageHeaderImage'] {
+    animation: showPop 0.6s 0.1s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.headerFacts > * {
+    animation: showRise 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(150ms + var(--fact-i, 8) * 60ms);
+}
+.headerFacts > *:nth-child(1) {
+    --fact-i: 0;
+}
+.headerFacts > *:nth-child(2) {
+    --fact-i: 1;
+}
+.headerFacts > *:nth-child(3) {
+    --fact-i: 2;
+}
+.headerFacts > *:nth-child(4) {
+    --fact-i: 3;
+}
+.headerFacts > *:nth-child(5) {
+    --fact-i: 4;
+}
+.headerFacts > *:nth-child(6) {
+    --fact-i: 5;
+}
+.headerFacts > *:nth-child(7) {
+    --fact-i: 6;
+}
+.headerFacts > *:nth-child(8) {
+    --fact-i: 7;
+}
+
+.objectPage [data-component-name='ObjectPageSection'] {
+    animation: showFade 0.6s ease-out backwards;
+    animation-delay: calc(300ms + var(--section-i, 5) * 100ms);
+}
+.objectPage [data-component-name='ObjectPageSectionContent'] {
+    animation: showRise 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(300ms + var(--section-i, 5) * 100ms); /* --section-i is inherited from the section */
+}
+.objectPage [data-component-name='ObjectPageSection']:nth-of-type(1) {
+    --section-i: 0;
+}
+.objectPage [data-component-name='ObjectPageSection']:nth-of-type(2) {
+    --section-i: 1;
+}
+.objectPage [data-component-name='ObjectPageSection']:nth-of-type(3) {
+    --section-i: 2;
+}
+.objectPage [data-component-name='ObjectPageSection']:nth-of-type(4) {
+    --section-i: 3;
+}
+.objectPage [data-component-name='ObjectPageSection']:nth-of-type(5) {
+    --section-i: 4;
+}
+
+@keyframes showFade {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes showRise {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+}
+
+@keyframes showPop {
+    from {
+        opacity: 0;
+        transform: scale(0.85);
+    }
+    60% {
+        transform: scale(1.04);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .objectPage [data-component-name='ObjectPageTitle'],
+    .objectPage [data-component-name='ObjectPageHeaderImage'],
+    .headerFacts > *,
+    .objectPage [data-component-name='ObjectPageSection'],
+    .objectPage [data-component-name='ObjectPageSectionContent'] {
+        animation: none;
+    }
+}

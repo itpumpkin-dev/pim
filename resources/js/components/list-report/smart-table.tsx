@@ -116,6 +116,8 @@ export interface SmartTableProps<Row> {
     onSettings?: () => void;
     /** "Column Widths: static / flexible / mixed" buttons in the footer (sap.ui.table ColumnResizing). @default true */
     widthModes?: boolean;
+    /** rows fade in one after another whenever a new set of rows arrives (load, search, sort, paging). @default false */
+    animateRows?: boolean;
 }
 
 const HIGHLIGHT_CLASS: Record<SmartTableCriticality, string | undefined> = {
@@ -209,6 +211,7 @@ export function SmartTable<Row>({
     defaultType,
     onSettings,
     widthModes = true,
+    animateRows = false,
 }: SmartTableProps<Row>) {
     const columnsKey = `pim:smart-table:${tableId}:columns`;
     const typeKey = `pim:smart-table:${tableId}:type`;
@@ -378,6 +381,24 @@ export function SmartTable<Row>({
     }, [emptyMessage, emptyIllustration]);
     const rowKeys = new Set(rows.map((r) => String(getRowKey(r))));
 
+    // animateRows: replay the row entrance when a new set of rows has arrived. Two classes with the
+    // same animation under different names, so switching between them restarts it — set in a layout
+    // effect, so the new rows never paint before their animation starts. Removed again once it is
+    // over: the grid recycles row elements while scrolling, and a fresh one would replay it.
+    const rowsSignature = animateRows ? `${tableType}|${[...rowKeys].join(',')}` : '';
+    const [rowsEnter, setRowsEnter] = useState<0 | 1 | 2>(0);
+    useLayoutEffect(() => {
+        if (!animateRows || busy || rowsSignature.endsWith('|')) return;
+        setRowsEnter((phase) => (phase === 1 ? 2 : 1));
+    }, [animateRows, rowsSignature, busy]);
+    // its own effect: a busy flip mid-animation must not cancel the removal and leave the class on
+    useEffect(() => {
+        if (rowsEnter === 0) return;
+        const timer = window.setTimeout(() => setRowsEnter(0), 1600);
+        return () => window.clearTimeout(timer);
+    }, [rowsEnter]);
+    const rowsEnterClass = rowsEnter === 1 ? styles.rowsEnterA : rowsEnter === 2 ? styles.rowsEnterB : '';
+
     const shownCount = count ?? rows.length;
     // ---- Export / Export As… ----
     const contextExport = useContext(SmartTableExportContext);
@@ -402,7 +423,11 @@ export function SmartTable<Row>({
     const footerNode = footer === false ? null : (footer ?? <Label>{`แสดง ${number(rows.length)} จาก ${number(shownCount)} รายการ`}</Label>);
 
     return (
-        <div ref={fillRef} className={styles.card} style={fill && fillHeight && !gridFill ? { height: fillHeight } : undefined}>
+        <div
+            ref={fillRef}
+            className={animateRows ? `${styles.card} ${styles.cardEnter}` : styles.card}
+            style={fill && fillHeight && !gridFill ? { height: fillHeight } : undefined}
+        >
             {header}
 
             <div className={styles.toolbar}>
@@ -461,7 +486,7 @@ export function SmartTable<Row>({
                 </span>
             </div>
 
-            <div ref={tableAreaRef} className={styles.tableArea} aria-busy={busy}>
+            <div ref={tableAreaRef} className={`${styles.tableArea} ${rowsEnterClass}`} aria-busy={busy}>
                 {stale && !busy && (
                     <div className={styles.staleOverlay}>
                         <div className={styles.staleMessage}>

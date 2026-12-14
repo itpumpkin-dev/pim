@@ -934,6 +934,7 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
                     }
                 >
                     <SmartTable<ProductRow>
+                        animateRows
                         tableId="catalog-products"
                         export={{
                             formats: ['xlsx', 'csv'],
