@@ -27,7 +27,7 @@ import {
     Text,
 } from '@ui5/webcomponents-react';
 import { ComposedChart, DonutChart } from '@ui5/webcomponents-react-charts';
-import { useState, type ComponentProps } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './dashboard.module.css';
@@ -117,21 +117,60 @@ interface KpiTile {
     permission?: string;
 }
 
+const prefersReducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Animates a number from its previous value to `target` (0 on first render),
+ * easing out over `duration` ms. Jumps straight to the target when the user
+ * prefers reduced motion. The first render is always 0 (also under SSR) so
+ * server and client markup match; the effect takes it from there.
+ */
+function useCountUp(target: number, duration = 1000): number {
+    const [value, setValue] = useState(0);
+    const currentRef = useRef(value);
+
+    useEffect(() => {
+        if (prefersReducedMotion()) {
+            currentRef.current = target;
+            setValue(target);
+            return;
+        }
+        const from = currentRef.current;
+        if (from === target) return;
+        const start = performance.now();
+        let frame = 0;
+        const tick = (now: number) => {
+            const progress = Math.min(1, (now - start) / duration);
+            const eased = 1 - Math.pow(1 - progress, 3);
+            const next = Math.round(from + (target - from) * eased);
+            currentRef.current = next;
+            setValue(next);
+            if (progress < 1) frame = requestAnimationFrame(tick);
+        };
+        frame = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(frame);
+    }, [target, duration]);
+
+    return value;
+}
+
 /**
  * Fiori analytical (KPI) card: title, big number, trend arrow, and a side
  * indicator with the % change vs. 7 days ago. Clickable when it has a link.
  */
-function KpiCard({ tile, trendLabel }: { tile: KpiTile; trendLabel: string }) {
+function KpiCard({ tile, trendLabel, index }: { tile: KpiTile; trendLabel: string; index: number }) {
+    const displayValue = useCountUp(tile.value);
     const hasTrend = tile.trend !== null && tile.trend !== undefined;
     const isUp = hasTrend && (tile.trend as number) >= 0;
 
     return (
         <Card
-            className={tile.link ? styles.kpiCardLink : undefined}
+            className={tile.link ? `${styles.kpiTile} ${styles.kpiCardLink}` : styles.kpiTile}
+            style={{ '--tile-i': index } as CSSProperties}
             header={
                 <AnalyticalCardHeader
                     titleText={tile.title}
-                    value={String(tile.value)}
+                    value={String(displayValue)}
                     state={tile.state ?? 'Neutral'}
                     trend={hasTrend ? (isUp ? 'Up' : 'Down') : 'None'}
                     description={tile.caption}
@@ -413,8 +452,8 @@ export default function Dashboard({
 
                 {/* KPI tiles */}
                 <div className={styles.tileGrid} style={{ marginBottom: '2rem' }}>
-                    {kpiTiles.map((tile) => (
-                        <KpiCard key={tile.title} tile={tile} trendLabel={t('vs7DaysAgo')} />
+                    {kpiTiles.map((tile, index) => (
+                        <KpiCard key={tile.title} tile={tile} index={index} trendLabel={t('vs7DaysAgo')} />
                     ))}
                 </div>
 

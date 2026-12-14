@@ -45,11 +45,14 @@
 
 /* Clickable KPI card: lift on hover like a Fiori tile */
 .kpiCardLink {
-    transition: box-shadow 0.15s ease;
+    transition:
+        box-shadow 0.2s ease,
+        transform 0.2s ease;
 }
 
 .kpiCardLink:hover {
     box-shadow: var(--sapContent_Shadow1);
+    transform: translateY(-2px);
 }
 
 .secondary {
@@ -63,4 +66,82 @@
 /* SmartTable blocks among the dashboard cards */
 .tableBlock {
     margin-bottom: 1.5rem;
+}
+
+/* ---------- Animations ----------
+   Fill mode is `backwards` (not `both`): once an animation ends the element
+   falls back to its normal styles, so the KPI hover lift still works. */
+
+/* Sections fade + slide up one after another on first load. Filter changes
+   keep the page mounted (preserveState), so they don't replay. */
+.page > * {
+    animation: enterUp 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(var(--section-i, 0) * 90ms);
+}
+.page > *:nth-child(1) {
+    --section-i: 0;
+}
+.page > *:nth-child(2) {
+    --section-i: 1;
+}
+.page > *:nth-child(3) {
+    --section-i: 2;
+}
+.page > *:nth-child(4) {
+    --section-i: 3;
+}
+.page > *:nth-child(5) {
+    --section-i: 4;
+}
+.page > *:nth-child(6) {
+    --section-i: 5;
+}
+.page > *:nth-child(7) {
+    --section-i: 6;
+}
+.page > *:nth-child(8) {
+    --section-i: 7;
+}
+
+/* The tile grid itself stays put: its tiles pop in one by one instead. */
+.page > .tileGrid {
+    animation: none;
+}
+
+.kpiTile {
+    animation: tileIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(180ms + var(--tile-i, 0) * 60ms);
+}
+
+@keyframes enterUp {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes tileIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.97);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .page > *,
+    .kpiTile {
+        animation: none;
+    }
+
+    .kpiCardLink:hover {
+        transform: none;
+    }
 }
