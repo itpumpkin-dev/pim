@@ -353,6 +353,12 @@ class LazadaClient
      */
     private const VIDEO_BLOCK_SIZE = 2_000_000;
 
+    /** Lazada flow-control rejections — the call was not processed, so retrying is safe */
+    private const THROTTLE_CODES = ['1002', 'ApiCallLimit'];
+
+    /** wait before each retry of a throttled call */
+    private const THROTTLE_BACKOFF_SECONDS = [2, 5, 10];
+
     /**
      * Uploads one video to Lazada's Media Center and returns its video_id,
      * for the `video` product attribute — added after a real push hit
@@ -611,19 +617,37 @@ class LazadaClient
 
     private function request(string $apiPath, array $params = [], bool $requiresAccessToken = true, string $method = 'GET'): array
     {
-        $params = $this->signedParams($apiPath, $params, $requiresAccessToken);
+        $unsigned = $params;
+        $attempt = 0;
 
-        // Same reasoning as ShopeeClient::request() — timeout() bounds a
-        // hung Lazada call, retry() only fires on connection-level failures
-        // since handleResponse() below doesn't throw on Lazada's own error
-        // codes, so a real Lazada error is never blindly retried.
-        $http = Http::timeout(30)->retry(2, 200);
+        while (true) {
+            // re-signed every attempt — the signature covers the timestamp
+            $params = $this->signedParams($apiPath, $unsigned, $requiresAccessToken);
 
-        $response = $method === 'POST'
-            ? $http->asForm()->post($this->baseUrl.$apiPath, $params)
-            : $http->get($this->baseUrl.$apiPath, $params);
+            // Same reasoning as ShopeeClient::request() — timeout() bounds a
+            // hung Lazada call, retry() only fires on connection-level failures
+            // since handleResponse() below doesn't throw on Lazada's own error
+            // codes, so a real Lazada error is never blindly retried.
+            $http = Http::timeout(30)->retry(2, 200);
 
-        return $this->handleResponse($response, $apiPath, $params['payload'] ?? $params['apiRequestBody'] ?? null);
+            $response = $method === 'POST'
+                ? $http->asForm()->post($this->baseUrl.$apiPath, $params)
+                : $http->get($this->baseUrl.$apiPath, $params);
+
+            // The one exception: Lazada's flow control ("E1002: third-party
+            // service sentinel", ApiCallLimit) rejects the call before it is
+            // processed, so it is safe to wait and send it again.
+            $code = (string) ($response->json('code') ?? '0');
+            if (in_array($code, self::THROTTLE_CODES, true) && $attempt < count(self::THROTTLE_BACKOFF_SECONDS)) {
+                Log::warning('Lazada API throttled, retrying', ['api_path' => $apiPath, 'code' => $code, 'attempt' => $attempt + 1]);
+                sleep(self::THROTTLE_BACKOFF_SECONDS[$attempt]);
+                $attempt++;
+
+                continue;
+            }
+
+            return $this->handleResponse($response, $apiPath, $params['payload'] ?? $params['apiRequestBody'] ?? null);
+        }
     }
 
     /**

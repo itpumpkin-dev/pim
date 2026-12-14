@@ -54,7 +54,7 @@ class ShopeeListingDetailFetcher extends AbstractListingDetailFetcher
             $raw[self::MODEL_LIST] = $client->getModelList((int) $itemId);
         }
 
-        return $this->parse($raw, ['shopee_shop_id' => $account->shop_id]);
+        return $this->parse($raw, ['shopee_shop_id' => $account->shopId]);
     }
 
     public function parse(array $raw, array $context = []): array

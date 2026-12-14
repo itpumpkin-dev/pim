@@ -30,7 +30,7 @@ class ShopeeListingFetcher extends AbstractListingFetcher
 
         $client = new ShopeeClient($account);
         $this->incompleteItemIds = [];
-        $shopeeShopId = $account->shop_id;
+        $shopeeShopId = $account->shopId;
 
         $itemIds = [];
         foreach (self::STATUSES as $status) {
