@@ -44,5 +44,7 @@
     "productCategoryMapping": "商品カテゴリマッピング",
     "marketplace": "マーケットプレイス",
     "marketplaceConnect": "接続一覧",
-    "marketplaceProductMaster": "Marketplace Product Master"
+    "marketplaceProductMaster": "Marketplace Product Master",
+    "expandAll": "すべて展開",
+    "collapseAll": "すべて折りたたむ"
 }

@@ -44,5 +44,7 @@
     "productCategoryMapping": "Mapeamento de categorias de produtos",
     "marketplace": "Marketplace",
     "marketplaceConnect": "Conexões",
-    "marketplaceProductMaster": "Marketplace Product Master"
+    "marketplaceProductMaster": "Marketplace Product Master",
+    "expandAll": "Expandir tudo",
+    "collapseAll": "Recolher tudo"
 }

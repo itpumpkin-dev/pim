@@ -12,11 +12,13 @@ import '@ui5/webcomponents-icons/dist/badge.js';
 import '@ui5/webcomponents-icons/dist/building.js';
 import '@ui5/webcomponents-icons/dist/cart.js';
 import '@ui5/webcomponents-icons/dist/chain-link.js';
+import '@ui5/webcomponents-icons/dist/collapse-all.js';
 import '@ui5/webcomponents-icons/dist/course-book.js';
 import '@ui5/webcomponents-icons/dist/database.js';
 import '@ui5/webcomponents-icons/dist/direction-arrows.js';
 import '@ui5/webcomponents-icons/dist/download-from-cloud.js';
 import '@ui5/webcomponents-icons/dist/employee.js';
+import '@ui5/webcomponents-icons/dist/expand-all.js';
 import '@ui5/webcomponents-icons/dist/globe.js';
 import '@ui5/webcomponents-icons/dist/group.js';
 import '@ui5/webcomponents-icons/dist/hint.js';
@@ -37,6 +39,7 @@ import '@ui5/webcomponents-icons/dist/tree.js';
 import '@ui5/webcomponents-icons/dist/upload-to-cloud.js';
 import '@ui5/webcomponents-icons/dist/write-new.js';
 import {
+    Button,
     Menu,
     MenuItem,
     SideNavigation,
@@ -46,7 +49,7 @@ import {
     type SideNavigationDomRef,
     type SideNavigationPropTypes,
 } from '@ui5/webcomponents-react';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
@@ -69,11 +72,31 @@ const POPUP_WRAP_CSS = `:host([in-popover]) .ui5-sn-item-text { white-space: nor
 // is indented under the item it belongs to — not in the collapsed rail's popup, which lists one item only
 const NESTED_ITEM_CSS = `:host([data-nested]:not([in-popover]):not([side-nav-collapsed])) .ui5-sn-item.ui5-sn-item-level1 { padding-inline-start: 1rem; }`;
 const NESTED_SUB_CSS = `:host([data-nested]:not([in-popover]):not([side-nav-collapsed])) .ui5-sn-item.ui5-sn-item-level2 { padding-inline-start: calc(var(--_ui5_side_navigation_group_icon_width) + 1rem); }`;
+// The item that just became selected (data-just-selected, set by AppSidebar only when the selection
+// moved to it) eases in: its selection background fades in, an accent bar flashes at its start edge,
+// the icon pops and the text slides in. Plain re-visits of the same menu don't replay it.
+const SELECT_ANIM_CSS = `
+    @keyframes pim-sn-select {
+        from { background-color: transparent; box-shadow: inset 0 0 0 0 var(--sapList_SelectionBorderColor); }
+        35% { box-shadow: inset 0.1875rem 0 0 0 var(--sapList_SelectionBorderColor); }
+        to { box-shadow: inset 0 0 0 0 transparent; }
+    }
+    @keyframes pim-sn-pop { from { transform: scale(0.7); opacity: 0.4; } 60% { transform: scale(1.12); } to { transform: none; opacity: 1; } }
+    @keyframes pim-sn-slide { from { transform: translateX(-0.375rem); opacity: 0.4; } to { transform: none; opacity: 1; } }
+    :host([data-just-selected]) .ui5-sn-item.ui5-sn-item-selected { animation: pim-sn-select 0.6s ease-out; }
+    :host([data-just-selected]) .ui5-sn-item-selected .ui5-sn-item-icon { animation: pim-sn-pop 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+    :host([data-just-selected]) .ui5-sn-item-selected .ui5-sn-item-text { animation: pim-sn-slide 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+    @media (prefers-reduced-motion: reduce) {
+        :host([data-just-selected]) .ui5-sn-item.ui5-sn-item-selected,
+        :host([data-just-selected]) .ui5-sn-item-selected .ui5-sn-item-icon,
+        :host([data-just-selected]) .ui5-sn-item-selected .ui5-sn-item-text { animation: none; }
+    }`;
 // sample look: top-level items (icon + text) in bold dark text, sub-items in grey — a selected
 // or pressed sub-item turns dark again so it still stands out
 addCustomCSS(
     'ui5-side-navigation-item',
     `${POPUP_WRAP_CSS}
+    ${SELECT_ANIM_CSS}
     :host(:not([design="Action"])) .ui5-sn-item-level1:not(.ui5-sn-item-disabled) .ui5-sn-item-text {
         font-family: var(--sapFontFamily);
         font-weight: 700;
@@ -84,6 +107,7 @@ addCustomCSS(
 addCustomCSS(
     'ui5-side-navigation-sub-item',
     `${POPUP_WRAP_CSS}
+    ${SELECT_ANIM_CSS}
     ${NESTED_SUB_CSS}
     .ui5-sn-item-level2 .ui5-sn-item-text { color: var(--pim-nav-sub-text, var(--sapContent_LabelColor)); }
     .ui5-sn-item-level2.ui5-sn-item-selected .ui5-sn-item-text,
@@ -119,6 +143,10 @@ const QUICK_CREATE = [
 
 const QUICK_CREATE_ID = 'pim-sidenav-quick-create';
 const SETTINGS_URL = '/settings/profile';
+
+// Selected item key of the previous render, kept in module scope because the shell remounts on every
+// Inertia visit. `undefined` = first render since page load: nothing animates on a fresh load.
+let lastSelectedKey: string | null | undefined;
 
 /**
  * The nav tree as UI5's SideNavigation can render it. SideNavigation has a
@@ -353,6 +381,21 @@ export function AppSidebar({ slot }: { slot?: string }) {
     const currentPath = page.url.split('?')[0];
     const selected = useMemo(() => findSelected(tree, currentPath), [tree, currentPath]);
 
+    // The item to animate (SELECT_ANIM_CSS): set only when the selection moved to a different item.
+    // A layout effect, so the attribute is in place before UI5 renders the item's shadow DOM. Removed
+    // once the animation is over (0.6s), so a later re-render of the item (e.g. collapsing the nav to
+    // the icon rail) doesn't replay it.
+    const [justSelectedKey, setJustSelectedKey] = useState<string | null>(null);
+    useLayoutEffect(() => {
+        if (lastSelectedKey !== undefined && selected.key && selected.key !== lastSelectedKey) setJustSelectedKey(selected.key);
+        lastSelectedKey = selected.key;
+    }, [selected.key]);
+    useEffect(() => {
+        if (!justSelectedKey) return;
+        const timer = window.setTimeout(() => setJustSelectedKey(null), 800);
+        return () => window.clearTimeout(timer);
+    }, [justSelectedKey]);
+
     const [expanded, setExpanded] = useState<Record<string, boolean>>(() => {
         const initial = readExpanded();
         selected.branch.forEach((k) => (initial[k] = true));
@@ -372,14 +415,9 @@ export function AppSidebar({ slot }: { slot?: string }) {
 
     const isExpanded = (node: SideNode) => expanded[node.key] ?? node.kind === 'group';
 
-    const onItemToggle: SideNavigationPropTypes['onItemToggle'] = (e) => {
-        const item = e.detail.item as unknown as HTMLElement & { expanded: boolean };
-        const key = item.dataset.key;
-        if (!key) return;
-        // fired *before* UI5 flips `expanded`, so the new value is the inverse
-        const value = !item.expanded;
+    const saveExpanded = (update: (prev: Record<string, boolean>) => Record<string, boolean>) =>
         setExpanded((prev) => {
-            const next = { ...prev, [key]: value };
+            const next = update(prev);
             try {
                 window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
             } catch {
@@ -387,7 +425,31 @@ export function AppSidebar({ slot }: { slot?: string }) {
             }
             return next;
         });
+
+    const onItemToggle: SideNavigationPropTypes['onItemToggle'] = (e) => {
+        const item = e.detail.item as unknown as HTMLElement & { expanded: boolean };
+        const key = item.dataset.key;
+        if (!key) return;
+        // fired *before* UI5 flips `expanded`, so the new value is the inverse
+        const value = !item.expanded;
+        saveExpanded((prev) => ({ ...prev, [key]: value }));
     };
+
+    // Every node that can open/close: the groups and the items with sub-items — for the header's
+    // "Expand all" / "Collapse all" buttons.
+    const expandable = useMemo(() => {
+        const nodes: SideNode[] = [];
+        const walk = (list: SideNode[]) =>
+            list.forEach((node) => {
+                if (node.kind === 'group' || node.children.length > 0) nodes.push(node);
+                walk(node.children);
+            });
+        walk(tree);
+        return nodes;
+    }, [tree]);
+    const allExpanded = expandable.every(isExpanded);
+    const allCollapsed = !expandable.some(isExpanded);
+    const setAll = (value: boolean) => saveExpanded((prev) => ({ ...prev, ...Object.fromEntries(expandable.map((node) => [node.key, value])) }));
 
     const visit =
         (url: string) =>
@@ -423,6 +485,7 @@ export function AppSidebar({ slot }: { slot?: string }) {
                 key={node.key}
                 data-key={node.key}
                 data-nested={nested}
+                data-just-selected={justSelectedKey === node.key ? '' : undefined}
                 text={node.title}
                 tooltip={node.title}
                 icon={node.icon}
@@ -439,6 +502,7 @@ export function AppSidebar({ slot }: { slot?: string }) {
                         key={sub.key}
                         data-key={sub.key}
                         data-nested={nested}
+                        data-just-selected={justSelectedKey === sub.key ? '' : undefined}
                         text={sub.title}
                         tooltip={sub.title}
                         href={sub.url}
@@ -499,6 +563,29 @@ export function AppSidebar({ slot }: { slot?: string }) {
                 onItemToggle={onItemToggle}
                 accessibleName={t('mainNavigation')}
                 fixedItems={fixedItems}
+                // shown only while the nav is expanded (UI5 hides the header slot in the collapsed rail)
+                header={
+                    expandable.length > 0 ? (
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.25rem', padding: '0.25rem 0.5rem' }}>
+                            <Button
+                                design="Transparent"
+                                icon="expand-all"
+                                tooltip={t('expandAll')}
+                                accessibleName={t('expandAll')}
+                                disabled={allExpanded}
+                                onClick={() => setAll(true)}
+                            />
+                            <Button
+                                design="Transparent"
+                                icon="collapse-all"
+                                tooltip={t('collapseAll')}
+                                accessibleName={t('collapseAll')}
+                                disabled={allCollapsed}
+                                onClick={() => setAll(false)}
+                            />
+                        </div>
+                    ) : undefined
+                }
             >
                 {tree.map((node) =>
                     node.kind === 'group' ? (

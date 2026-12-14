@@ -69,5 +69,7 @@
     "listingSync": "Marketplace Product Sync",
     "listingSyncHistory": "Marketplace Sync History",
     "productCategoryMapping": "Product Category Mapping",
-    "marketplaceProductMaster": "Marketplace Product Master"
+    "marketplaceProductMaster": "Marketplace Product Master",
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all"
 }

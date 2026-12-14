@@ -65,5 +65,7 @@
     "listingSync": "Sincronización de productos del marketplace",
     "listingSyncHistory": "Historial de sincronización del marketplace",
     "productCategoryMapping": "Mapeo de categorías de productos",
-    "marketplaceProductMaster": "Marketplace Product Master"
+    "marketplaceProductMaster": "Marketplace Product Master",
+    "expandAll": "Expandir todo",
+    "collapseAll": "Contraer todo"
 }

@@ -69,5 +69,7 @@
     "listingSync": "ซิงค์สินค้า",
     "listingSyncHistory": "ประวัติการซิงค์สินค้า",
     "productCategoryMapping": "จับคู่หมวดหมู่สินค้า",
-    "marketplaceProductMaster": "รายการสินค้า"
+    "marketplaceProductMaster": "รายการสินค้า",
+    "expandAll": "ขยายทั้งหมด",
+    "collapseAll": "ยุบทั้งหมด"
 }

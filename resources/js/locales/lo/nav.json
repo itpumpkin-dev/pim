@@ -44,5 +44,7 @@
     "productCategoryMapping": "ຈັບຄູ່ໝວດໝູ່ສິນຄ້າ",
     "marketplace": "ມາເກັດເພລດ",
     "marketplaceConnect": "ລາຍການການເຊື່ອມຕໍ່",
-    "marketplaceProductMaster": "Marketplace Product Master"
+    "marketplaceProductMaster": "Marketplace Product Master",
+    "expandAll": "ຂະຫຍາຍທັງໝົດ",
+    "collapseAll": "ຫຍໍ້ທັງໝົດ"
 }
