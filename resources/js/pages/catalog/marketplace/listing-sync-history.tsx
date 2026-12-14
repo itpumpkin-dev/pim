@@ -7,13 +7,14 @@ import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
-import '@ui5/webcomponents-icons/dist/synchronize.js';
-import { Button, FilterGroupItem, Option, OptionGroup, Select } from '@ui5/webcomponents-react';
+import { FilterGroupItem, Option, OptionGroup, Select } from '@ui5/webcomponents-react';
 
 import {
     formatDateTime,
     formatDuration,
+    LISTING_SYNC_HISTORY_URL,
     LISTING_SYNC_URL,
+    ListingSyncTabs,
     type Platform,
     PlatformBadge,
     RUN_STATUS_LABEL,
@@ -47,7 +48,7 @@ interface Props {
     filters: Filters;
 }
 
-const HISTORY_URL = `${LISTING_SYNC_URL}/history`;
+const HISTORY_URL = LISTING_SYNC_HISTORY_URL;
 const PER_PAGE = [25, 50, 100];
 
 /**
@@ -59,7 +60,8 @@ export default function ListingSyncHistory({ runs, shops, platforms, filters }: 
         { title: 'Catalog', href: '#' },
         { title: 'Master', href: '#' },
         { title: 'Marketplace', href: '/catalog/marketplace' },
-        { title: 'ประวัติการซิงค์สินค้ามาร์เก็ตเพลส', href: HISTORY_URL },
+        { title: 'ซิงค์สินค้ามาร์เก็ตเพลส', href: LISTING_SYNC_URL },
+        { title: 'ประวัติการซิงค์', href: HISTORY_URL },
     ];
 
     const visit = (overrides: Partial<Filters> & { page?: number }) => {
@@ -120,11 +122,7 @@ export default function ListingSyncHistory({ runs, shops, platforms, filters }: 
             <ListReportPage
                 title="ประวัติการซิงค์สินค้ามาร์เก็ตเพลส"
                 description="การซิงค์รายการสินค้า (listing) ล่าสุดของทุกร้าน — ทั้งที่กดซิงค์เองและที่ระบบซิงค์อัตโนมัติทุกคืน"
-                actions={
-                    <Button design="Transparent" icon="synchronize" onClick={() => router.visit(LISTING_SYNC_URL)}>
-                        ซิงค์สินค้า
-                    </Button>
-                }
+                before={<ListingSyncTabs active="history" />}
                 filterBar={
                     <SearchFilterBar
                         id="listing-sync-history"

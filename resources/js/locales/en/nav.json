@@ -71,5 +71,6 @@
     "productCategoryMapping": "Product Category Mapping",
     "marketplaceProductMaster": "Marketplace Product Master",
     "expandAll": "Expand all",
-    "collapseAll": "Collapse all"
+    "collapseAll": "Collapse all",
+    "pushHistory": "Product Push History"
 }

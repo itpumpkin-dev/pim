@@ -191,14 +191,16 @@ export function useMainNavItems(): NavItem[] {
                                 ]),
                             },
                             {
+                                // the shops' sync state and the sync history (/listing-sync/history, matched by
+                                // prefix) are tabs of one menu item — ListingSyncTabs
                                 title: t('listingSync'),
                                 url: '/catalog/marketplace/listing-sync',
                                 permission: 'products.list_products',
-                                excludeUrls: ['/catalog/marketplace/listing-sync/history'],
                             },
                             {
-                                title: t('listingSyncHistory'),
-                                url: '/catalog/marketplace/listing-sync/history',
+                                // every push / deactivate / delete to a marketplace shop (MarketplacePushHistoryController)
+                                title: t('pushHistory'),
+                                url: '/catalog/marketplace/push-history',
                                 permission: 'products.list_products',
                             },
                             {

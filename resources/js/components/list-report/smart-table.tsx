@@ -387,8 +387,12 @@ export function SmartTable<Row>({
     // over: the grid recycles row elements while scrolling, and a fresh one would replay it.
     const rowsSignature = animateRows ? `${tableType}|${[...rowKeys].join(',')}` : '';
     const [rowsEnter, setRowsEnter] = useState<0 | 1 | 2>(0);
+    // only for a set of rows not animated yet: a reload that brings back the same rows (polling,
+    // a busy flip) updates them in place without replaying the entrance
+    const animatedSignature = useRef<string | null>(null);
     useLayoutEffect(() => {
-        if (!animateRows || busy || rowsSignature.endsWith('|')) return;
+        if (!animateRows || busy || rowsSignature.endsWith('|') || animatedSignature.current === rowsSignature) return;
+        animatedSignature.current = rowsSignature;
         setRowsEnter((phase) => (phase === 1 ? 2 : 1));
     }, [animateRows, rowsSignature, busy]);
     // its own effect: a busy flip mid-animation must not cancel the removal and leave the class on

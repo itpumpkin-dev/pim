@@ -71,5 +71,6 @@
     "productCategoryMapping": "商品类目映射",
     "marketplaceProductMaster": "市场产品主数据",
     "expandAll": "全部展开",
-    "collapseAll": "全部折叠"
+    "collapseAll": "全部折叠",
+    "pushHistory": "商品推送历史"
 }

@@ -1,4 +1,5 @@
-import { ObjectStatus, Tag } from '@ui5/webcomponents-react';
+import { router } from '@inertiajs/react';
+import { ObjectStatus, Tab, TabContainer, Tag } from '@ui5/webcomponents-react';
 
 import { TONE_TEXT } from './marketplace-ui';
 
@@ -34,6 +35,7 @@ export function PlatformBadge({ platform, label }: { platform: Platform | null; 
 }
 
 export const LISTING_SYNC_URL = '/catalog/marketplace/listing-sync';
+export const LISTING_SYNC_HISTORY_URL = `${LISTING_SYNC_URL}/history`;
 export const PRODUCT_MATCHING_URL = '/catalog/marketplace/product-matching';
 
 export const TRIGGER_LABEL: Record<SyncRun['trigger'], string> = { schedule: 'อัตโนมัติ (กลางคืน)', manual: 'กดซิงค์', command: 'คำสั่ง' };
@@ -68,5 +70,34 @@ export function RunResult({ run }: { run: SyncRun }) {
             {`ดึงมา ${run.stats.fetched ?? 0} · ผูกแล้ว ${run.stats.matched ?? 0} · ยังไม่มีคู่ ${run.stats.unmatched ?? 0}` +
                 (run.stats.score_suggested !== undefined ? ` · แนะนำจากชื่อ ${run.stats.score_suggested}` : '')}
         </span>
+    );
+}
+
+export type ListingSyncSection = 'shops' | 'history';
+
+const LISTING_SYNC_SECTIONS: { key: ListingSyncSection; label: string; url: string }[] = [
+    { key: 'shops', label: 'สถานะร้าน', url: LISTING_SYNC_URL },
+    { key: 'history', label: 'ประวัติการซิงค์', url: LISTING_SYNC_HISTORY_URL },
+];
+
+/**
+ * The tab strip of the "ซิงค์สินค้า" menu: the shops' sync state and the sync history are two pages
+ * (each its own Inertia visit) under one menu item — switching tabs navigates, like
+ * SalesChannelSectionTabs. Goes in ListReportPage's `before` slot.
+ */
+export function ListingSyncTabs({ active }: { active: ListingSyncSection }) {
+    return (
+        <TabContainer
+            collapsed
+            style={{ marginBottom: '1rem' }}
+            onTabSelect={(e) => {
+                const section = LISTING_SYNC_SECTIONS[e.detail.tabIndex];
+                if (section && section.key !== active) router.visit(section.url);
+            }}
+        >
+            {LISTING_SYNC_SECTIONS.map((section) => (
+                <Tab key={section.key} text={section.label} selected={section.key === active} />
+            ))}
+        </TabContainer>
     );
 }

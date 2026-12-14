@@ -46,5 +46,6 @@
     "marketplaceConnect": "接続一覧",
     "marketplaceProductMaster": "Marketplace Product Master",
     "expandAll": "すべて展開",
-    "collapseAll": "すべて折りたたむ"
+    "collapseAll": "すべて折りたたむ",
+    "pushHistory": "商品連携履歴"
 }

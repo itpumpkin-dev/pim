@@ -16,7 +16,9 @@ import {
     formatDateTime,
     formatDuration,
     formatNumber,
+    LISTING_SYNC_HISTORY_URL,
     LISTING_SYNC_URL,
+    ListingSyncTabs,
     type Platform,
     PlatformBadge,
     PRODUCT_MATCHING_URL,
@@ -199,7 +201,7 @@ export default function ListingSync({ shops, platforms }: Props) {
                         icon="history"
                         tooltip="ประวัติการซิงค์ของร้านนี้"
                         accessibleName={`ประวัติการซิงค์ ${row.name}`}
-                        onClick={() => router.visit(`${LISTING_SYNC_URL}/history?shop_id=${row.id}`)}
+                        onClick={() => router.visit(`${LISTING_SYNC_HISTORY_URL}?shop_id=${row.id}`)}
                     />
                     {canSync && (
                         <Button
@@ -222,13 +224,11 @@ export default function ListingSync({ shops, platforms }: Props) {
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title="ซิงค์สินค้ามาร์เก็ตเพลส" />
             <ListReportPage
+                before={<ListingSyncTabs active="shops" />}
                 title="ซิงค์สินค้ามาร์เก็ตเพลส"
                 description="ดึงรายการสินค้า (listing) ล่าสุดของแต่ละร้านมาเก็บใน PIM แล้วจับคู่กับสินค้าอัตโนมัติด้วย SKU — อ่านข้อมูลจากร้านอย่างเดียว ไม่แก้ไขอะไรบนร้าน ระบบซิงค์ให้อัตโนมัติทุกคืนด้วย"
                 actions={
                     <>
-                        <Button design="Transparent" icon="history" onClick={() => router.visit(`${LISTING_SYNC_URL}/history`)}>
-                            ประวัติการซิงค์
-                        </Button>
                         <Button design="Transparent" icon="chain-link" onClick={() => router.visit(PRODUCT_MATCHING_URL)}>
                             จับคู่สินค้า
                         </Button>

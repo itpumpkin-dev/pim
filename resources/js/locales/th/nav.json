@@ -71,5 +71,6 @@
     "productCategoryMapping": "จับคู่หมวดหมู่สินค้า",
     "marketplaceProductMaster": "รายการสินค้า",
     "expandAll": "ขยายทั้งหมด",
-    "collapseAll": "ยุบทั้งหมด"
+    "collapseAll": "ยุบทั้งหมด",
+    "pushHistory": "ประวัติการแชร์สินค้า"
 }

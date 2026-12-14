@@ -67,5 +67,6 @@
     "productCategoryMapping": "Mapeo de categorías de productos",
     "marketplaceProductMaster": "Marketplace Product Master",
     "expandAll": "Expandir todo",
-    "collapseAll": "Contraer todo"
+    "collapseAll": "Contraer todo",
+    "pushHistory": "Historial de publicación de productos"
 }

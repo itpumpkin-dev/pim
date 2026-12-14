@@ -23,6 +23,7 @@ use App\Http\Controllers\Catalog\MarketplaceAttributeMappingController;
 use App\Http\Controllers\Catalog\MarketplaceListingSyncController;
 use App\Http\Controllers\Catalog\MarketplaceProductMappingController;
 use App\Http\Controllers\Catalog\MarketplaceProductMasterController;
+use App\Http\Controllers\Catalog\MarketplacePushHistoryController;
 use App\Http\Controllers\Catalog\MarketplaceSettingsController;
 use App\Http\Controllers\Catalog\MasterExportController;
 use App\Http\Controllers\Catalog\PlatformPushController;
@@ -249,6 +250,8 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // "ซิงค์สินค้ามาร์เก็ตเพลส" + "ประวัติการซิงค์สินค้ามาร์เก็ตเพลส" — ดู MarketplaceListingSyncController
     Route::get('marketplace/listing-sync', [MarketplaceListingSyncController::class, 'index'])->name('marketplace.listingSync')->middleware('permission:products,list_products');
     Route::get('marketplace/listing-sync/history', [MarketplaceListingSyncController::class, 'history'])->name('marketplace.listingSync.history')->middleware('permission:products,list_products');
+    // ประวัติการแชร์สินค้า (push / ปิดการขาย / ลบ) ไปมาร์เก็ตเพลส — ProductMarketplaceSyncJob ทุกแถว (อ่านอย่างเดียว)
+    Route::get('marketplace/push-history', [MarketplacePushHistoryController::class, 'index'])->name('marketplace.pushHistory')->middleware('permission:products,list_products');
     Route::post('marketplace/listing-sync', [MarketplaceListingSyncController::class, 'sync'])->name('marketplace.listingSync.sync')->middleware('permission:products,edit_products');
     // phase 2 — ผูก/ชุดรวม/ยืนยันคำแนะนำ/ยกเลิกการผูก/ซ่อน (แก้แค่ DB ไม่ยิง API
     // marketplace) — ดู ProductMatchingActionsController
