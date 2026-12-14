@@ -37,6 +37,7 @@ interface LoginProps {
 export default function Login({ status, canResetPassword }: LoginProps) {
     const { t } = useTranslation('auth');
     const [showPassword, setShowPassword] = useState(false);
+    const [shake, setShake] = useState(false);
     // React only honours `autoFocus` on native form elements, not on the
     // ui5-input custom element — focus the email field ourselves on mount.
     const emailRef = useRef<InputDomRef>(null);
@@ -52,6 +53,7 @@ export default function Login({ status, canResetPassword }: LoginProps) {
     const submit: FormEventHandler = (e) => {
         e.preventDefault();
         post(route('login'), {
+            onError: () => setShake(true),
             onFinish: () => reset('password'),
         });
     };
@@ -76,8 +78,14 @@ export default function Login({ status, canResetPassword }: LoginProps) {
                     </FlexBox>
 
                     <FlexBox alignItems="Center" style={{ flex: 1 }}>
-                        <div style={{ width: '100%', maxWidth: 360, margin: '0 auto' }}>
-                            <FlexBox direction="Column" style={{ gap: '1.5rem' }}>
+                        <div
+                            className={shake ? styles.shake : undefined}
+                            onAnimationEnd={(e) => {
+                                if (e.target === e.currentTarget) setShake(false);
+                            }}
+                            style={{ width: '100%', maxWidth: 360, margin: '0 auto' }}
+                        >
+                            <FlexBox direction="Column" className={styles.stagger} style={{ gap: '1.5rem' }}>
                                 <FlexBox direction="Column" style={{ gap: '0.5rem' }}>
                                     <Title level="H1" size="H2" wrappingType="Normal">
                                         {t('signIn')}
@@ -92,7 +100,7 @@ export default function Login({ status, canResetPassword }: LoginProps) {
                                 )}
 
                                 <form onSubmit={submit}>
-                                    <FlexBox direction="Column" style={{ gap: '1.5rem' }}>
+                                    <FlexBox direction="Column" className={`${styles.stagger} ${styles.formStagger}`} style={{ gap: '1.5rem' }}>
                                         <FlexBox direction="Column" style={{ gap: '0.25rem' }}>
                                             <Label for="email" required showColon={false}>
                                                 {t('emailAddress')}
@@ -199,9 +207,12 @@ export default function Login({ status, canResetPassword }: LoginProps) {
                     <FlexBox
                         direction="Column"
                         alignItems="Center"
+                        className={styles.heroContent}
                         style={{ gap: '0.5rem', position: 'relative', textAlign: 'center', padding: '0 3rem', maxWidth: 420 }}
                     >
-                        <AppLogoIcon style={{ width: 96, height: 96 }} />
+                        <span className={styles.heroLogo}>
+                            <AppLogoIcon style={{ width: 96, height: 96 }} />
+                        </span>
                         <Title level="H2" size="H2" wrappingType="Normal">
                             PIM Pumpkin
                         </Title>
