@@ -1,7 +1,7 @@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/react';
-import { CheckBox, TextArea } from '@ui5/webcomponents-react';
+import { CheckBox, Input, TextArea } from '@ui5/webcomponents-react';
 import { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -13,6 +13,7 @@ import { MasterFormPage } from '../master-crud';
 
 interface ProductTypeData {
     id: number;
+    code: string;
     name: string;
     description: string | null;
     is_active: boolean;
@@ -70,6 +71,10 @@ export default function ProductTypeEdit({ productType, translations }: Props) {
                 />
 
                 <FioriFormGroup title={t('generalTitle')}>
+                    <FioriField label={t('productTypeCode')} htmlFor="pt-code" hint={t('codeCreateOnlyHint')}>
+                        <Input id="pt-code" value={productType.code} readonly />
+                    </FioriField>
+
                     <FioriField
                         label={t('description')}
                         htmlFor="pt-description"

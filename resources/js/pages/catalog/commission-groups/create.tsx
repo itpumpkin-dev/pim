@@ -55,7 +55,13 @@ export default function CommissionGroupCreate() {
                 maxWidth={620}
             >
                 <FioriFormGroup title={t('generalTitle')}>
-                    <FioriField label={t('commissionGroupCode')} htmlFor="cg-code" valueState={valueStateOf(errors.code)} message={errors.code}>
+                    <FioriField
+                        label={t('commissionGroupCode')}
+                        htmlFor="cg-code"
+                        hint={t('codeLockedAfterCreate')}
+                        valueState={valueStateOf(errors.code)}
+                        message={errors.code}
+                    >
                         <Input
                             id="cg-code"
                             value={data.code}

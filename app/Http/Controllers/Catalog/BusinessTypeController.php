@@ -9,7 +9,7 @@ use App\Models\AuditLog;
 use App\Models\BusinessType;
 use App\Models\BusinessTypeTranslation;
 use App\Models\Locale;
-use App\Services\CodeGenerator;
+use App\Services\CodeRenameGuard;
 use App\Support\TranslationTracking;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,11 +38,12 @@ class BusinessTypeController extends Controller
     use SyncsAttributeOptionMirror;
 
     private const MIRROR_ATTRIBUTE = 'business_type';
+
     public function index(Request $request): Response
     {
         $search = trim((string) $request->input('search', ''));
 
-        $sortable = ['name', 'is_active'];
+        $sortable = ['code', 'name', 'is_active'];
         $sort = in_array($request->input('sort'), $sortable, true) ? $request->input('sort') : 'name';
         $dir = strtolower((string) $request->input('dir')) === 'desc' ? 'desc' : 'asc';
 
@@ -53,7 +54,7 @@ class BusinessTypeController extends Controller
 
         $businessTypes = BusinessType::query()
             ->when($search !== '', function ($q) use ($search) {
-                $q->where('name', 'ilike', "%{$search}%")->orWhere('description', 'ilike', "%{$search}%");
+                $q->where('code', 'ilike', "%{$search}%")->orWhere('name', 'ilike', "%{$search}%")->orWhere('description', 'ilike', "%{$search}%");
             })
             ->orderBy($sort, $dir)
             ->paginate($perPage)
@@ -89,19 +90,18 @@ class BusinessTypeController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        // typed on the create form; the edit form shows it read-only (update() never changes it)
+        $request->validate(['code' => ['required', 'string', 'max:50', 'regex:'.CodeRenameGuard::PATTERN, Rule::unique('business_types', 'code')]]);
+
         $validated = $this->validatePayload($request);
         $translations = $validated['translations'];
 
-        $businessType = CodeGenerator::createWithRetry(
-            'business_types',
-            'biztype',
-            fn ($code) => BusinessType::create([
-                'code' => $code,
-                'name' => $validated['name'],
-                'description' => $validated['description'],
-                'is_active' => $validated['is_active'],
-            ]),
-        );
+        $businessType = BusinessType::create([
+            'code' => $request->input('code'),
+            'name' => $validated['name'],
+            'description' => $validated['description'],
+            'is_active' => $validated['is_active'],
+        ]);
 
         $this->syncTranslations($businessType, $translations);
         $this->autoTranslate($businessType, $translations);
@@ -124,6 +124,7 @@ class BusinessTypeController extends Controller
         return Inertia::render('catalog/business-types/edit', [
             'businessType' => [
                 'id' => $businessType->id,
+                'code' => $businessType->code,
                 'name' => $businessType->name,
                 'description' => $businessType->description,
                 'is_active' => $businessType->is_active,

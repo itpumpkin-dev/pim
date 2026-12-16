@@ -1,7 +1,10 @@
 {
     "products": "Products",
     "brandCode": "ລະຫັດແບຣນ",
-    "brandCodeHint": "ຕົວອັກສອນອັງກິດ ຕົວເລກ _ ແລະ - ເທົ່ານັ້ນ ຕັ້ງໄດ້ຕອນສ້າງເທົ່ານັ້ນ ແກ້ໄຂພາຍຫຼັງບໍ່ໄດ້",
+    "codeCreateOnlyHint": "ຕົວອັກສອນອັງກິດ ຕົວເລກ _ ແລະ - ເທົ່ານັ້ນ ຕັ້ງໄດ້ຕອນສ້າງເທົ່ານັ້ນ ແກ້ໄຂພາຍຫຼັງບໍ່ໄດ້",
+    "codeLockedAfterCreate": "ຕັ້ງໄດ້ຕອນສ້າງເທົ່ານັ້ນ ແກ້ໄຂພາຍຫຼັງບໍ່ໄດ້",
+    "productTypeCode": "ລະຫັດປະເພດສິນຄ້າ",
+    "businessTypeCode": "ລະຫັດປະເພດທຸລະກິດ",
     "quickExport": "Quick Export",
     "download": "Download",
     "createProduct": "Create Product",

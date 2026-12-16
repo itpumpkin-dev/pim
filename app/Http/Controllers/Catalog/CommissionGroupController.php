@@ -27,6 +27,7 @@ class CommissionGroupController extends Controller
     use SyncsAttributeOptionMirror;
 
     private const MIRROR_ATTRIBUTE = 'commission_group';
+
     public function index(Request $request): Response
     {
         $search = trim((string) $request->input('search', ''));
@@ -99,6 +100,9 @@ class CommissionGroupController extends Controller
 
     public function update(Request $request, CommissionGroup $commissionGroup): RedirectResponse
     {
+        // the code is set on the create form only — the edit form shows it read-only, and whatever
+        // comes in is replaced by the stored one so a save can never rename it
+        $request->merge(['code' => $commissionGroup->code]);
         $oldCode = $commissionGroup->code;
         $oldFields = $this->auditFields($commissionGroup);
 

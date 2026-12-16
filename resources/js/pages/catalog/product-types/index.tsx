@@ -12,6 +12,7 @@ import { MasterListPage, MasterListToolbar, MasterPagination, RowActions, Second
 
 interface ProductTypeItem {
     id: number;
+    code: string;
     name: string;
     description: string | null;
     is_active: boolean;
@@ -80,6 +81,13 @@ export default function ProductTypeIndex({ productTypes, filters }: Props) {
     });
 
     const columns: FioriResponsiveColumn<ProductTypeItem>[] = [
+        {
+            key: 'code',
+            ...sortHeader('code', t('productTypeCode')),
+            popinText: t('productTypeCode'),
+            priority: 'high',
+            render: (row) => <SecondaryText value={row.code} />,
+        },
         {
             key: 'name',
             ...sortHeader('name', t('productTypeName')),

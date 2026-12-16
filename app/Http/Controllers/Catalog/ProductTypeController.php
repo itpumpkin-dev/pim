@@ -9,7 +9,7 @@ use App\Models\AuditLog;
 use App\Models\Locale;
 use App\Models\ProductType;
 use App\Models\ProductTypeTranslation;
-use App\Services\CodeGenerator;
+use App\Services\CodeRenameGuard;
 use App\Support\TranslationTracking;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -47,7 +47,7 @@ class ProductTypeController extends Controller
     {
         $search = trim((string) $request->input('search', ''));
 
-        $sortable = ['name', 'is_active'];
+        $sortable = ['code', 'name', 'is_active'];
         $sort = in_array($request->input('sort'), $sortable, true) ? $request->input('sort') : 'name';
         $dir = strtolower((string) $request->input('dir')) === 'desc' ? 'desc' : 'asc';
 
@@ -58,7 +58,7 @@ class ProductTypeController extends Controller
 
         $productTypes = ProductType::query()
             ->when($search !== '', function ($q) use ($search) {
-                $q->where('name', 'ilike', "%{$search}%")->orWhere('description', 'ilike', "%{$search}%");
+                $q->where('code', 'ilike', "%{$search}%")->orWhere('name', 'ilike', "%{$search}%")->orWhere('description', 'ilike', "%{$search}%");
             })
             ->orderBy($sort, $dir)
             ->paginate($perPage)
@@ -96,19 +96,18 @@ class ProductTypeController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        // typed on the create form; the edit form shows it read-only (update() never changes it)
+        $request->validate(['code' => ['required', 'string', 'max:50', 'regex:'.CodeRenameGuard::PATTERN, Rule::unique('product_types', 'code')]]);
+
         $validated = $this->validatePayload($request);
         $translations = $validated['translations'];
 
-        $productType = CodeGenerator::createWithRetry(
-            'product_types',
-            'ptype',
-            fn ($code) => ProductType::create([
-                'code' => $code,
-                'name' => $validated['name'],
-                'description' => $validated['description'],
-                'is_active' => $validated['is_active'],
-            ]),
-        );
+        $productType = ProductType::create([
+            'code' => $request->input('code'),
+            'name' => $validated['name'],
+            'description' => $validated['description'],
+            'is_active' => $validated['is_active'],
+        ]);
 
         $this->syncTranslations($productType, $translations);
         $this->autoTranslate($productType, $translations);
@@ -131,6 +130,7 @@ class ProductTypeController extends Controller
         return Inertia::render('catalog/product-types/edit', [
             'productType' => [
                 'id' => $productType->id,
+                'code' => $productType->code,
                 'name' => $productType->name,
                 'description' => $productType->description,
                 'is_active' => $productType->is_active,

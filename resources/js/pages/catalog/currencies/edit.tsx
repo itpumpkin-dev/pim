@@ -68,14 +68,9 @@ export default function CurrencyEdit({ currency, translations }: Props) {
                         htmlFor="cur-code"
                         valueState={valueStateOf(errors.code)}
                         message={errors.code}
-                        hint={t('currencyCodeHelperText')}
+                        hint={`${t('currencyCodeHelperText')} ${t('codeLockedAfterCreate')}`}
                     >
-                        <Input
-                            id="cur-code"
-                            value={data.code}
-                            valueState={ui5ValueState(valueStateOf(errors.code))}
-                            onInput={(e) => setData('code', e.target.value.toUpperCase())}
-                        />
+                        <Input id="cur-code" value={data.code} valueState={ui5ValueState(valueStateOf(errors.code))} readonly />
                     </FioriField>
 
                     <FioriField

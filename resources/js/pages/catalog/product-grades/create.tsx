@@ -65,7 +65,7 @@ export default function ProductGradeCreate() {
                         htmlFor="pg-code"
                         valueState={valueStateOf(errors.code)}
                         message={errors.code}
-                        hint={t('productGradeCodeHelperText')}
+                        hint={`${t('productGradeCodeHelperText')} ${t('codeLockedAfterCreate')}`}
                     >
                         <Input
                             id="pg-code"

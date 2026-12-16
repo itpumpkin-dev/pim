@@ -138,6 +138,9 @@ class ProductGradeController extends Controller
 
     public function update(Request $request, ProductGrade $productGrade): RedirectResponse
     {
+        // the code is set on the create form only — the edit form shows it read-only, and whatever
+        // comes in is replaced by the stored one so a save can never rename it
+        $request->merge(['code' => $productGrade->code]);
         $oldCode = strtolower($productGrade->code);
 
         $validated = $this->validatePayload($request, $productGrade);

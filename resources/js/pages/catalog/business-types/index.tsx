@@ -12,6 +12,7 @@ import { MasterListPage, MasterListToolbar, MasterPagination, RowActions, Second
 
 interface BusinessTypeItem {
     id: number;
+    code: string;
     name: string;
     description: string | null;
     is_active: boolean;
@@ -81,6 +82,13 @@ export default function BusinessTypeIndex({ businessTypes, filters }: Props) {
     });
 
     const columns: FioriResponsiveColumn<BusinessTypeItem>[] = [
+        {
+            key: 'code',
+            ...sortHeader('code', t('businessTypeCode')),
+            popinText: t('businessTypeCode'),
+            priority: 'high',
+            render: (row) => <SecondaryText value={row.code} />,
+        },
         {
             key: 'name',
             ...sortHeader('name', t('businessTypeName')),

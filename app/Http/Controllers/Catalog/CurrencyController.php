@@ -42,6 +42,7 @@ class CurrencyController extends Controller
     use SyncsAttributeOptionMirror;
 
     private const MIRROR_ATTRIBUTE = 'purchase_currency';
+
     public function index(Request $request): Response
     {
         $search = trim((string) $request->input('search', ''));
@@ -125,6 +126,9 @@ class CurrencyController extends Controller
 
     public function update(Request $request, Currency $currency): RedirectResponse
     {
+        // the code is set on the create form only — the edit form shows it read-only, and whatever
+        // comes in is replaced by the stored one so a save can never rename it
+        $request->merge(['code' => $currency->code]);
         $oldCode = strtolower($currency->code);
         $validated = $this->validatePayload($request, $currency);
         $translations = $validated['translations'];

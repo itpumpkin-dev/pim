@@ -1,7 +1,10 @@
 {
     "products": "Products",
     "brandCode": "Código da marca",
-    "brandCodeHint": "Apenas letras, números, _ e -. Definido ao criar a marca; não pode ser alterado depois.",
+    "codeCreateOnlyHint": "Apenas letras, números, _ e -. Definido ao criar a marca; não pode ser alterado depois.",
+    "codeLockedAfterCreate": "Definido na criação; não pode ser alterado depois.",
+    "productTypeCode": "Código do tipo de produto",
+    "businessTypeCode": "Código do tipo de negócio",
     "quickExport": "Quick Export",
     "download": "Download",
     "createProduct": "Create Product",

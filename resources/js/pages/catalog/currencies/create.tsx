@@ -56,7 +56,7 @@ export default function CurrencyCreate() {
                         htmlFor="cur-code"
                         valueState={valueStateOf(errors.code)}
                         message={errors.code}
-                        hint={t('currencyCodeHelperText')}
+                        hint={`${t('currencyCodeHelperText')} ${t('codeLockedAfterCreate')}`}
                     >
                         <Input
                             id="cur-code"

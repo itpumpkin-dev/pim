@@ -80,14 +80,9 @@ export default function ProductGradeEdit({ productGrade, translations }: Props) 
                         htmlFor="pg-code"
                         valueState={valueStateOf(errors.code)}
                         message={errors.code}
-                        hint={t('productGradeCodeHelperText')}
+                        hint={`${t('productGradeCodeHelperText')} ${t('codeLockedAfterCreate')}`}
                     >
-                        <Input
-                            id="pg-code"
-                            value={data.code}
-                            onInput={(e) => setData('code', e.target.value.toUpperCase())}
-                            valueState={ui5ValueState(valueStateOf(errors.code))}
-                        />
+                        <Input id="pg-code" value={data.code} readonly valueState={ui5ValueState(valueStateOf(errors.code))} />
                     </FioriField>
 
                     <FioriField

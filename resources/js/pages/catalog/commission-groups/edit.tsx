@@ -71,13 +71,14 @@ export default function CommissionGroupEdit({ commissionGroup }: Props) {
                 maxWidth={720}
             >
                 <FioriFormGroup title={t('generalTitle')}>
-                    <FioriField label={t('commissionGroupCode')} htmlFor="cg-code" valueState={valueStateOf(errors.code)} message={errors.code}>
-                        <Input
-                            id="cg-code"
-                            value={data.code}
-                            valueState={ui5ValueState(valueStateOf(errors.code))}
-                            onInput={(e) => setData('code', e.target.value)}
-                        />
+                    <FioriField
+                        label={t('commissionGroupCode')}
+                        htmlFor="cg-code"
+                        hint={t('codeLockedAfterCreate')}
+                        valueState={valueStateOf(errors.code)}
+                        message={errors.code}
+                    >
+                        <Input id="cg-code" value={data.code} valueState={ui5ValueState(valueStateOf(errors.code))} readonly />
                     </FioriField>
 
                     <FioriField

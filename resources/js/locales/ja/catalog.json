@@ -1,7 +1,10 @@
 {
     "products": "商品",
     "brandCode": "ブランドコード",
-    "brandCodeHint": "英字・数字・_・- のみ。作成時にのみ設定でき、後から変更できません。",
+    "codeCreateOnlyHint": "英字・数字・_・- のみ。作成時にのみ設定でき、後から変更できません。",
+    "codeLockedAfterCreate": "作成時にのみ設定でき、後から変更できません。",
+    "productTypeCode": "商品タイプコード",
+    "businessTypeCode": "事業タイプコード",
     "quickExport": "急速エクスポート",
     "download": "ダウンロード",
     "createProduct": "製品作成",

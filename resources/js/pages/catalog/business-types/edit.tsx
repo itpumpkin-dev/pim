@@ -1,7 +1,7 @@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/react';
-import { CheckBox, TextArea } from '@ui5/webcomponents-react';
+import { CheckBox, Input, TextArea } from '@ui5/webcomponents-react';
 import { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -13,6 +13,7 @@ import { MasterFormPage } from '../master-crud';
 
 interface BusinessTypeData {
     id: number;
+    code: string;
     name: string;
     description: string | null;
     is_active: boolean;
@@ -70,6 +71,10 @@ export default function BusinessTypeEdit({ businessType, translations }: Props) 
                 />
 
                 <FioriFormGroup title={t('generalTitle')}>
+                    <FioriField label={t('businessTypeCode')} htmlFor="bt-code" hint={t('codeCreateOnlyHint')}>
+                        <Input id="bt-code" value={businessType.code} readonly />
+                    </FioriField>
+
                     <FioriField
                         label={t('description')}
                         htmlFor="bt-description"

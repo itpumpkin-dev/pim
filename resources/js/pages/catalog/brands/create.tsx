@@ -73,7 +73,7 @@ export default function BrandCreate({ parentOptions }: Props) {
                         required
                         valueState={valueStateOf(errors.code)}
                         message={errors.code}
-                        hint={t('brandCodeHint')}
+                        hint={t('codeCreateOnlyHint')}
                     >
                         <Input
                             id="brand-code"
