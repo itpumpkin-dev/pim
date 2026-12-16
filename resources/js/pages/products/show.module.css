@@ -73,7 +73,8 @@
    shadows — neighbouring tiles only differ by a soft grey tone (.toneA / .toneB,
    assigned in show.tsx so touching tiles alternate), so the grid reads as one surface. */
 .bento {
-    --tileA: #f5f6f7;
+    /* white, not the page's own #f5f6f7 — a tile in that tone read as an empty hole */
+    --tileA: #ffffff;
     --tileB: #ebedf0;
     --tileTitle: var(--sapTextColor);
     --tileIcon: var(--sapBrandColor);
@@ -360,7 +361,8 @@
     padding: 1.25rem;
     display: flex;
     flex-direction: column;
-    justify-content: center;
+    /* top, not centred: in a tall tile a centred figure floats in blank space */
+    justify-content: flex-start;
 }
 
 .statIcon {
@@ -448,7 +450,7 @@
 
 /* ── highlights list tile (more than 3 highlights) ── */
 .highlights {
-    padding: 1.25rem;
+    padding: 1rem;
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
@@ -472,7 +474,8 @@
 .highlightsList {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
+    /* no scrollbar: the tile is sized to the measured list (highlightsPx in show.tsx) */
+    overflow: hidden;
     margin: 0;
     padding: 0;
     list-style: none;

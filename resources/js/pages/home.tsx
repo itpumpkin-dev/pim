@@ -1,5 +1,6 @@
 import { LocaleSwitchOverlay } from '@/components/locale-switch-overlay';
 import { ProductCard } from '@/components/product-card';
+import { RouteTopProgressBar } from '@/components/route-top-progress-bar';
 import SplashScreen from '@/components/splash-screen';
 import { productMatchesSearch, StorefrontSearch } from '@/components/storefront-search';
 import { StorefrontShellBar } from '@/components/storefront-shell-bar';
@@ -279,6 +280,7 @@ export default function Home({
     return (
         <div className={styles.root}>
             <Head title="Home" />
+            <RouteTopProgressBar />
             {showSplash && <SplashScreen exiting={splashExiting} />}
             {/* the same UI5 ShellBar as the system's own header (navy shell, title dropdown) */}
             <div className={styles.shellBar}>

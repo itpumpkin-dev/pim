@@ -9,7 +9,7 @@ import { Link } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/download.js';
 import '@ui5/webcomponents-icons/dist/heating-cooling.js';
 import '@ui5/webcomponents-icons/dist/product.js';
-import { Tag, Icon as Ui5Icon } from '@ui5/webcomponents-react';
+import { BusyIndicator, Tag, Icon as Ui5Icon } from '@ui5/webcomponents-react';
 import { memo, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './product-card.module.css';
@@ -39,6 +39,8 @@ export const ProductCard = memo(function ProductCard({ product, popular = false 
     const Icon = product.icon ?? sapIcon(getCategoryIconName(product.category));
     const [imageFailed, setImageFailed] = useState(false);
     const [hovering, setHovering] = useState(false);
+    // while the product page loads: a busy overlay on the card that was clicked
+    const [opening, setOpening] = useState(false);
     const videoRef = useRef<HTMLVideoElement>(null);
 
     useEffect(() => {
@@ -63,7 +65,15 @@ export const ProductCard = memo(function ProductCard({ product, popular = false 
 
     return (
         <div onMouseEnter={() => setHovering(true)} onMouseLeave={() => setHovering(false)} className={styles.wrapper}>
-            <Link href={`/products/${product.id}`} prefetch onClick={handleCardClick} className={styles.card}>
+            <Link
+                href={`/products/${product.id}`}
+                prefetch
+                onClick={handleCardClick}
+                onStart={() => setOpening(true)}
+                onFinish={() => setOpening(false)}
+                className={styles.card}
+                aria-busy={opening || undefined}
+            >
                 {product.tag && (
                     <Tag className={styles.tag} design={product.tagColor ? PRODUCT_TAG_DESIGN[product.tagColor] : 'Neutral'} hideStateIcon>
                         {tagLabel(product)}
@@ -100,6 +110,12 @@ export const ProductCard = memo(function ProductCard({ product, popular = false 
                             className={styles.video}
                             style={{ opacity: hovering ? 1 : 0 }}
                         />
+                    )}
+
+                    {opening && (
+                        <span className={styles.openingOverlay}>
+                            <BusyIndicator active delay={0} size="M" />
+                        </span>
                     )}
                 </div>
 

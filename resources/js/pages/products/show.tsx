@@ -34,7 +34,7 @@ import '@ui5/webcomponents-icons/dist/retail-store.js';
 import '@ui5/webcomponents-icons/dist/sys-enter-2.js';
 import '@ui5/webcomponents-icons/dist/tag.js';
 import { Button, Tag, Icon as Ui5Icon } from '@ui5/webcomponents-react';
-import { cloneElement, useState, type CSSProperties } from 'react';
+import { cloneElement, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './show.module.css';
 
@@ -105,6 +105,25 @@ export default function ProductShow({
     const [imageFailed, setImageFailed] = useState(false);
     const [search, setSearch] = useState('');
     const { ref: bentoRef, width: bentoWidth } = useElementWidth<HTMLDivElement>();
+    // the highlights tile's natural height (px), measured from the rendered list: the text's real
+    // wrapping is what sizes the tile — an estimate from character counts is way off for Thai
+    const highlightsListRef = useRef<HTMLUListElement>(null);
+    const [highlightsPx, setHighlightsPx] = useState<number | null>(null);
+    useLayoutEffect(() => {
+        const measure = () => {
+            const list = highlightsListRef.current;
+            const tile = list?.parentElement;
+            const last = list?.lastElementChild;
+            if (!list || !tile || !last) return;
+            // from the tile's top to the last item's bottom (independent of the tile's current height:
+            // the items pack at the top of the list), plus the bottom padding
+            const bottom = last.getBoundingClientRect().bottom + list.scrollTop;
+            const px = Math.ceil(bottom - tile.getBoundingClientRect().top + parseFloat(getComputedStyle(tile).paddingBottom));
+            setHighlightsPx((prev) => (prev !== null && Math.abs(prev - px) <= 1 ? prev : px));
+        };
+        measure();
+        document.fonts?.ready.then(measure);
+    });
 
     useStorefrontWatcher(({ id, enabled }) => {
         if (id !== product?.id) return;
@@ -297,7 +316,7 @@ export default function ProductShow({
                 <Ui5Icon name="sys-enter-2" className={styles.highlightsTitleIcon} />
                 จุดเด่นสินค้า
             </div>
-            <ul className={cx(styles.highlightsList, highlightsTwoColumns && styles.highlightsListTwo)}>
+            <ul ref={highlightsListRef} className={cx(styles.highlightsList, highlightsTwoColumns && styles.highlightsListTwo)}>
                 {product.highlights.map((highlight, index) => (
                     <li key={index} className={styles.highlightsItem}>
                         <span
@@ -361,14 +380,29 @@ export default function ProductShow({
 
     const { cols, rowH } = computeBentoLayout(bentoWidth);
     const highlightCount = product.highlights.length;
-    // the list tile's height in grid rows from the space its items really take: the heading + padding
-    // (~64px) and ~40px per item (some wrap onto 2 lines) in each column, kept within 3–8 rows
-    const highlightRows = (perColumn: number, itemPx: number, max: number) => Math.min(max, Math.max(3, Math.ceil((perColumn * itemPx + 64) / rowH)));
+    // the list tile's height in grid rows: the measured height once it has rendered at this width
+    // (see highlightsPx), until then an estimate from how many lines each item's text wraps onto
+    // (px figures follow show.module.css: 1rem padding, heading + gap, 14px text at line-height 1.4,
+    // the 1.5rem check dot + gap, 0.625rem between rows)
+    const highlightRows = (tileCols: number, max: number) => {
+        if (highlightsPx !== null) return Math.max(2, Math.ceil(highlightsPx / rowH)); // no cap: the tile always fits its list
+        const listCols = highlightsTwoColumns && bentoWidth >= 600 ? 2 : 1;
+        const tilePx = (tileCols * bentoWidth) / cols;
+        const textPx = (tilePx - 2 * 16 - (listCols - 1) * 24) / listCols - 34;
+        const charsPerLine = Math.max(8, Math.floor(textPx / 7));
+        const itemPx = (text: string) => Math.max(24, Math.ceil(text.length / charsPerLine) * 19.6);
+        let listPx = 0;
+        for (let i = 0; i < highlightCount; i += listCols) {
+            listPx += Math.max(...product.highlights.slice(i, i + listCols).map(itemPx)) + (i > 0 ? 10 : 0);
+        }
+        return Math.min(max, Math.max(3, Math.ceil((listPx + 2 * 16 + 34) / rowH)));
+    };
     if (highlightCount > MAX_SEPARATE_HIGHLIGHTS) {
         cells.push({
             // two columns: as wide as the hero (8) — it packs right under it, with no hole beside it
-            w: highlightsTwoColumns ? 8 : 4,
-            h: highlightRows(highlightsTwoColumns ? Math.ceil(highlightCount / 2) : highlightCount, 40, 8),
+            // already clamped to the grid, so scaleBentoItems doesn't stretch the height it was sized for
+            w: Math.min(highlightsTwoColumns ? 8 : 4, cols),
+            h: highlightRows(Math.min(highlightsTwoColumns ? 8 : 4, cols), 8),
             weight: 4,
             data: { key: 'highlights', type: 'highlights', render: highlightsRender },
         });
@@ -383,13 +417,13 @@ export default function ProductShow({
         });
     }
 
-    // on phones (2 columns) the list is one column again, its items wrapping onto ~3 lines
+    // on phones (2 columns) the list tile spans the full width, in one column
     const narrowHeights: Partial<Record<CellType, number>> = {
         hero: 6,
         spec: 8,
         product: 5,
         video: 6,
-        highlights: highlightRows(highlightCount, 64, 16),
+        highlights: highlightRows(cols, 16),
     };
     const scaled = scaleBentoItems(cells, cols, (item) => narrowHeights[item.data.type]);
     const { placed: packed } = packBento(scaled, cols);

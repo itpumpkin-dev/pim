@@ -194,3 +194,23 @@
     height: 1.125rem;
     color: inherit;
 }
+
+/* the clicked card while its product page loads — fades in after a beat so a prefetched
+   (instant) visit doesn't flash it */
+.openingOverlay {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--sapGroup_ContentBackground) 65%, transparent);
+    backdrop-filter: blur(2px);
+    animation: openingIn 0.2s ease-out 0.12s backwards;
+}
+
+@keyframes openingIn {
+    from {
+        opacity: 0;
+    }
+}
