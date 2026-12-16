@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assignBentoTones, computeBentoLayout, findBentoGaps, gridArea, packBento, scaleBentoItems, type BentoItem } from './bento';
+import { absorbBentoGaps, assignBentoTones, computeBentoLayout, findBentoGaps, gridArea, packBento, scaleBentoItems, type BentoItem } from './bento';
 
 describe('packBento', () => {
     it('places a single item at the origin', () => {
@@ -145,5 +145,41 @@ describe('assignBentoTones', () => {
             { x: 1, y: 1, w: 1, h: 1 },
         ]);
         expect(tones).toHaveLength(2);
+    });
+});
+
+describe('absorbBentoGaps', () => {
+    const at = (data: string, x: number, y: number, w: number, h: number) => ({ data, x, y, w, h, weight: 1 });
+    const free = (grid: boolean[][]) => grid.flat().filter((cell) => !cell).length;
+
+    it('widens the tile on the left of a hole that spans its rows', () => {
+        // AA. / AA.  → A grows to 3×2
+        const { placed, grid } = absorbBentoGaps([at('a', 0, 0, 2, 2)], 3, 2);
+        expect(placed[0]).toMatchObject({ x: 0, y: 0, w: 3, h: 2 });
+        expect(free(grid)).toBe(0);
+    });
+
+    it('makes the tile above a hole taller when the hole spans its columns', () => {
+        // AB / A. → B grows down
+        const { placed } = absorbBentoGaps([at('a', 0, 0, 1, 2), at('b', 1, 0, 1, 1)], 2, 2);
+        expect(placed.find((p) => p.data === 'b')).toMatchObject({ x: 1, y: 0, w: 1, h: 2 });
+    });
+
+    it('moves a tile on the right of a hole left as it grows into it', () => {
+        // .B / AB  (A is 1×1 at the bottom left, so the hole above it is only reachable from B)
+        const { placed, grid } = absorbBentoGaps([at('a', 0, 1, 1, 1), at('b', 1, 0, 1, 2)], 2, 2);
+        expect(free(grid)).toBe(0);
+        expect(placed.find((p) => p.data === 'a')).toMatchObject({ x: 0, y: 0, h: 2 });
+    });
+
+    it('leaves a hole no neighbour fits, and does not change its input', () => {
+        // pinwheel — every tile around the hole overhangs it:  AAC / B.C / BDD
+        const input = [at('a', 0, 0, 2, 1), at('c', 2, 0, 1, 2), at('b', 0, 1, 1, 2), at('d', 1, 2, 2, 1)];
+        const snapshot = JSON.parse(JSON.stringify(input));
+        const { placed, grid } = absorbBentoGaps(input, 3, 3);
+
+        expect(placed).toEqual(snapshot);
+        expect(findBentoGaps(grid, 3, 3)).toEqual([{ x: 1, y: 1, w: 1, h: 1 }]);
+        expect(input).toEqual(snapshot);
     });
 });

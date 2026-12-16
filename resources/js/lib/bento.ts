@@ -49,6 +49,58 @@ export function packBento<T>(items: BentoItem<T>[], cols: number): { placed: Pla
     return { placed, grid };
 }
 
+/**
+ * Grows placed tiles into the holes the packing left (up to row maxY), so the grid fills with real
+ * tiles instead of blank fillers. For each hole (a maximal free rectangle) a tile on its left /
+ * right whose rows lie within the hole's rows widens into it, or a tile above / below whose
+ * columns lie within the hole's columns gets taller — the neighbour with the longest shared edge
+ * wins. Holes no neighbour fits stay free (findBentoGaps reports them). Returns new items and the
+ * grid they occupy; the input is not changed.
+ */
+export function absorbBentoGaps<T>(placed: PlacedBentoItem<T>[], cols: number, maxY: number): { placed: PlacedBentoItem<T>[]; grid: Grid } {
+    const items = placed.map((p) => ({ ...p }));
+    const buildGrid = () => {
+        const g: Grid = [];
+        for (let r = 0; r < maxY; r++) g[r] = new Array(cols).fill(false);
+        items.forEach((p) => occupy(g, cols, p.x, p.y, p.w, p.h));
+        return g;
+    };
+
+    const grow = (x: number, y: number, w: number, h: number): boolean => {
+        const rowsInside = (p: PlacedBentoItem<T>) => p.y >= y && p.y + p.h <= y + h;
+        const colsInside = (p: PlacedBentoItem<T>) => p.x >= x && p.x + p.w <= x + w;
+        const options: { edge: number; apply: () => void }[] = [];
+        for (const p of items) {
+            if (p.x + p.w === x && rowsInside(p)) options.push({ edge: p.h, apply: () => (p.w += w) });
+            if (p.x === x + w && rowsInside(p)) options.push({ edge: p.h, apply: () => ((p.x = x), (p.w += w)) });
+            if (p.y + p.h === y && colsInside(p)) options.push({ edge: p.w, apply: () => (p.h += h) });
+            if (p.y === y + h && colsInside(p)) options.push({ edge: p.w, apply: () => ((p.y = y), (p.h += h)) });
+        }
+        if (options.length === 0) return false;
+        options.sort((a, b) => b.edge - a.edge)[0].apply();
+        return true;
+    };
+
+    // one growth per pass (each changes the holes); every growth fills free cells, so this ends
+    for (let pass = 0; pass < 200; pass++) {
+        const grid = buildGrid();
+        let grown = false;
+        for (let y = 0; y < maxY && !grown; y++) {
+            for (let x = 0; x < cols && !grown; x++) {
+                if (grid[y][x]) continue;
+                let w = 0;
+                while (x + w < cols && !grid[y][x + w]) w++;
+                let h = 0;
+                while (y + h < maxY && grid[y + h].slice(x, x + w).every((cell) => !cell)) h++;
+                if (grow(x, y, w, h)) grown = true;
+                else occupy(grid, cols, x, y, w, h); // no taker: skip this hole in this pass
+            }
+        }
+        if (!grown) break;
+    }
+    return { placed: items, grid: buildGrid() };
+}
+
 /** breaks a w×h rectangle into ≤3×3 blocks, largest-first, so gap fillers stay a sane size */
 function splitRect(w: number, h: number): BentoSize[][] {
     const rows: BentoSize[][] = [];

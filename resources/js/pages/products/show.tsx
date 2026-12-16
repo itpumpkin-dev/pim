@@ -7,7 +7,16 @@ import { currency, productImageUrl, type IconType, type Product } from '@/data/p
 import { useResolvedAppearance } from '@/hooks/use-appearance';
 import { useElementWidth } from '@/hooks/use-element-width';
 import { useStorefrontWatcher } from '@/hooks/use-storefront-watcher';
-import { assignBentoTones, computeBentoLayout, findBentoGaps, gridArea, packBento, scaleBentoItems, type BentoItem } from '@/lib/bento';
+import {
+    absorbBentoGaps,
+    assignBentoTones,
+    computeBentoLayout,
+    findBentoGaps,
+    gridArea,
+    packBento,
+    scaleBentoItems,
+    type BentoItem,
+} from '@/lib/bento';
 import { getCategoryIconName } from '@/lib/category-icon';
 import { isProductStatus, PRODUCT_STATUS_CHIP_COLORS, PRODUCT_STATUS_LABEL_KEYS } from '@/lib/product-status';
 import { useProductTagLabel } from '@/lib/product-tag';
@@ -33,7 +42,7 @@ import styles from './show.module.css';
 // i.e. every time Inertia navigates here) lives in show.module.css (.content).
 
 type GridArea = { gridColumn: string; gridRow: string };
-type CellType = 'hero' | 'spec' | 'product' | 'stat' | 'info' | 'feature' | 'discount' | 'video';
+type CellType = 'hero' | 'spec' | 'product' | 'stat' | 'info' | 'feature' | 'highlights' | 'discount' | 'video';
 type CellDef = { key: string; type: CellType; render: (area: GridArea) => React.ReactElement };
 
 const cx = (...classes: Array<string | false | null | undefined>) => classes.filter(Boolean).join(' ');
@@ -44,6 +53,13 @@ const TuneIcon = sapIcon('customize');
 
 /** feature-highlight badge accents (was MUI success / info / secondary / warning) */
 const FEATURE_ACCENTS = ['var(--sapPositiveColor)', 'var(--sapInformativeColor)', 'var(--sapAccentColor9)', 'var(--sapCriticalColor)'];
+
+/** up to this many highlights get a tile each; more go into one list tile (a wall of one-line tiles otherwise) */
+const MAX_SEPARATE_HIGHLIGHTS = 3;
+/** above this many, the highlights list tile is wider and lists them in two columns */
+const TWO_COLUMN_HIGHLIGHTS = 8;
+/** spec values longer than this don't make good gap fillers (they'd only show a truncated sentence) */
+const MAX_FILLER_VALUE_LENGTH = 40;
 
 /** gives a tile its grey tone (.toneA / .toneB) and its React key */
 function withTone(tile: React.ReactElement, tone: 0 | 1, key: string) {
@@ -273,6 +289,30 @@ export default function ProductShow({
         </div>
     );
 
+    // every highlight in one tile: a heading and a check-mark list (two columns when there are many)
+    const highlightsTwoColumns = product.highlights.length > TWO_COLUMN_HIGHLIGHTS;
+    const highlightsRender = (area: GridArea) => (
+        <div style={area} className={cx(styles.cell, styles.highlights)}>
+            <div className={styles.highlightsTitle}>
+                <Ui5Icon name="sys-enter-2" className={styles.highlightsTitleIcon} />
+                จุดเด่นสินค้า
+            </div>
+            <ul className={cx(styles.highlightsList, highlightsTwoColumns && styles.highlightsListTwo)}>
+                {product.highlights.map((highlight, index) => (
+                    <li key={index} className={styles.highlightsItem}>
+                        <span
+                            className={styles.highlightsDot}
+                            style={{ '--accent': FEATURE_ACCENTS[index % FEATURE_ACCENTS.length] } as CSSProperties}
+                        >
+                            <Ui5Icon name="sys-enter-2" className={styles.highlightsDotIcon} />
+                        </span>
+                        <span>{highlight}</span>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+
     const cells: BentoItem<CellDef>[] = [];
     cells.push({ w: 8, h: 5, weight: 5, data: { key: 'hero', type: 'hero', render: heroRender } });
 
@@ -319,31 +359,52 @@ export default function ProductShow({
         cells.push({ w: 4, h: 3, weight: 3, data: { key: 'discount', type: 'discount', render: discountRender } });
     }
 
-    product.highlights.forEach((highlight, index) => {
-        cells.push({
-            w: 3,
-            h: 3,
-            weight: 3,
-            data: { key: `highlight-${index}`, type: 'feature', render: (area) => featureRender(area, index, highlight) },
-        });
-    });
-
-    const narrowHeights: Partial<Record<CellType, number>> = { hero: 6, spec: 8, product: 5, video: 6 };
     const { cols, rowH } = computeBentoLayout(bentoWidth);
+    const highlightCount = product.highlights.length;
+    // the list tile's height in grid rows from the space its items really take: the heading + padding
+    // (~64px) and ~40px per item (some wrap onto 2 lines) in each column, kept within 3–8 rows
+    const highlightRows = (perColumn: number, itemPx: number, max: number) => Math.min(max, Math.max(3, Math.ceil((perColumn * itemPx + 64) / rowH)));
+    if (highlightCount > MAX_SEPARATE_HIGHLIGHTS) {
+        cells.push({
+            // two columns: as wide as the hero (8) — it packs right under it, with no hole beside it
+            w: highlightsTwoColumns ? 8 : 4,
+            h: highlightRows(highlightsTwoColumns ? Math.ceil(highlightCount / 2) : highlightCount, 40, 8),
+            weight: 4,
+            data: { key: 'highlights', type: 'highlights', render: highlightsRender },
+        });
+    } else {
+        product.highlights.forEach((highlight, index) => {
+            cells.push({
+                w: 3,
+                h: 3,
+                weight: 3,
+                data: { key: `highlight-${index}`, type: 'feature', render: (area) => featureRender(area, index, highlight) },
+            });
+        });
+    }
+
+    // on phones (2 columns) the list is one column again, its items wrapping onto ~3 lines
+    const narrowHeights: Partial<Record<CellType, number>> = {
+        hero: 6,
+        spec: 8,
+        product: 5,
+        video: 6,
+        highlights: highlightRows(highlightCount, 64, 16),
+    };
     const scaled = scaleBentoItems(cells, cols, (item) => narrowHeights[item.data.type]);
-    const { placed, grid } = packBento(scaled, cols);
-    const maxY = placed.reduce((m, p) => Math.max(m, p.y + p.h), 0);
+    const { placed: packed } = packBento(scaled, cols);
+    const maxY = packed.reduce((m, p) => Math.max(m, p.y + p.h), 0);
+    // tiles next to a hole grow into it, so the grid is filled with real tiles rather than blank ones
+    const { placed, grid } = absorbBentoGaps(packed, cols, maxY);
     const gaps = findBentoGaps(grid, cols, maxY);
     // touching tiles get alternating grey tones (flat Fiori tiles, see .bento in show.module.css)
     const tones = assignBentoTones([...placed, ...gaps]);
 
-    const fillerPool: { label: string; value: string }[] =
-        Object.keys(product.specs).length > 0
-            ? Object.entries(product.specs).map(([label, value]) => ({ label, value }))
-            : [
-                  { label: t('productDetail.brand'), value: product.brand },
-                  { label: t('productDetail.category'), value: product.category },
-              ];
+    // gap fillers show short spec values, each at most once — once they run out, the remaining gaps
+    // stay plain tiles (repeating the same value, or a truncated long text, read as a glitch)
+    const fillerPool: { label: string; value: string }[] = Object.entries(product.specs)
+        .map(([label, value]) => ({ label, value: String(value ?? '').trim() }))
+        .filter((entry) => entry.value !== '' && entry.value.length <= MAX_FILLER_VALUE_LENGTH);
 
     return (
         <div className={styles.root} data-mode={mode}>
@@ -364,12 +425,10 @@ export default function ProductShow({
                     {placed.map((p, index) => withTone(p.data.render(gridArea(p.x, p.y, p.w, p.h)), tones[index], p.data.key))}
                     {gaps.map((g, index) =>
                         withTone(
-                            factCell(
-                                gridArea(g.x, g.y, g.w, g.h),
-                                TuneIcon,
-                                fillerPool[index % fillerPool.length].value,
-                                fillerPool[index % fillerPool.length].label,
-                                g.h,
+                            index < fillerPool.length ? (
+                                factCell(gridArea(g.x, g.y, g.w, g.h), TuneIcon, fillerPool[index].value, fillerPool[index].label, g.h)
+                            ) : (
+                                <div style={gridArea(g.x, g.y, g.w, g.h)} className={styles.cell} aria-hidden="true" />
                             ),
                             tones[placed.length + index],
                             `gap-${g.x}-${g.y}`,

@@ -63,12 +63,17 @@ function HeroCarousel() {
 
     return (
         <div className={styles.hero} style={{ background: slide.gradient }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', zIndex: 1, maxWidth: 480 }}>
+            {/* keyed by slide: a new slide remounts its text and icon, which replays their entrance */}
+            <div
+                key={`text-${index}`}
+                className={styles.heroText}
+                style={{ display: 'flex', flexDirection: 'column', gap: '1rem', zIndex: 1, maxWidth: 480 }}
+            >
                 <div style={{ fontSize: '2.125rem', fontWeight: 700, lineHeight: 1.235 }}>{slide.title}</div>
                 <div style={{ fontSize: '1rem', opacity: 0.9, lineHeight: 1.5 }}>{slide.subtitle}</div>
             </div>
 
-            <Icon name={slide.icon} className={styles.heroIcon} />
+            <Icon key={`icon-${index}`} name={slide.icon} className={styles.heroIcon} />
 
             <button type="button" className={styles.heroArrow} style={{ left: 8 }} onClick={() => go(-1)} aria-label="Previous slide">
                 <Icon name="slim-arrow-left" style={{ width: 18, height: 18, color: '#fff' }} />

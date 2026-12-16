@@ -446,6 +446,78 @@
     margin: 0.75rem 0 0;
 }
 
+/* ── highlights list tile (more than 3 highlights) ── */
+.highlights {
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.highlightsTitle {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--tileTitle);
+}
+
+.highlightsTitleIcon {
+    width: 1.25rem;
+    height: 1.25rem;
+    color: var(--tileIcon);
+}
+
+.highlightsList {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    align-content: start;
+    gap: 0.625rem 1.5rem;
+}
+
+.highlightsListTwo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* the tile is squeezed to one column on narrow screens */
+@media (max-width: 599px) {
+    .highlightsListTwo {
+        grid-template-columns: 1fr;
+    }
+}
+
+.highlightsItem {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    font-size: var(--sapFontSize);
+    line-height: 1.4;
+}
+
+.highlightsDot {
+    width: 1.5rem;
+    height: 1.5rem;
+    flex-shrink: 0;
+    border-radius: 0.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+
+.highlightsDotIcon {
+    width: 0.875rem;
+    height: 0.875rem;
+    color: inherit;
+}
+
 /* ── fact tiles (brand / category / colour + gap fillers) ── */
 .fact {
     border-radius: 0;
@@ -537,5 +609,113 @@
 @media (min-width: 900px) {
     .relatedGrid {
         column-count: 4;
+    }
+}
+
+/* ---------- Animations ----------
+   On top of .content's pageEnter: the bento tiles pop in one after another, the product photo
+   zooms a little on hover, and the related products rise in. Fill mode `backwards` — the tiles
+   and cards fall back to their normal styles once done (the product card's hover lift included). */
+.bento > * {
+    animation: tileIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(120ms + var(--tile-i, 12) * 50ms);
+}
+.bento > *:nth-child(1) {
+    --tile-i: 0;
+}
+.bento > *:nth-child(2) {
+    --tile-i: 1;
+}
+.bento > *:nth-child(3) {
+    --tile-i: 2;
+}
+.bento > *:nth-child(4) {
+    --tile-i: 3;
+}
+.bento > *:nth-child(5) {
+    --tile-i: 4;
+}
+.bento > *:nth-child(6) {
+    --tile-i: 5;
+}
+.bento > *:nth-child(7) {
+    --tile-i: 6;
+}
+.bento > *:nth-child(8) {
+    --tile-i: 7;
+}
+.bento > *:nth-child(9) {
+    --tile-i: 8;
+}
+.bento > *:nth-child(10) {
+    --tile-i: 9;
+}
+.bento > *:nth-child(11) {
+    --tile-i: 10;
+}
+.bento > *:nth-child(12) {
+    --tile-i: 11;
+}
+
+.photoImage {
+    transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.photoMedia:hover .photoImage {
+    transform: scale(1.05);
+}
+
+.relatedGrid > * {
+    animation: relatedRise 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(500ms + var(--card-i, 8) * 60ms);
+}
+.relatedGrid > *:nth-child(1) {
+    --card-i: 0;
+}
+.relatedGrid > *:nth-child(2) {
+    --card-i: 1;
+}
+.relatedGrid > *:nth-child(3) {
+    --card-i: 2;
+}
+.relatedGrid > *:nth-child(4) {
+    --card-i: 3;
+}
+.relatedGrid > *:nth-child(5) {
+    --card-i: 4;
+}
+.relatedGrid > *:nth-child(6) {
+    --card-i: 5;
+}
+.relatedGrid > *:nth-child(7) {
+    --card-i: 6;
+}
+.relatedGrid > *:nth-child(8) {
+    --card-i: 7;
+}
+
+@keyframes tileIn {
+    from {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+}
+
+@keyframes relatedRise {
+    from {
+        opacity: 0;
+        transform: translateY(16px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .content,
+    .bento > *,
+    .relatedGrid > * {
+        animation: none;
+    }
+
+    .photoMedia:hover .photoImage {
+        transform: none;
     }
 }

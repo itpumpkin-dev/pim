@@ -197,3 +197,142 @@
 .productList {
     scroll-margin-top: calc(57px + 1rem);
 }
+
+/* ---------- Animations ----------
+   Fill mode `backwards`: each piece waits invisible for its turn, then falls back to its normal
+   styles — so hover lifts (.chip:hover, the product card's own) still work afterwards. */
+
+/* hero: each new slide's text slides in, its icon spins in, then floats */
+.heroText {
+    animation: storeSlideIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.heroIcon {
+    animation:
+        storeIconIn 0.8s cubic-bezier(0.22, 1, 0.36, 1) backwards,
+        storeIconFloat 6s ease-in-out 0.8s infinite;
+}
+
+/* category chips come in one after another on first load */
+.stripScroller > * {
+    animation: storeRise 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(var(--chip-i, 12) * 40ms);
+}
+.stripScroller > *:nth-child(1) {
+    --chip-i: 0;
+}
+.stripScroller > *:nth-child(2) {
+    --chip-i: 1;
+}
+.stripScroller > *:nth-child(3) {
+    --chip-i: 2;
+}
+.stripScroller > *:nth-child(4) {
+    --chip-i: 3;
+}
+.stripScroller > *:nth-child(5) {
+    --chip-i: 4;
+}
+.stripScroller > *:nth-child(6) {
+    --chip-i: 5;
+}
+.stripScroller > *:nth-child(7) {
+    --chip-i: 6;
+}
+.stripScroller > *:nth-child(8) {
+    --chip-i: 7;
+}
+.stripScroller > *:nth-child(9) {
+    --chip-i: 8;
+}
+.stripScroller > *:nth-child(10) {
+    --chip-i: 9;
+}
+.stripScroller > *:nth-child(11) {
+    --chip-i: 10;
+}
+.stripScroller > *:nth-child(12) {
+    --chip-i: 11;
+}
+
+/* product cards rise in as they mount: on load, when a filter / search brings in new ones, and
+   for each "load more" batch — the delay cycles every 12 cards, so a batch added further down
+   starts right away instead of waiting behind the cards above it */
+.productGrid > * {
+    animation: storeRise 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+    animation-delay: calc(var(--card-i, 0) * 45ms);
+}
+.productGrid > *:nth-child(12n + 2) {
+    --card-i: 1;
+}
+.productGrid > *:nth-child(12n + 3) {
+    --card-i: 2;
+}
+.productGrid > *:nth-child(12n + 4) {
+    --card-i: 3;
+}
+.productGrid > *:nth-child(12n + 5) {
+    --card-i: 4;
+}
+.productGrid > *:nth-child(12n + 6) {
+    --card-i: 5;
+}
+.productGrid > *:nth-child(12n + 7) {
+    --card-i: 6;
+}
+.productGrid > *:nth-child(12n + 8) {
+    --card-i: 7;
+}
+.productGrid > *:nth-child(12n + 9) {
+    --card-i: 8;
+}
+.productGrid > *:nth-child(12n + 10) {
+    --card-i: 9;
+}
+.productGrid > *:nth-child(12n + 11) {
+    --card-i: 10;
+}
+.productGrid > *:nth-child(12n + 12) {
+    --card-i: 11;
+}
+
+@keyframes storeRise {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+}
+
+@keyframes storeSlideIn {
+    from {
+        opacity: 0;
+        transform: translateX(-24px);
+    }
+}
+
+/* the icon is centred with translateY(-50%) — every frame keeps it */
+@keyframes storeIconIn {
+    from {
+        opacity: 0;
+        transform: translateY(-50%) rotate(-20deg) scale(0.6);
+    }
+}
+
+@keyframes storeIconFloat {
+    0%,
+    100% {
+        transform: translateY(-50%);
+    }
+    50% {
+        transform: translateY(calc(-50% - 10px)) rotate(4deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .heroText,
+    .heroIcon,
+    .stripScroller > *,
+    .productGrid > * {
+        animation: none;
+    }
+}
