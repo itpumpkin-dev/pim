@@ -1,5 +1,7 @@
 {
     "products": "Products",
+    "brandCode": "ລະຫັດແບຣນ",
+    "brandCodeHint": "ຕົວອັກສອນອັງກິດ ຕົວເລກ _ ແລະ - ເທົ່ານັ້ນ ຕັ້ງໄດ້ຕອນສ້າງເທົ່ານັ້ນ ແກ້ໄຂພາຍຫຼັງບໍ່ໄດ້",
     "quickExport": "Quick Export",
     "download": "Download",
     "createProduct": "Create Product",

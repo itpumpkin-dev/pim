@@ -17,7 +17,7 @@ import {
     Select,
     Title,
 } from '@ui5/webcomponents-react';
-import { type FormEvent } from 'react';
+import { type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './vendor-form.module.css';
@@ -114,6 +114,8 @@ interface VendorFormProps {
     processing: boolean;
     onSubmit: (event: FormEvent) => void;
     options: VendorFormOptions;
+    /** rendered above the header card (the edit page's General / History tabs) */
+    before?: ReactNode;
 }
 
 const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(' ');
@@ -125,7 +127,7 @@ const cx = (...names: Array<string | false | null | undefined>) => names.filter(
  * columns on wide screens, labels beside the fields there and above them on narrow screens.
  * Back / Create (Save) sit in the header bar, as in the sample.
  */
-export function VendorForm({ mode, data, setData, errors, processing, onSubmit, options }: VendorFormProps) {
+export function VendorForm({ mode, data, setData, errors, processing, onSubmit, options, before }: VendorFormProps) {
     const { t } = useTranslation('catalog');
     const v = (key: string) => t(`vendorForm.${key}`);
 
@@ -200,6 +202,7 @@ export function VendorForm({ mode, data, setData, errors, processing, onSubmit, 
 
     return (
         <form onSubmit={onSubmit} className={styles.page} noValidate>
+            {before}
             <div className={cx(styles.card, styles.header)}>
                 <div className={styles.headerText}>
                     <Title level="H2" size="H3" wrappingType="Normal">

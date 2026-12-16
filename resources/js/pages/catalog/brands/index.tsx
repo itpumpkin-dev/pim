@@ -126,6 +126,13 @@ export default function BrandIndex({ brands, parentOptions, attributeId, filters
             ),
         },
         {
+            key: 'code',
+            ...sortHeader('code', t('brandCode')),
+            popinText: t('brandCode'),
+            priority: 'high',
+            render: (row) => <SecondaryText value={row.code} />,
+        },
+        {
             key: 'name',
             ...sortHeader('admin_label', t('name')),
             popinText: t('name'),

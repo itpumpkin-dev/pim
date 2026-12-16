@@ -13,6 +13,7 @@ use App\Models\VendorBusinessType;
 use App\Models\VendorPaymentType;
 use App\Models\VendorTranslation;
 use App\Support\TranslationTracking;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -144,8 +145,88 @@ class VendorController extends Controller
         return Inertia::render('catalog/vendors/edit', [
             'vendor' => $vendor->only(['id', 'name', ...self::FORM_FIELDS, 'is_active']),
             'translations' => $translations,
+            'canViewHistory' => auth()->user()?->hasPermission('vendors', 'view_history') ?? false,
             ...$this->formOptions($vendor),
         ]);
+    }
+
+    /**
+     * ประวัติการสร้าง / แก้ไขของเวนเดอร์หนึ่งราย (แท็บ History ของหน้าแก้ไข) — same
+     * `{ history: [...] }` shape as HasVersionHistory, for HistoryPanel. The vendor_* audit
+     * logs hang off the `vendor` attribute (see store()/update()/destroy()), each a full
+     * `vendor#{id}.*` snapshot, so this picks out the ones for this vendor and turns each into
+     * a diff of only what changed (a creation lists the filled-in fields). `name` is left out —
+     * it repeats the Thai translation — and translations / currency are shown readably.
+     */
+    public function history(Vendor $vendor): JsonResponse
+    {
+        $attribute = $this->auditAttribute();
+        if (! $attribute) {
+            return response()->json(['history' => []]);
+        }
+
+        $prefix = "vendor#{$vendor->id}.";
+        // the snapshot always holds `code`: match that exact key (`vendor#5.` must not match `vendor#55.`)
+        $needle = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], json_encode($prefix.'code')).'%';
+
+        $logs = AuditLog::where('auditable_type', $attribute->getMorphClass())
+            ->where('auditable_id', $attribute->getKey())
+            ->whereIn('event', ['vendor_created', 'vendor_updated', 'vendor_deleted'])
+            ->where(fn ($q) => $q->whereRaw('new_values::text like ?', [$needle])->orWhereRaw('old_values::text like ?', [$needle]))
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->with('user:id,first_name,last_name,email')
+            ->get();
+
+        $localeCodes = Locale::pluck('code', 'id')->all();
+        $currencyCodes = Currency::pluck('code', 'id')->all();
+
+        $readable = function (?array $values) use ($prefix, $localeCodes, $currencyCodes): array {
+            $fields = [];
+            foreach ($values ?? [] as $key => $value) {
+                if (! str_starts_with($key, $prefix)) {
+                    continue;
+                }
+                $field = substr($key, strlen($prefix));
+                if ($field === 'name') {
+                    continue;
+                }
+                if ($field === 'translations') {
+                    foreach ((array) $value as $localeId => $label) {
+                        $fields['name.'.($localeCodes[$localeId] ?? $localeId)] = $label;
+                    }
+
+                    continue;
+                }
+                if ($field === 'currency_id' && $value !== null) {
+                    $value = $currencyCodes[$value] ?? $value;
+                }
+                $fields[$field] = $value;
+            }
+
+            return $fields;
+        };
+
+        $history = $logs->values()->map(function (AuditLog $log, int $index) use ($readable) {
+            $old = $readable($log->old_values);
+            $new = $readable($log->new_values);
+
+            $diff = collect(array_unique(array_merge(array_keys($old), array_keys($new))))
+                ->map(fn ($key) => ['key' => $key, 'old' => $old[$key] ?? null, 'new' => $new[$key] ?? null])
+                // loose compare on purpose: "10.00" vs 10 is no change; blank-to-blank either
+                ->reject(fn ($row) => (string) $row['old'] === (string) $row['new'])
+                ->values();
+
+            return [
+                'version' => $index + 1,
+                'event' => $log->event,
+                'created_at' => $log->created_at?->toIso8601String(),
+                'user' => $log->user ? ($log->user->name ?: $log->user->email) : 'System',
+                'diff' => $diff,
+            ];
+        })->reverse()->values();
+
+        return response()->json(['history' => $history]);
     }
 
     public function update(Request $request, Vendor $vendor): RedirectResponse

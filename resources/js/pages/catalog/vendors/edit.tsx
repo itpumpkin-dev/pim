@@ -1,26 +1,66 @@
+import { HistoryPanel } from '@/components/history-panel';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/react';
-import { type FormEvent } from 'react';
+import { Tab, TabContainer } from '@ui5/webcomponents-react';
+import { type FormEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 
 import { VendorForm, type VendorFormData, type VendorFormOptions } from './vendor-form';
+import styles from './vendor-form.module.css';
+
+/** history diff key (VendorController::history) → its label key under catalog:vendorForm */
+const HISTORY_LABEL_KEYS: Record<string, string> = {
+    code: 'code',
+    vendor_type: 'vendorType',
+    'name.th': 'name',
+    'name.en': 'nameEnglish',
+    short_name: 'shortName',
+    business_type_code: 'businessType',
+    remark: 'remark',
+    ship_remark: 'shipRemark',
+    is_active: 'status',
+    invoice_name: 'invoiceName',
+    tax_invoice_address_1: 'invoiceAddress1',
+    tax_invoice_address_2: 'invoiceAddress2',
+    invoice_sub_district: 'invoiceSubDistrict',
+    invoice_district: 'invoiceDistrict',
+    invoice_province: 'invoiceProvince',
+    invoice_zipcode: 'invoiceZipcode',
+    invoice_country: 'invoiceCountry',
+    tax_id: 'taxId',
+    branch: 'branch',
+    payment_code: 'paymentCode',
+    credit_term_days: 'creditTerm',
+    credit_limit: 'creditLimit',
+    currency_id: 'currency',
+    line_discount_rate: 'lineDiscount',
+    doc_discount_rate: 'docDiscount',
+    payment_terms: 'paymentRemark',
+    contact_name: 'contactName',
+    contact_position: 'contactPosition',
+    contact_phone: 'contactPhone',
+    contact_fax: 'contactFax',
+    contact_email: 'contactEmail',
+};
 
 type VendorFields = { [K in keyof VendorFormData]: K extends 'translations' ? never : VendorFormData[K] | number | null };
 
 interface Props extends VendorFormOptions {
     vendor: { id: number; name: string } & Omit<VendorFields, 'translations'>;
     translations: Record<string, string>;
+    canViewHistory?: boolean;
 }
 
 const str = (value: unknown) => (value === null || value === undefined ? '' : String(value));
 
 /** แก้ไขข้อมูลเวนเดอร์ — same form as create (VendorForm) */
-export default function VendorEdit({ vendor, translations, ...options }: Props) {
+export default function VendorEdit({ vendor, translations, canViewHistory = false, ...options }: Props) {
     const { t } = useTranslation('catalog');
     const { t: tNav } = useTranslation('nav');
+    const [tabIndex, setTabIndex] = useState(0);
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: tNav('catalog'), href: '#' },
@@ -73,18 +113,43 @@ export default function VendorEdit({ vendor, translations, ...options }: Props) 
         });
     };
 
+    // General / History, as on the other masters' edit pages (e.g. channels/edit.tsx)
+    const tabs = canViewHistory ? (
+        <TabContainer collapsed onTabSelect={(e) => setTabIndex(e.detail.tabIndex)}>
+            <Tab text="General" selected={tabIndex === 0} />
+            <Tab text="History" selected={tabIndex === 1} />
+        </TabContainer>
+    ) : null;
+
+    const historyLabel = (key: string) => {
+        const labelKey = HISTORY_LABEL_KEYS[key];
+        if (labelKey) return t(`vendorForm.${labelKey}`);
+        // a name in another language: name.ja → ชื่อเวนเดอร์ (JA)
+        if (key.startsWith('name.')) return `${t('vendorForm.name')} (${key.slice(5).toUpperCase()})`;
+        return key;
+    };
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={`${t('vendorForm.editTitle')}: ${vendor.name}`} />
-            <VendorForm
-                mode="edit"
-                data={data}
-                setData={(key, value) => setData(key, value)}
-                errors={errors}
-                processing={processing}
-                onSubmit={submit}
-                options={options}
-            />
+            {tabIndex === 1 && canViewHistory && (
+                <div className={styles.page}>
+                    {tabs}
+                    <HistoryPanel historyUrl={`/catalog/vendors/${vendor.id}/history`} keyLabel={historyLabel} />
+                </div>
+            )}
+            {tabIndex === 0 && (
+                <VendorForm
+                    before={tabs}
+                    mode="edit"
+                    data={data}
+                    setData={(key, value) => setData(key, value)}
+                    errors={errors}
+                    processing={processing}
+                    onSubmit={submit}
+                    options={options}
+                />
+            )}
         </AppLayout>
     );
 }

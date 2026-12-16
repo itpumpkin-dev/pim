@@ -60,7 +60,14 @@ const PER_PAGE_OPTIONS = [10, 25, 50];
  * endpoint that returns `{ history: HistoryEntry[] }` (see HasVersionHistory
  * on the Laravel side, which every catalog module controller uses).
  */
-export function HistoryPanel({ historyUrl }: { historyUrl: string }) {
+export function HistoryPanel({
+    historyUrl,
+    keyLabel,
+}: {
+    historyUrl: string;
+    /** readable name for a diff row's key (e.g. the form label); the raw key otherwise */
+    keyLabel?: (key: string) => string;
+}) {
     const [entries, setEntries] = useState<HistoryEntry[]>([]);
     const [loading, setLoading] = useState(true);
     const [previewEntry, setPreviewEntry] = useState<HistoryEntry | null>(null);
@@ -151,7 +158,7 @@ export function HistoryPanel({ historyUrl }: { historyUrl: string }) {
             key: 'key',
             header: 'Key',
             priority: 'always',
-            render: (row) => <span style={{ color: 'var(--sapTextColor)' }}>{row.key}</span>,
+            render: (row) => <span style={{ color: 'var(--sapTextColor)' }}>{keyLabel ? keyLabel(row.key) : row.key}</span>,
         },
         {
             key: 'old',

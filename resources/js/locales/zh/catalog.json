@@ -391,6 +391,8 @@
     "codeSystemLockedHelperText": "此代码由系统使用，无法修改。",
     "codeLockedHelperText": "代码在创建时设定，之后无法更改。",
     "brandsTitle": "品牌",
+    "brandCode": "品牌代码",
+    "brandCodeHint": "仅限字母、数字、_ 和 -。仅在创建品牌时设置，之后无法修改。",
     "brandsIntro": "您可以在此页面添加和管理品牌。也可以选择上传品牌图片，用于在品牌小工具和归档页面中显示。",
     "addNewBrand": "添加新品牌",
     "editBrand": "编辑品牌",

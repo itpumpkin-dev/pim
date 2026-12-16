@@ -151,3 +151,45 @@ test('the importer knows the direct vendor types and warns about a new vendor mi
         ->and(collect($warnings)->first(fn ($w) => str_starts_with($w, 'New vendor without')))
         ->toContain('BusinessTypeId', 'InvName', 'PaymentId', 'CurrId');
 });
+
+test('the history lists only this vendor\'s creation and edits, each as a diff of what changed', function () {
+    \App\Models\Attribute::firstOrCreate(['code' => 'vendor'], ['type' => 'select']);
+    [$th] = vcLocaleIds();
+
+    vcCall('store', vcPayload(['code' => 'VH-1']));
+    $vendor = Vendor::where('code', 'VH-1')->firstOrFail();
+    // another vendor's logs must stay out (vendor#1 vs vendor#11 style prefixes)
+    vcCall('store', vcPayload(['code' => 'VH-2']));
+
+    vcCall('update', vcPayload([
+        'code' => 'VH-1',
+        'translations' => [(string) $th => 'บริษัท ใหม่ จำกัด'],
+        'contact_phone' => '0811111111',
+    ]), $vendor);
+    // a save that changes nothing records nothing
+    vcCall('update', vcPayload([
+        'code' => 'VH-1',
+        'translations' => [(string) $th => 'บริษัท ใหม่ จำกัด'],
+        'contact_phone' => '0811111111',
+    ]), $vendor->fresh());
+
+    $history = app(VendorController::class)->history($vendor)->getData(true)['history'];
+
+    expect($history)->toHaveCount(2);
+
+    [$update, $create] = $history;
+    expect($update['event'])->toBe('vendor_updated')
+        ->and($update['version'])->toBe(2)
+        ->and(collect($update['diff'])->pluck('new', 'key')->all())->toMatchArray([
+            'name.th' => 'บริษัท ใหม่ จำกัด',
+            'contact_phone' => '0811111111',
+        ])
+        ->and(collect($update['diff'])->pluck('key'))->not->toContain('code', 'name');
+
+    expect($create['event'])->toBe('vendor_created')
+        ->and(collect($create['diff'])->pluck('new', 'key')->all())->toMatchArray([
+            'code' => 'VH-1',
+            'currency_id' => 'VCT',
+            'name.en' => 'Test Co., Ltd.',
+        ]);
+});

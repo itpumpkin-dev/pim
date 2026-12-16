@@ -318,6 +318,8 @@
     "codeSystemLockedHelperText": "El sistema usa este código y no se puede cambiar.",
     "codeLockedHelperText": "El código se establece al crear el elemento y no se puede cambiar después.",
     "brandsTitle": "Marcas",
+    "brandCode": "Código de marca",
+    "brandCodeHint": "Solo letras, números, _ y -. Se define al crear la marca; no se puede cambiar después.",
     "brandsIntro": "Las marcas se pueden agregar y administrar desde esta pantalla. Opcionalmente puedes subir una imagen de marca para mostrarla en los widgets de marca y en los archivos de marca.",
     "addNewBrand": "Agregar Nueva Marca",
     "editBrand": "Editar Marca",

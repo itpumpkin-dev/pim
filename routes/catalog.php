@@ -570,6 +570,7 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::get('vendors/create', [VendorController::class, 'create'])->name('vendors.create')->middleware('permission:vendors,edit_vendors');
     Route::post('vendors', [VendorController::class, 'store'])->name('vendors.store')->middleware('permission:vendors,edit_vendors');
     Route::get('vendors/{vendor}/edit', [VendorController::class, 'edit'])->name('vendors.edit')->middleware('permission:vendors,edit_vendors');
+    Route::get('vendors/{vendor}/history', [VendorController::class, 'history'])->name('vendors.history')->middleware('permission:vendors,view_history');
     Route::put('vendors/{vendor}', [VendorController::class, 'update'])->name('vendors.update')->middleware('permission:vendors,edit_vendors');
     Route::delete('vendors/{vendor}', [VendorController::class, 'destroy'])->name('vendors.destroy')->middleware('permission:vendors,edit_vendors');
 

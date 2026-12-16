@@ -19,7 +19,7 @@ use App\Models\ShopeeBrand;
 use App\Models\TikTokBrand;
 use App\Models\WooCommerceBrand;
 use App\Services\Catalog\AttributeValueFormatter;
-use App\Services\CodeGenerator;
+use App\Services\CodeRenameGuard;
 use App\Services\Lazada\LazadaAccountResolver;
 use App\Services\Shopee\ShopeeAccountResolver;
 use App\Services\TikTok\TikTokAccountResolver;
@@ -29,6 +29,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -136,7 +137,7 @@ class BrandController extends Controller
      * ตัวเลขบน badge เก่าไปสักไม่กี่นาทีปลอดภัยกว่าการพลาดจุดที่ต้อง invalidate
      * ตรงไหนสักที่
      */
-    private function brandProductCounts(int $attributeId): \Illuminate\Support\Collection
+    private function brandProductCounts(int $attributeId): Collection
     {
         return Cache::remember(
             "brands.product_counts:{$attributeId}",
@@ -233,7 +234,7 @@ class BrandController extends Controller
             ];
         });
 
-        $sortableColumns = ['admin_label', 'description', 'slug', 'products_count'];
+        $sortableColumns = ['code', 'admin_label', 'description', 'slug', 'products_count'];
         $sortField = $request->input('sort');
         $sortDir = strtolower((string) $request->input('dir')) === 'desc' ? 'desc' : 'asc';
 
@@ -276,6 +277,8 @@ class BrandController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
+            // typed on the create form only — the code can't be changed afterwards (update() ignores it)
+            'code' => ['required', 'string', 'max:100', 'regex:'.CodeRenameGuard::PATTERN, Rule::unique('brands', 'code')],
             'admin_label' => ['nullable', 'string', 'max:255'],
             'translations' => ['nullable', 'array'],
             'translations.*' => ['nullable', 'string', 'max:255'],
@@ -289,18 +292,14 @@ class BrandController extends Controller
         $name = $this->resolveName($translations, $validated['admin_label'] ?? null);
         $thumbnailPath = $request->hasFile('thumbnail') ? $request->file('thumbnail')->store('brand-thumbnails', 'public') : null;
 
-        $brand = CodeGenerator::createWithRetry(
-            'brands',
-            'brand',
-            fn ($code) => Brand::create([
-                'code' => $code,
-                'parent_id' => $validated['parent_id'] ?? null,
-                'name' => $name ?? $code,
-                'slug' => $validated['slug'] ?? null,
-                'description' => $validated['description'] ?? null,
-                'thumbnail' => $thumbnailPath,
-            ]),
-        );
+        $brand = Brand::create([
+            'code' => $validated['code'],
+            'parent_id' => $validated['parent_id'] ?? null,
+            'name' => $name ?? $validated['code'],
+            'slug' => $validated['slug'] ?? null,
+            'description' => $validated['description'] ?? null,
+            'thumbnail' => $thumbnailPath,
+        ]);
 
         $this->syncTranslations($brand, $translations);
         $this->autoTranslate($brand, $translations);
@@ -550,7 +549,7 @@ class BrandController extends Controller
     public function syncWoocommerceBrands(): RedirectResponse
     {
         try {
-            $client = new WooCommerceClient();
+            $client = new WooCommerceClient;
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
@@ -876,7 +875,7 @@ class BrandController extends Controller
     private function bulkMapMarketplaceBrand(Request $request, string $fkColumn, string $marketplaceModel, string $auditEvent): RedirectResponse|JsonResponse
     {
         $attribute = $this->brandAttribute();
-        $table = (new $marketplaceModel())->getTable();
+        $table = (new $marketplaceModel)->getTable();
 
         $validated = $request->validate([
             'mappings' => ['required', 'array'],

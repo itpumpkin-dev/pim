@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 import LocaleLabelFields from '@/components/catalog/locale-label-fields';
 import { FioriField, FioriFormGroup, ui5ValueState, valueStateOf } from '@/components/fiori-form';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
+import { normalizeCodeInput } from '@/lib/code-field';
 
 import { MasterFormPage, masterStyles } from '../master-crud';
 
@@ -32,6 +33,7 @@ export default function BrandCreate({ parentOptions }: Props) {
     ];
 
     const { data, setData, post, processing, errors, isDirty } = useForm({
+        code: '',
         translations: {} as Record<string, string>,
         slug: '',
         parent_id: '' as string | number,
@@ -65,6 +67,23 @@ export default function BrandCreate({ parentOptions }: Props) {
                 />
 
                 <FioriFormGroup title={t('generalTitle')}>
+                    <FioriField
+                        label={t('brandCode')}
+                        htmlFor="brand-code"
+                        required
+                        valueState={valueStateOf(errors.code)}
+                        message={errors.code}
+                        hint={t('brandCodeHint')}
+                    >
+                        <Input
+                            id="brand-code"
+                            value={data.code}
+                            maxlength={100}
+                            valueState={ui5ValueState(valueStateOf(errors.code))}
+                            onInput={(e) => setData('code', normalizeCodeInput(e.target.value))}
+                        />
+                    </FioriField>
+
                     <FioriField
                         label={t('slug')}
                         htmlFor="brand-slug"

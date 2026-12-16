@@ -88,6 +88,10 @@ export default function BrandEdit({ brand, translations, parentOptions }: Props)
                 />
 
                 <FioriFormGroup title={t('generalTitle')}>
+                    <FioriField label={t('brandCode')} htmlFor="brand-code" hint={t('brandCodeHint')}>
+                        <Input id="brand-code" value={brand.code} readonly />
+                    </FioriField>
+
                     <FioriField
                         label={t('slug')}
                         htmlFor="brand-slug"

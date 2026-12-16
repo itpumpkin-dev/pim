@@ -1,5 +1,7 @@
 {
     "products": "Products",
+    "brandCode": "Código da marca",
+    "brandCodeHint": "Apenas letras, números, _ e -. Definido ao criar a marca; não pode ser alterado depois.",
     "quickExport": "Quick Export",
     "download": "Download",
     "createProduct": "Create Product",
