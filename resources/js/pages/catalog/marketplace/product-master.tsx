@@ -139,6 +139,8 @@ const EMPTY_FILTERS: FilterValues = { platforms: [], shop_ids: [], search: '', s
 const VARIANTS_KEY = 'pim:product-master:variants:v1';
 /** saved views picker (VariantManagement) — hidden for now, like SmartFilterBar's `views` */
 const SAVED_VIEWS = false;
+/** header actions จับคู่สินค้า / จับคู่หมวดหมู่สินค้า — hidden for now (both have their own menu items) */
+const MATCHING_ACTIONS = false;
 const COLUMNS_KEY = 'pim:product-master:columns:v1';
 const TABLE_TYPE_KEY = 'pim:product-master:table-type:v1';
 /** criticality (SmartTable): stock at or below this is "low" (orange), 0 is red */
@@ -794,28 +796,34 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
                                             text={`ล้างที่เลือก (${number(selectedIds.length)})`}
                                             onClick={() => setSelected({})}
                                         />
-                                        <ToolbarSeparator />
+                                        {MATCHING_ACTIONS && <ToolbarSeparator />}
                                     </>
                                 )}
-                                <ToolbarButton
-                                    icon="chain-link"
-                                    text={`จับคู่สินค้า (Product Matching)${selectedIds.length > 0 ? ` (${number(selectedIds.length)})` : ''}`}
-                                    onClick={goToMatching}
-                                />
-                                <ToolbarButton
-                                    design="Emphasized"
-                                    icon="product"
-                                    disabled={selectedIds.length > 0 && selectedMappingIds().length === 0}
-                                    tooltip={
-                                        selectedIds.length > 0 && selectedMappingIds().length === 0
-                                            ? 'สินค้าที่เลือกยังไม่ได้จับคู่กับ PIM — ไม่มีสินค้าให้แมพ (จับคู่ก่อน)'
-                                            : 'สินค้าของทุกแพลตฟอร์มในตารางเดียว'
-                                    }
-                                    text={`${tNav('productCategoryMapping')}${appliedPlatform ? ` · ${PLATFORM_LABEL[appliedPlatform]}` : ''}${
-                                        selectedIds.length > 0 && selectedMappingIds().length > 0 ? ` (${number(selectedMappingIds().length)})` : ''
-                                    }`}
-                                    onClick={goToMapping}
-                                />
+                                {MATCHING_ACTIONS && (
+                                    <ToolbarButton
+                                        icon="chain-link"
+                                        text={`จับคู่สินค้า (Product Matching)${selectedIds.length > 0 ? ` (${number(selectedIds.length)})` : ''}`}
+                                        onClick={goToMatching}
+                                    />
+                                )}
+                                {MATCHING_ACTIONS && (
+                                    <ToolbarButton
+                                        design="Emphasized"
+                                        icon="product"
+                                        disabled={selectedIds.length > 0 && selectedMappingIds().length === 0}
+                                        tooltip={
+                                            selectedIds.length > 0 && selectedMappingIds().length === 0
+                                                ? 'สินค้าที่เลือกยังไม่ได้จับคู่กับ PIM — ไม่มีสินค้าให้แมพ (จับคู่ก่อน)'
+                                                : 'สินค้าของทุกแพลตฟอร์มในตารางเดียว'
+                                        }
+                                        text={`${tNav('productCategoryMapping')}${appliedPlatform ? ` · ${PLATFORM_LABEL[appliedPlatform]}` : ''}${
+                                            selectedIds.length > 0 && selectedMappingIds().length > 0
+                                                ? ` (${number(selectedMappingIds().length)})`
+                                                : ''
+                                        }`}
+                                        onClick={goToMapping}
+                                    />
+                                )}
                             </Toolbar>
                         }
                     />
