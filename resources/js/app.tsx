@@ -20,6 +20,7 @@ import { useLocale, useSyncI18nLanguage } from './hooks/use-locale';
 import { PersistentAppShell } from './layouts/app/persistent-shell';
 import { initFocusModality } from './lib/focus-modality';
 import './lib/illustrations';
+import { installPermissionsLift } from './lib/shared-permissions';
 import './lib/ui5-i18n-overrides';
 // import { LocaleProvider } from './hooks/use-locale';
 
@@ -77,6 +78,8 @@ createInertiaApp({
     title: (title) => `${title} - ${appName}`,
     resolve: (name) => resolvePageComponent(`./pages/${name}.tsx`, import.meta.glob('./pages/**/*.tsx')),
     setup({ el, App, props }) {
+        // auth.permissions from the once-sent `permissions` prop, before the first render and every later one
+        installPermissionsLift(props.initialPage.props as Record<string, unknown>);
         const root = createRoot(el);
         const render = () =>
             root.render(

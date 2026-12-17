@@ -4,7 +4,6 @@ import { useDraftAutosave } from '@/hooks/use-draft-autosave';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
-import { type FormDataConvertible } from '@inertiajs/core';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/nav-back.js';
 import '@ui5/webcomponents-icons/dist/save.js';
@@ -60,7 +59,6 @@ interface Props {
 }
 
 interface ProductForm {
-    [key: string]: FormDataConvertible;
     enabled: boolean;
     show_on_home: boolean;
     type: string;

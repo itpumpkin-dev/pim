@@ -27,7 +27,7 @@
         "vitest": "^3.2.7"
     },
     "dependencies": {
-        "@inertiajs/react": "^2.0.0",
+        "@inertiajs/react": "^2.3.29",
         "@tinymce/tinymce-react": "^6.3.0",
         "@types/react": "^19.0.3",
         "@types/react-dom": "^19.0.2",

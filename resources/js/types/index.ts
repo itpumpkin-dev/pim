@@ -57,6 +57,8 @@ export interface SharedData {
     name: string;
     quote: { message: string; author: string };
     auth: Auth;
+    /** sent once (Inertia once prop) and copied into auth.permissions by lib/shared-permissions — read that */
+    permissions?: string[];
     status?: string | null;
     success?: string | null;
     error?: string | null;

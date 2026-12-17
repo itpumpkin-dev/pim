@@ -39,7 +39,7 @@ export default function VendorCreate(options: VendorFormOptions) {
             <VendorForm
                 mode="create"
                 data={data}
-                setData={(key, value) => setData(key, value)}
+                setData={(key, value) => setData(key, value as never)}
                 errors={errors}
                 processing={processing}
                 onSubmit={submit}

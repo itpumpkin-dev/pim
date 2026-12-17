@@ -49,7 +49,7 @@ interface LarkEmployee {
 }
 
 // Username/Employee ID render แยกด้านบน (Employee ID มีปุ่ม "ดึงข้อมูล" ของตัวเอง)
-const fields: { key: keyof CreateUserForm; label: string; type?: string }[] = [
+const fields: { key: Extract<keyof CreateUserForm, string>; label: string; type?: string }[] = [
     { key: 'password', label: 'Password', type: 'password' },
     { key: 'password_confirmation', label: 'Password (repeat)', type: 'password' },
     { key: 'first_name', label: 'First name' },
@@ -60,7 +60,7 @@ const fields: { key: keyof CreateUserForm; label: string; type?: string }[] = [
 // แผนก/ตำแหน่งเป็นข้อความอิสระ (ไม่ใช่ select แล้ว) — ปกติเติมมาจาก "ดึงข้อมูล"
 // (PRO_DEPT / JBT_THAIDESC) backend ผูกเข้า master ตามชื่อให้เอง ดู
 // UserController::resolveByName()
-const textFields: { key: keyof CreateUserForm; label: string }[] = [
+const textFields: { key: Extract<keyof CreateUserForm, string>; label: string }[] = [
     { key: 'department_name', label: 'Department' },
     { key: 'job_position_name', label: 'Job position' },
 ];
@@ -161,7 +161,7 @@ export default function CreateUserDialog({ open, onClose, managerOptions = [] }:
 
             setData((prev) => ({ ...prev, ...filled, use_lark_photo: employee.has_photo }) as CreateUserForm);
             setPhotoUrl(employee.has_photo ? `${route('system.user.larkEmployeePhoto')}?employee_id=${encodeURIComponent(employeeId)}` : null);
-            clearErrors(...(Object.keys(filled) as (keyof CreateUserForm)[]));
+            clearErrors(...(Object.keys(filled) as Extract<keyof CreateUserForm, string>[]));
 
             const name = [employee.first_name, employee.last_name].filter(Boolean).join(' ');
             setFetchMessage(
@@ -227,7 +227,7 @@ export default function CreateUserDialog({ open, onClose, managerOptions = [] }:
         });
     };
 
-    const textInput = (key: keyof CreateUserForm, type = 'text') => {
+    const textInput = (key: Extract<keyof CreateUserForm, string>, type = 'text') => {
         const isPassword = type === 'password';
         const visible = isPassword && Boolean(visiblePasswords[key]);
         const id = `create-user-${String(key)}`;

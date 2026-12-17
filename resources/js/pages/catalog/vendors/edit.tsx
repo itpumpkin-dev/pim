@@ -143,7 +143,7 @@ export default function VendorEdit({ vendor, translations, canViewHistory = fals
                     before={tabs}
                     mode="edit"
                     data={data}
-                    setData={(key, value) => setData(key, value)}
+                    setData={(key, value) => setData(key, value as never)}
                     errors={errors}
                     processing={processing}
                     onSubmit={submit}

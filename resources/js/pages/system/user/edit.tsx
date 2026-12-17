@@ -327,7 +327,7 @@ export default function UserEdit({
 
     const skipNavigationGuardRef = useUnsavedChangesGuard(isDirty || accessForm.isDirty);
 
-    const update = (key: keyof UserForm, value: UserForm[keyof UserForm]) => {
+    const update = (key: Extract<keyof UserForm, string>, value: UserForm[keyof UserForm]) => {
         setData(key, value);
         clearErrors(key as string);
     };
