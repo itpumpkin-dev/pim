@@ -14,6 +14,7 @@ import '@ui5/webcomponents-icons/dist/detail-view.js';
 import '@ui5/webcomponents-icons/dist/excel-attachment.js';
 import '@ui5/webcomponents-icons/dist/list.js';
 import '@ui5/webcomponents-icons/dist/product.js';
+import '@ui5/webcomponents-icons/dist/source-code.js';
 import '@ui5/webcomponents-icons/dist/status-positive.js';
 import '@ui5/webcomponents-icons/dist/table-view.js';
 import {
@@ -50,6 +51,7 @@ import { useTranslation } from 'react-i18next';
 import lr from '@/components/list-report/list-report.module.css';
 import { ColumnWidthModeButtons, useTableColumnWidths } from '@/components/list-report/table-column-widths';
 import { TableSettingsDialog, type TableColumnPrefs } from '@/components/list-report/table-settings-dialog';
+import { ListingRawJsonDialog } from './listing-raw-json-dialog';
 import { Pager } from './marketplace-ui';
 import styles from './marketplace.module.css';
 import pm from './product-master.module.css';
@@ -281,6 +283,7 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
     };
 
     const [detailTarget, setDetailTarget] = useState<Row | null>(null);
+    const [rawTarget, setRawTarget] = useState<Row | null>(null);
     const [navigating, setNavigating] = useState(false);
     const showBusy = useFioriBusy(navigating, 150);
 
@@ -623,7 +626,7 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
             popinText: 'จัดการ',
             priority: 'always',
             align: 'right',
-            minWidth: 96,
+            minWidth: 136,
             render: (row) => (
                 <span style={{ display: 'inline-flex', gap: '0.125rem' }}>
                     <Button
@@ -632,6 +635,13 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
                         tooltip="รายละเอียดสินค้าบนแพลตฟอร์ม"
                         accessibleName="รายละเอียด"
                         onClick={() => setDetailTarget(row)}
+                    />
+                    <Button
+                        design="Transparent"
+                        icon="source-code"
+                        tooltip="Raw JSON — response จาก API ของแพลตฟอร์ม"
+                        accessibleName="Raw JSON"
+                        onClick={() => setRawTarget(row)}
                     />
                     {row.url && (
                         <Button
@@ -1153,6 +1163,12 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
                 canRefresh={canEdit}
                 canOpenProduct={canEdit}
                 onClose={() => setDetailTarget(null)}
+            />
+            <ListingRawJsonDialog
+                listing={rawTarget}
+                pageUrl="/catalog/marketplace/product-matching"
+                canRefresh={canEdit}
+                onClose={() => setRawTarget(null)}
             />
         </AppLayout>
     );

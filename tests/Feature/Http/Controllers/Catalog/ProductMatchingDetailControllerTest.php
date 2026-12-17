@@ -194,3 +194,61 @@ test('routes carry the products permissions', function () {
         ->and($refresh->methods())->toBe(['POST'])
         ->and($refresh->gatherMiddleware())->toContain('permission:products,edit_products');
 });
+
+test('raw returns the listing row and every stored API response, fetching on demand once', function () {
+    $listing = pmdListing($this->shop, ['name' => 'ดอกสว่าน']);
+
+    $json = pmdCall($this->user, 'raw', $listing)->getData(true);
+
+    expect($this->fake->calls)->toBe(1)
+        ->and(array_keys($json))->toBe(['listing', 'shop', 'fetched_at', 'fetch_error', 'raw'])
+        ->and($json['listing'])->toMatchArray(['id' => $listing->id, 'item_id' => '27763421033', 'seller_sku' => '40278', 'name' => 'ดอกสว่าน'])
+        ->and($json['shop'])->toBe(['id' => $this->shop->id, 'name' => $this->shop->name])
+        ->and(array_keys($json['raw']))->toEqualCanonicalizing([ShopeeListingDetailFetcher::BASE_INFO, ShopeeListingDetailFetcher::MODEL_LIST])
+        ->and($json['fetch_error'])->toBeNull()
+        ->and($json['fetched_at'])->toBeString();
+
+    pmdCall($this->user, 'raw', $listing);
+    expect($this->fake->calls)->toBe(1);
+
+    pmdCall($this->user, 'rawRefresh', $listing);
+    expect($this->fake->calls)->toBe(2);
+});
+
+test('raw redacts a non-empty post_password wherever it sits', function () {
+    $listing = pmdListing($this->shop);
+    pmdCall($this->user, 'raw', $listing);
+    MarketplaceListingDetail::where('sales_platform_shop_id', $this->shop->id)->update(['raw' => json_encode([
+        'product' => ['id' => 1, 'post_password' => 'secret', 'nested' => [['post_password' => '']]],
+    ])]);
+
+    $raw = pmdCall($this->user, 'raw', $listing)->getData(true)['raw'];
+
+    expect($raw['product']['post_password'])->toBe('[redacted]')
+        ->and($raw['product']['nested'][0]['post_password'])->toBe('')
+        ->and($raw['product']['id'])->toBe(1);
+});
+
+test('raw endpoints are 403 for a shop the user cannot access', function () {
+    $allowed = pmdShop();
+    $user = User::factory()->create();
+    $role = Role::create(['label' => 'PMD raw restricted '.uniqid()]);
+    $user->roles()->attach($role->id);
+    DB::table('role_sales_platform_restrictions')->insert(['role_id' => $role->id, 'sales_platform_id' => $allowed->sales_platform_id, 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('role_sales_platform_shop')->insert(['role_id' => $role->id, 'sales_platform_shop_id' => $allowed->id, 'created_at' => now(), 'updated_at' => now()]);
+
+    $listing = pmdListing($this->shop);
+    expect(fn () => pmdCall($user, 'raw', $listing))->toThrow(HttpException::class);
+    expect(fn () => pmdCall($user, 'rawRefresh', $listing))->toThrow(HttpException::class);
+    expect($this->fake->calls)->toBe(0);
+});
+
+test('raw routes carry the products permissions', function () {
+    $raw = Route::getRoutes()->getByName('catalog.marketplace.productMatching.raw');
+    $refresh = Route::getRoutes()->getByName('catalog.marketplace.productMatching.raw.refresh');
+
+    expect($raw->methods())->toContain('GET')
+        ->and($raw->gatherMiddleware())->toContain('permission:products,list_products')
+        ->and($refresh->methods())->toBe(['POST'])
+        ->and($refresh->gatherMiddleware())->toContain('permission:products,edit_products');
+});

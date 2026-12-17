@@ -1,0 +1,43 @@
+.dialog {
+    width: min(64rem, 96vw);
+}
+
+.heading {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    min-width: 0;
+}
+
+.body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.loading {
+    display: flex;
+    justify-content: center;
+    padding: 3rem 0;
+}
+
+/* the JSON itself: scrolls inside the dialog, keeps its indentation, wraps very long strings */
+.code {
+    margin: 0;
+    padding: 0.75rem 1rem;
+    max-height: 60vh;
+    overflow: auto;
+    font-family: var(--sapFontFamilyMono, ui-monospace, 'Cascadia Mono', Consolas, monospace);
+    font-size: var(--sapFontSmallSize);
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--sapTextColor);
+    background: var(--sapList_HeaderBackground);
+    border: 1px solid var(--sapGroup_ContentBorderColor);
+    border-radius: var(--sapElement_BorderCornerRadius);
+}
+
+.code[aria-busy='true'] {
+    opacity: 0.6;
+}

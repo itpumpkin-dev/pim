@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\MarketplaceListing;
 use App\Models\MarketplaceListingDetail;
 use App\Services\Catalog\AttributeValueFormatter;
+use App\Services\Catalog\LocaleFallback;
+use App\Services\Catalog\ProductNameLookup;
 use App\Services\Marketplace\Listings\Details\MarketplaceListingDetailService;
 use App\Services\Marketplace\Listings\MarketplaceListingFetcherResolver;
 use Illuminate\Http\JsonResponse;
@@ -24,7 +26,12 @@ use Illuminate\Support\Facades\DB;
  * even when the marketplace call failed: `detail.fetch_error` is set and the
  * previous good data (if any) is still returned. Plus, when the listing is
  * linked, a light PIM summary of the linked product(s) for side-by-side
- * comparison. `raw` is never sent to the browser.
+ * comparison. `raw` is not part of these payloads (it runs to tens of KB).
+ *
+ *  - raw / rawRefresh: the marketplace API responses as stored (raw, keyed
+ *             by endpoint) plus the listing row the listing sync saved — for
+ *             the "Raw JSON" dialog, asked for one listing at a time. Same
+ *             access rules as show / refresh.
  */
 class ProductMatchingDetailController extends Controller
 {
@@ -44,6 +51,50 @@ class ProductMatchingDetailController extends Controller
         $this->authorizeShop($request, $listing);
 
         return response()->json($this->payload($listing, $this->service->fetch($listing->shop, (string) $listing->item_id, force: true)));
+    }
+
+    public function raw(Request $request, MarketplaceListing $listing): JsonResponse
+    {
+        $this->authorizeShop($request, $listing);
+
+        return response()->json($this->rawPayload($listing, $this->service->fetch($listing->shop, (string) $listing->item_id)));
+    }
+
+    public function rawRefresh(Request $request, MarketplaceListing $listing): JsonResponse
+    {
+        $this->authorizeShop($request, $listing);
+
+        return response()->json($this->rawPayload($listing, $this->service->fetch($listing->shop, (string) $listing->item_id, force: true)));
+    }
+
+    /** Field names blanked in the raw responses before they leave the server. */
+    private const RAW_REDACTED_KEYS = ['post_password'];
+
+    private function rawPayload(MarketplaceListing $listing, MarketplaceListingDetail $detail): array
+    {
+        return [
+            'listing' => $listing->only([
+                'id', 'platform', 'sales_platform_shop_id', 'item_id', 'variant_id', 'seller_sku', 'name', 'status',
+                'is_active', 'price', 'quantity', 'image_url', 'url', 'product_id', 'match_method', 'matched_at',
+                'pack_quantity', 'last_synced_at', 'data_changed_at', 'ignored_at', 'ignore_reason',
+            ]),
+            'shop' => ['id' => $listing->shop->id, 'name' => $listing->shop->name],
+            'fetched_at' => $detail->fetched_at?->toIso8601String(),
+            'fetch_error' => $detail->fetch_error,
+            'raw' => $this->redact($detail->raw ?? []),
+        ];
+    }
+
+    private function redact(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+        foreach ($value as $key => $item) {
+            $value[$key] = in_array($key, self::RAW_REDACTED_KEYS, true) && $item !== '' && $item !== null ? '[redacted]' : $this->redact($item);
+        }
+
+        return $value;
     }
 
     private function authorizeShop(Request $request, MarketplaceListing $listing): void
@@ -139,7 +190,7 @@ class ProductMatchingDetailController extends Controller
     /** @return array<int, string> */
     private function names(array $ids): array
     {
-        return \App\Services\Catalog\ProductNameLookup::names($ids, \App\Services\Catalog\LocaleFallback::baseLocaleId());
+        return ProductNameLookup::names($ids, LocaleFallback::baseLocaleId());
     }
 
     /** @return array<int, string> first non-empty value of an image-type attribute */
