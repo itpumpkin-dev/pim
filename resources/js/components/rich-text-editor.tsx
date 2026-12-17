@@ -1,6 +1,6 @@
 import { useResolvedAppearance } from '@/hooks/use-appearance';
 import { xsrfToken } from '@/lib/csrf';
-import { useEffect, useMemo, useState, type ComponentType } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType, type RefObject } from 'react';
 import type { Editor as TinyEditor } from 'tinymce';
 
 import { RichTextToolbar } from './rich-text-toolbar';
@@ -60,6 +60,88 @@ function contentStyle(mode: 'light' | 'dark'): string {
     `;
 }
 
+// ---- mounting: near the viewport only, one TinyMCE init at a time ----
+// A product edit page can hold 15+ textarea attributes. Mounting every TinyMCE at once (an iframe,
+// its document, autoresize, plus a UI5 toolbar each) blocked the main thread for a long stretch
+// right after the page opened, and each editor popping in at its own height pushed the page
+// around. Editors now wait until they scroll near the screen, then start one after another.
+const NEAR_VIEWPORT = '600px 0px';
+const INIT_SLOT_TIMEOUT_MS = 1500; // an editor that never reports init must not stall the queue
+const initQueue: Array<() => void> = [];
+let initRunning = false;
+
+function pumpInitQueue() {
+    if (initRunning) return;
+    const next = initQueue.shift();
+    if (!next) return;
+    initRunning = true;
+    next();
+}
+
+/** true once the element has come near the viewport (stays true) */
+function useNearViewport(ref: RefObject<HTMLElement | null>): boolean {
+    const [near, setNear] = useState(false);
+    useEffect(() => {
+        const el = ref.current;
+        if (near || !el) return;
+        if (typeof IntersectionObserver === 'undefined') {
+            setNear(true);
+            return;
+        }
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries.some((e) => e.isIntersecting)) {
+                    setNear(true);
+                    observer.disconnect();
+                }
+            },
+            { rootMargin: NEAR_VIEWPORT },
+        );
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [ref, near]);
+    return near;
+}
+
+/**
+ * Waits for a turn in the page-wide init queue once `wanted`. Returns whether this editor may
+ * mount, and `done` to call when its TinyMCE has finished init (frees the turn for the next one).
+ */
+function useInitSlot(wanted: boolean): { granted: boolean; done: () => void } {
+    const [granted, setGranted] = useState(false);
+    const holding = useRef(false);
+    const timer = useRef<number | undefined>(undefined);
+    const release = useRef(() => {});
+    release.current = () => {
+        window.clearTimeout(timer.current);
+        if (!holding.current) return;
+        holding.current = false;
+        initRunning = false;
+        // next frame: let this editor's first paint land before the next init starts
+        window.requestAnimationFrame(pumpInitQueue);
+    };
+
+    useEffect(() => {
+        if (!wanted || granted) return;
+        const start = () => {
+            holding.current = true;
+            setGranted(true);
+            timer.current = window.setTimeout(() => release.current(), INIT_SLOT_TIMEOUT_MS);
+        };
+        initQueue.push(start);
+        pumpInitQueue();
+        return () => {
+            const i = initQueue.indexOf(start);
+            if (i >= 0) initQueue.splice(i, 1);
+        };
+    }, [wanted, granted]);
+
+    // unmounted mid-init (group collapsed, page left): give the turn back
+    useEffect(() => () => release.current(), []);
+
+    return { granted, done: () => release.current() };
+}
+
 // SAP Fiori (Horizon) "Rich Text Editor" look for TinyMCE's oxide skin lives in
 // rich-text-editor.module.css: one bordered field-like control, flat toolbar
 // strip with grouped icon buttons, brand-tinted active state. TinyMCE's outer
@@ -81,8 +163,12 @@ export default function RichTextEditor({ value, onChange, placeholder, readOnly,
     // Quill พอสมควร ไม่อยากให้ไปพ่วงกับ initial bundle ของหน้า Edit Product ทั้งที่
     // ไม่ใช่ทุกสินค้าจะมี attribute แบบ textarea ให้ใช้จริง
     const [Editor, setEditor] = useState<ComponentType<any> | null>(null);
+    const boxRef = useRef<HTMLDivElement>(null);
+    const near = useNearViewport(boxRef);
+    const slot = useInitSlot(near);
 
     useEffect(() => {
+        if (!near) return;
         let cancelled = false;
 
         // ต้อง import ทีละตัวตามลำดับ (await เรียงกัน) ห้ามยิงพร้อมกันด้วย
@@ -112,7 +198,7 @@ export default function RichTextEditor({ value, onChange, placeholder, readOnly,
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [near]);
 
     // ตัว toolbar/menu chrome (.tox-*) อยู่ใน document หลัก เลย re-theme ตาม
     // light/dark ผ่าน var(--sap*) ใน CSS module ได้ปกติ (ไม่ต้อง remount) — แต่เนื้อหา
@@ -150,17 +236,33 @@ export default function RichTextEditor({ value, onChange, placeholder, readOnly,
         [imageUploadUrl],
     );
 
-    if (!Editor) {
-        return <div className={styles.placeholder} />;
+    // until TinyMCE is up: the same box at the editor's final height (toolbar strip + min_height),
+    // so nothing below moves when it arrives
+    if (!Editor || !slot.granted) {
+        return (
+            <div ref={boxRef} className={[styles.editor, readOnly ? styles.readOnly : ''].filter(Boolean).join(' ')} aria-busy="true">
+                {!readOnly && <div className={styles.toolbarSpacer} />}
+                <div className={styles.bodySpacer} />
+            </div>
+        );
     }
 
     return (
-        <div className={[styles.editor, valueState === 'error' ? styles.error : '', readOnly ? styles.readOnly : ''].filter(Boolean).join(' ')}>
+        <div
+            ref={boxRef}
+            className={[styles.editor, valueState === 'error' ? styles.error : '', readOnly ? styles.readOnly : '', instance ? '' : styles.pending]
+                .filter(Boolean)
+                .join(' ')}
+        >
             {/* sap.ui.richtexteditor "customToolbar": a UI5 Toolbar instead of TinyMCE's own */}
-            {!readOnly && instance && <RichTextToolbar editor={instance} allowImages={Boolean(imageUploadUrl)} />}
+            {!readOnly &&
+                (instance ? <RichTextToolbar editor={instance} allowImages={Boolean(imageUploadUrl)} /> : <div className={styles.toolbarSpacer} />)}
             <Editor
                 key={resolved}
-                onInit={(_event: unknown, editor: TinyEditor) => setInstance(editor)}
+                onInit={(_event: unknown, editor: TinyEditor) => {
+                    setInstance(editor);
+                    slot.done();
+                }}
                 licenseKey="gpl"
                 value={value}
                 disabled={Boolean(readOnly)}

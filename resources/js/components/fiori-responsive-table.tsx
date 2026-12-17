@@ -131,7 +131,7 @@ export interface FioriResponsiveTableProps<Row> {
     maxHeight?: number | string;
     /** Shows UI5's busy state over the table (after `loadingDelay`). */
     loading?: boolean;
-    /** ms before the busy state appears — UI5's default is 1000, too late to notice for a ~0.5s server round-trip. */
+    /** ms before the busy state appears (default 150) — UI5's own default of 1000 is too late to notice for a ~0.5s server round-trip. */
     loadingDelay?: number;
     /**
      * Native Fiori multi-selection (UI5 `TableSelectionMulti`): adds the
@@ -183,7 +183,7 @@ function FioriResponsiveTableInner<Row>({
     stickyHeader = false,
     maxHeight,
     loading = false,
-    loadingDelay,
+    loadingDelay = 150,
     selectedKeys,
     onSelectionChange,
     growingPageSize,

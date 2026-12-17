@@ -1,8 +1,9 @@
 import type { DateRangeValue, FilterValue, GridColumn } from '@/components/grid-filter-drawer';
-import { DateRangePicker, FilterBarSearchIcon, FilterGroupItem, Input, Option, Select } from '@ui5/webcomponents-react';
+import { DateRangePicker, FilterGroupItem, Input, Option, Select } from '@ui5/webcomponents-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { LiveSearchInput } from './live-search-input';
 import { SmartFilterBar } from './smart-filter-bar';
 
 const RANGE_DELIMITER = ' - ';
@@ -94,17 +95,7 @@ export function GridFilterBar({
             }}
             search={
                 onSearchChange ? (
-                    <Input
-                        value={search ?? ''}
-                        placeholder={searchPlaceholder}
-                        accessibleName={searchPlaceholder}
-                        showClearIcon
-                        icon={<FilterBarSearchIcon onClick={go} />}
-                        onInput={(e) => onSearchChange(e.target.value)}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') go();
-                        }}
-                    />
+                    <LiveSearchInput value={search ?? ''} onChange={onSearchChange} placeholder={searchPlaceholder} onSubmit={go} />
                 ) : undefined
             }
         >

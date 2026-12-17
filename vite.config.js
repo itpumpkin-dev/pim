@@ -1,7 +1,9 @@
 import react from '@vitejs/plugin-react';
 import laravel from 'laravel-vite-plugin';
 import { execSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { brotliCompressSync, gzipSync, constants as zlibConstants } from 'node:zlib';
 import { defineConfig } from 'vite';
 
 // App version shown in the UI (side navigation footer): `version` from
@@ -17,6 +19,44 @@ try {
     // building outside a git checkout — show the version alone
 }
 
+// Writes a .br and a .gz next to every built JS/CSS/SVG/JSON file. public/.htaccess serves them
+// (with Content-Encoding) to browsers that accept it, so assets go out compressed even where the
+// web server's own mod_deflate/mod_brotli is off — the app's JS shrinks to roughly a quarter.
+/** @returns {import('vite').Plugin} */
+function precompress() {
+    let outDir = '';
+    let ssr = false;
+    return {
+        name: 'pim-precompress',
+        apply: 'build',
+        configResolved(config) {
+            outDir = config.build.outDir;
+            ssr = Boolean(config.build.ssr);
+        },
+        closeBundle() {
+            if (ssr) return; // the SSR bundle is never sent to a browser
+            /** @param {string} dir @returns {string[]} */
+            const walk = (dir) =>
+                readdirSync(dir).flatMap((name) => {
+                    const path = join(dir, name);
+                    return statSync(path).isDirectory() ? walk(path) : [path];
+                });
+            for (const file of walk(outDir)) {
+                if (!/\.(js|css|svg|json)$/.test(file) || file.endsWith('manifest.json')) continue;
+                const data = readFileSync(file);
+                if (data.length < 1024) continue; // not worth an extra file
+                writeFileSync(`${file}.gz`, gzipSync(data, { level: 9 }));
+                writeFileSync(
+                    `${file}.br`,
+                    brotliCompressSync(data, {
+                        params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: data.length },
+                    }),
+                );
+            }
+        },
+    };
+}
+
 export default defineConfig({
     plugins: [
         laravel({
@@ -25,6 +65,7 @@ export default defineConfig({
             refresh: true,
         }),
         react(),
+        precompress(),
     ],
     define: {
         __APP_VERSION__: JSON.stringify(version),
@@ -32,6 +73,18 @@ export default defineConfig({
     },
     esbuild: {
         jsx: 'automatic',
+    },
+    build: {
+        rollupOptions: {
+            output: {
+                // one chunk per UI language (resources/js/lib/i18n.ts loads a language's namespaces
+                // together — one request instead of one per namespace)
+                manualChunks(id) {
+                    const locale = id.replace(/\\/g, '/').match(/\/resources\/js\/locales\/([^/]+)\/[^/]+\.json$/);
+                    if (locale) return `locale-${locale[1]}`;
+                },
+            },
+        },
     },
     // Pages are lazy-loaded and each one side-effect imports its own
     // @ui5/webcomponents-icons modules. Without scanning every page up front,

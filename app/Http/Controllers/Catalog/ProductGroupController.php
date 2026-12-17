@@ -2,11 +2,6 @@
 
 namespace App\Http\Controllers\Catalog;
 
-use App\Rules\UniqueCategoryCode;
-use Illuminate\Support\Facades\DB;
-use App\Services\Catalog\CategoryCodeRenamer;
-use App\Services\Catalog\ProductGroupFamilyBinder;
-use App\Services\CodeRenameGuard;
 use App\Http\Controllers\Concerns\HasVersionHistory;
 use App\Http\Controllers\Controller;
 use App\Models\AttributeFamily;
@@ -15,12 +10,17 @@ use App\Models\BusinessType;
 use App\Models\Category;
 use App\Models\CategoryTranslation;
 use App\Models\Locale;
+use App\Rules\UniqueCategoryCode;
 use App\Services\Catalog\AttributeValueFormatter;
+use App\Services\Catalog\CategoryCodeRenamer;
+use App\Services\Catalog\ProductGroupFamilyBinder;
 use App\Services\CodeGenerator;
+use App\Services\CodeRenameGuard;
 use App\Support\TranslationTracking;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -229,7 +229,9 @@ class ProductGroupController extends Controller
             'categories' => Category::whereNull('parent_id')->orderBy('name')->get(['id', 'name']),
             'subcategories' => $this->subcategoryOptions(),
             'businessTypes' => BusinessType::orderBy('name')->get(['id', 'name']),
-            'availableFamilies' => AttributeFamily::orderBy('name')->get(['id', 'code', 'name']),
+            // id/code/name only — the models would also carry every locale's translations (~1.2 MB)
+            'availableFamilies' => AttributeFamily::orderBy('name')->get(['id', 'code', 'name'])
+                ->map(fn (AttributeFamily $f) => ['id' => $f->id, 'code' => $f->code, 'name' => $f->name]),
             'canViewHistory' => auth()->user()?->hasPermission('product_groups', 'view_history') ?? false,
             'canEditCode' => CodeRenameGuard::canEdit('product_groups', $category->code, CategoryCodeRenamer::lockedCodes()),
             'codeLocked' => CodeRenameGuard::isLocked($category->code, CategoryCodeRenamer::lockedCodes()),
@@ -343,7 +345,7 @@ class ProductGroupController extends Controller
         ];
 
         // `code` is accepted only when creating — it is fixed afterwards.
-        if (!$category) {
+        if (! $category) {
             $rules['code'] = ['nullable', 'string', 'max:100', new UniqueCategoryCode];
         }
 

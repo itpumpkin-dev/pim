@@ -236,7 +236,6 @@ interface VariantItem {
 
 interface Props {
     product: Product;
-    families: AttributeFamily[];
     assignedGroups: GroupWithAttributes[];
     /** หมวดหมู่/หมวดหมู่ย่อย/กลุ่มสินค้า — เรียงมาแล้ว (ดู
      * ProductController::MASTER_CATEGORY_ATTRIBUTE_CODES) ไม่ได้ผูก family ไหน
@@ -341,7 +340,6 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 export default function ProductEdit({
     product,
-    families,
     assignedGroups,
     masterCategoryAttributes = [],
     productTypeAttribute = null,
@@ -482,9 +480,22 @@ export default function ProductEdit({
             setGroupTabIndex(activeIdx);
         };
 
-        scrollParent.addEventListener('scroll', handleScroll, { passive: true });
+        // at most one pass per frame: it reads every section's position (a forced layout), and
+        // scroll events fire many times per frame on a fast wheel/trackpad
+        let frame = 0;
+        const onScroll = () => {
+            if (frame) return;
+            frame = window.requestAnimationFrame(() => {
+                frame = 0;
+                handleScroll();
+            });
+        };
+        scrollParent.addEventListener('scroll', onScroll, { passive: true });
         handleScroll();
-        return () => scrollParent.removeEventListener('scroll', handleScroll);
+        return () => {
+            window.cancelAnimationFrame(frame);
+            scrollParent.removeEventListener('scroll', onScroll);
+        };
     }, [assignedGroups.length]);
 
     const [relatedProducts, setRelatedProducts] = useState<ProductOption[]>(associations.related);

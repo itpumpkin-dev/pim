@@ -1,5 +1,5 @@
-import { PulseDots } from '@/components/route-loading-skeleton';
 import { useLocale } from '@/hooks/use-locale';
+import { FioriBusyIndicator } from '@/lib/fiori-style';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -22,7 +22,7 @@ interface Rect {
  * router.reload() lands. This fades that area and says so, instead of
  * leaving old-language data sitting there looking final.
  *
- * Rendered inside AppContent's <main> (and the storefront pages' content
+ * Rendered inside AppContentFrame's <main> (and the storefront pages' content
  * box — home.tsx, products/show.tsx), but drawn `position: fixed` over the
  * part of <main> currently in the viewport — an absolute overlay would only
  * cover <main>'s first screenful and scroll away with it.
@@ -64,11 +64,16 @@ export function LocaleSwitchOverlay() {
         };
 
         measure();
-        window.addEventListener('resize', measure);
-        window.addEventListener('scroll', measure, true);
+        let frame = 0;
+        const remeasure = () => {
+            if (!frame) frame = window.requestAnimationFrame(() => ((frame = 0), measure()));
+        };
+        window.addEventListener('resize', remeasure);
+        window.addEventListener('scroll', remeasure, { capture: true, passive: true });
         return () => {
-            window.removeEventListener('resize', measure);
-            window.removeEventListener('scroll', measure, true);
+            window.cancelAnimationFrame(frame);
+            window.removeEventListener('resize', remeasure);
+            window.removeEventListener('scroll', remeasure, true);
         };
     }, [visible]);
 
@@ -86,29 +91,11 @@ export function LocaleSwitchOverlay() {
                         background: 'color-mix(in srgb, var(--sapBackgroundColor) 60%, transparent)',
                         display: 'flex',
                         justifyContent: 'center',
-                        alignItems: 'flex-start',
-                        paddingTop: '3rem',
+                        alignItems: 'center',
                         boxSizing: 'border-box',
                     }}
                 >
-                    <div
-                        style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '0.75rem',
-                            padding: '0.5rem 1rem',
-                            background: 'var(--sapGroup_ContentBackground)',
-                            border: '1px solid var(--sapGroup_ContentBorderColor)',
-                            borderRadius: 999,
-                            boxShadow: 'var(--sapContent_Shadow1)',
-                            color: 'var(--sapTextColor)',
-                            fontFamily: 'var(--sapFontFamily)',
-                            fontSize: 'var(--sapFontSize)',
-                        }}
-                    >
-                        <PulseDots size={8} />
-                        <span>{t('switchingLanguage')}</span>
-                    </div>
+                    <FioriBusyIndicator size="M" text={t('switchingLanguage')} />
                 </div>
             )}
         </>

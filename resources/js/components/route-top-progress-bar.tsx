@@ -22,15 +22,17 @@ export function RouteTopProgressBar() {
     useEffect(() => {
         let showTimer: ReturnType<typeof setTimeout> | undefined;
 
+        // prefetches (hovering a menu entry or card) fire start/finish too, but aren't a navigation
         const removeStart = router.on('start', (event) => {
-            if (event.detail.visit.preserveState) {
+            if (event.detail.visit.preserveState || event.detail.visit.prefetch) {
                 return;
             }
 
             showTimer = setTimeout(() => setVisible(true), SHOW_DELAY_MS);
         });
 
-        const removeFinish = router.on('finish', () => {
+        const removeFinish = router.on('finish', (event) => {
+            if (event.detail.visit.prefetch) return;
             clearTimeout(showTimer);
             setVisible(false);
         });

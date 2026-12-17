@@ -141,6 +141,30 @@
     position: relative;
 }
 
+/* loading: the grid before its first paint (AnalyticalTable hides itself until it has measured
+   its width), and any reload — dimmed over the rows that are still showing */
+.tableBusy {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 8rem;
+    /* the grid's first paint usually lands within a frame or two: wait before showing the
+       indicator, so a fast one doesn't flash it (backwards = invisible during the delay) */
+    animation: tableBusyIn 0.15s ease-out 0.2s backwards;
+}
+.tableBusyDim {
+    background: color-mix(in srgb, var(--sapGroup_ContentBackground, #fff) 70%, transparent);
+    animation: tableBusyIn 0.15s ease-out;
+}
+@keyframes tableBusyIn {
+    from {
+        opacity: 0;
+    }
+}
+
 /* filters changed but not applied yet → the table is covered until "Go" */
 .staleOverlay {
     position: absolute;

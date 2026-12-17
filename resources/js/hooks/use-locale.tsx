@@ -1,4 +1,4 @@
-import i18n from '@/lib/i18n';
+import i18n, { changeAppLanguage } from '@/lib/i18n';
 import { type SharedData } from '@/types';
 import { router, usePage } from '@inertiajs/react';
 import { useEffect, useSyncExternalStore } from 'react';
@@ -60,16 +60,16 @@ export function useLocale() {
     }, [serverLocale]);
 
     const setLocale = (code: string) => {
-        // Every UI string is already bundled client-side (see lib/i18n.ts),
-        // so switching language doesn't need a server round-trip at all —
-        // flip it immediately. Going through Inertia's router here used to
+        // UI strings live client-side (see lib/i18n.ts — a language not used yet
+        // is one small chunk to fetch), so switching language doesn't need a
+        // server round-trip — flip it as soon as its texts are there. Going through Inertia's router here used to
         // force a full reload of the current page just to re-render it in
         // the new language, which made every switch feel like a full
         // navigation for no real reason.
         sharedLocale = code;
         sharedSwitching = true;
         emitChange();
-        i18n.changeLanguage(code);
+        void changeAppLanguage(code);
         latestRequestedLocale = code;
 
         fetch('/locale', {
@@ -149,7 +149,7 @@ export function useSyncI18nLanguage() {
 
         const sync = () => {
             if (typeof locale === 'string' && i18n.language !== locale) {
-                i18n.changeLanguage(locale);
+                void changeAppLanguage(locale);
             }
         };
 

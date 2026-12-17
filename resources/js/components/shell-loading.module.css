@@ -1,30 +1,5 @@
 /* Shared keyframes/classes for the app-shell loading indicators
-   (route-loading-skeleton.tsx, route-top-progress-bar.tsx, splash-screen.tsx). */
-
-/* Originally from Uiverse.io by adamgiebl; recolored to the brand blue so it
-   matches the Fiori-themed UI. */
-@keyframes pulse {
-    0% {
-        transform: scale(0.8);
-        background-color: rgba(0, 112, 242, 0.35);
-        box-shadow: 0 0 0 0 rgba(0, 112, 242, 0.35);
-    }
-    50% {
-        transform: scale(1.2);
-        background-color: var(--sapBrandColor);
-        box-shadow: 0 0 0 10px rgba(0, 112, 242, 0);
-    }
-    100% {
-        transform: scale(0.8);
-        background-color: rgba(0, 112, 242, 0.35);
-        box-shadow: 0 0 0 0 rgba(0, 112, 242, 0.35);
-    }
-}
-
-.pulseDot {
-    background-color: rgba(0, 112, 242, 0.35);
-    animation: pulse 1.5s infinite ease-in-out;
-}
+   (route-top-progress-bar.tsx, splash-screen.tsx). */
 
 /* Indeterminate top bar — a brand-colored segment sliding across a faint track. */
 @keyframes slide {
@@ -97,4 +72,27 @@
     border-radius: 999px;
     background-color: #f26522;
     animation: dotPulse 1.2s ease-in-out infinite;
+}
+
+/* RouteLoadingSkeleton — veils the page being left instead of blanking it: the old page stays
+   faintly visible under a fading-in sheet, so a quick navigation doesn't flash white → page. */
+.routeVeil {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--sapBackgroundColor) 72%, transparent);
+    animation: veilIn 0.2s ease-out;
+}
+@keyframes veilIn {
+    from {
+        opacity: 0;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .routeVeil {
+        animation: none;
+    }
 }

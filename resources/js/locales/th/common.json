@@ -1,5 +1,6 @@
 {
     "language": "ภาษา",
+    "loadingData": "กำลังโหลดข้อมูล…",
     "switchingLanguage": "กำลังเปลี่ยนภาษา…",
     "scrollToTop": "กลับขึ้นด้านบน",
     "toggleSidebar": "เปิด/ปิดแถบเมนู",

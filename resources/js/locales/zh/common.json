@@ -1,5 +1,6 @@
 {
     "language": "语言",
+    "loadingData": "正在加载数据…",
     "switchingLanguage": "正在切换语言…",
     "scrollToTop": "返回顶部",
     "toggleSidebar": "切换侧边栏",

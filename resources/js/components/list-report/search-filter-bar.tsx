@@ -1,6 +1,6 @@
-import { FilterBarSearchIcon, Input } from '@ui5/webcomponents-react';
 import type { ReactNode } from 'react';
 
+import { LiveSearchInput } from './live-search-input';
 import { SmartFilterBar } from './smart-filter-bar';
 
 type VariantValue = Record<string, unknown>;
@@ -62,17 +62,7 @@ export function SearchFilterBar({
             onClear={onClear}
             search={
                 onSearchChange ? (
-                    <Input
-                        value={search ?? ''}
-                        placeholder={searchPlaceholder}
-                        accessibleName={searchPlaceholder}
-                        showClearIcon
-                        icon={onGo ? <FilterBarSearchIcon onClick={onGo} /> : undefined}
-                        onInput={(e) => onSearchChange(e.target.value)}
-                        onKeyDown={(e) => {
-                            if (e.key === 'Enter') onGo?.();
-                        }}
-                    />
+                    <LiveSearchInput value={search ?? ''} onChange={onSearchChange} placeholder={searchPlaceholder} onSubmit={onGo} />
                 ) : undefined
             }
         >

@@ -1,5 +1,6 @@
 import { FioriHeroBanner } from '@/components/fiori-hero-banner';
 import { SmartTable, type SmartTableExportFormat } from '@/components/list-report/smart-table';
+import { AreaTrendChart, DonutChart } from '@/components/lite-charts';
 import AppLayout from '@/layouts/app-layout';
 import { downloadCsv } from '@/lib/csv';
 import { FioriStatus, type FioriTone } from '@/lib/fiori-style';
@@ -26,7 +27,6 @@ import {
     Select,
     Text,
 } from '@ui5/webcomponents-react';
-import { ComposedChart, DonutChart } from '@ui5/webcomponents-react-charts';
 import { useEffect, useRef, useState, type ComponentProps, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -340,7 +340,7 @@ export default function Dashboard({
         todayText = now.toLocaleDateString();
     }
 
-    const trendDataset = activityTrendChart.map((point) => ({ date: point.date.slice(5), count: point.count }));
+    const trendDataset = activityTrendChart.map((point) => ({ label: point.date.slice(5), value: point.count }));
     const pieDataset = categoryPieChart.map((slice) => ({ label: slice.label, value: slice.value }));
 
     return (
@@ -533,21 +533,7 @@ export default function Dashboard({
                         {canViewActivity && (
                             <Card style={{ height: '100%' }} header={<CardHeader titleText={t('activityTrendChartTitle')} />}>
                                 <div style={{ padding: '1rem' }}>
-                                    <ComposedChart
-                                        style={{ height: 260 }}
-                                        dataset={trendDataset}
-                                        dimensions={[{ accessor: 'date' }]}
-                                        measures={[
-                                            {
-                                                accessor: 'count',
-                                                label: t('activityCount'),
-                                                type: 'area',
-                                                color: 'var(--sapBrandColor)',
-                                                hideDataLabel: true,
-                                            },
-                                        ]}
-                                        chartConfig={{ margin: { left: 0, right: 20, top: 20, bottom: 0 } }}
-                                    />
+                                    <AreaTrendChart data={trendDataset} seriesLabel={t('activityCount')} height={260} />
                                 </div>
                             </Card>
                         )}
@@ -555,12 +541,7 @@ export default function Dashboard({
                             <Card style={{ height: '100%' }} header={<CardHeader titleText={t('categoryPieChartTitle')} />}>
                                 <div style={{ padding: '1rem' }}>
                                     {categoryPieChart.length > 0 ? (
-                                        <DonutChart
-                                            style={{ height: 260 }}
-                                            dataset={pieDataset}
-                                            dimension={{ accessor: 'label' }}
-                                            measure={{ accessor: 'value', hideDataLabel: true }}
-                                        />
+                                        <DonutChart data={pieDataset} height={260} />
                                     ) : (
                                         <div style={{ color: 'var(--sapContent_LabelColor)', padding: '2rem 0', textAlign: 'center' }}>
                                             {t('noChartData')}

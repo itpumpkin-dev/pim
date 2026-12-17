@@ -1,5 +1,6 @@
 {
     "language": "言語",
+    "loadingData": "データを読み込み中…",
     "switchingLanguage": "言語を切り替えています…",
     "scrollToTop": "トップへ戻る",
     "toggleSidebar": "サイドバーを切り替え",

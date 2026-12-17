@@ -8,6 +8,7 @@
  * NB: lives under pages/ (Inertia's page glob picks it up as a lazy chunk but
  * nothing ever resolves it as a page — it has no default export).
  */
+import { router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/locked.js';
 import '@ui5/webcomponents-icons/dist/search.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-left.js';
@@ -33,7 +34,6 @@ import {
     Text,
     Title,
 } from '@ui5/webcomponents-react';
-import { router } from '@inertiajs/react';
 import { forwardRef, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { ColumnResizer, useColumnWidths } from '@/components/table-column-resize';
@@ -115,7 +115,12 @@ export function PageHeader({ title, subtitle, actions }: { title: ReactNode; sub
 }
 
 export type MappingPlatform = 'lazada' | 'shopee' | 'tiktok' | 'woocommerce';
-export const MAPPING_PLATFORM_LABEL: Record<MappingPlatform, string> = { lazada: 'Lazada', shopee: 'Shopee', tiktok: 'TikTok', woocommerce: 'WooCommerce' };
+export const MAPPING_PLATFORM_LABEL: Record<MappingPlatform, string> = {
+    lazada: 'Lazada',
+    shopee: 'Shopee',
+    tiktok: 'TikTok',
+    woocommerce: 'WooCommerce',
+};
 const MAPPING_PLATFORM_ORDER: MappingPlatform[] = ['lazada', 'shopee', 'tiktok', 'woocommerce'];
 const LAST_MAPPING_PLATFORM_KEY = 'marketplace.productMapping.lastPlatform';
 
@@ -504,6 +509,8 @@ export function ImageThumbs({ urls, size, alt, style }: { urls: string[]; size: 
                     key={idx}
                     src={url}
                     alt={alt(idx)}
+                    loading="lazy"
+                    decoding="async"
                     onError={(e) => {
                         (e.target as HTMLImageElement).style.visibility = 'hidden';
                     }}

@@ -1,5 +1,5 @@
 import '../css/app.css';
-import './lib/i18n';
+import { changeAppLanguage } from './lib/i18n';
 
 import { createInertiaApp } from '@inertiajs/react';
 import { setLanguage as setUi5Language } from '@ui5/webcomponents-base/dist/config/Language.js';
@@ -16,7 +16,9 @@ import { RequestErrorDialog } from './components/request-error-dialog';
 import { SessionTimeoutDialog } from './components/session-timeout-dialog';
 import { AppearanceProvider, useResolvedAppearance } from './hooks/use-appearance';
 import { useLocale, useSyncI18nLanguage } from './hooks/use-locale';
+import { PersistentAppShell } from './layouts/app/app-sidebar-layout';
 import { initFocusModality } from './lib/focus-modality';
+import './lib/illustrations';
 import './lib/ui5-i18n-overrides';
 // import { LocaleProvider } from './hooks/use-locale';
 
@@ -60,7 +62,8 @@ function ThemedPage({ children }: { children: ReactNode }) {
             <PermissionsChangedToast />
             <SessionTimeoutDialog />
             <RequestErrorDialog />
-            {children}
+            {/* the app shell stays mounted across pages; each page's <AppLayout> portals into it */}
+            <PersistentAppShell>{children}</PersistentAppShell>
             {/* messageBox.confirm / alert / error … (sap.m.MessageBox) */}
             <MessageBoxHost />
         </Ui5ThemeProvider>
@@ -72,21 +75,30 @@ createInertiaApp({
     resolve: (name) => resolvePageComponent(`./pages/${name}.tsx`, import.meta.glob('./pages/**/*.tsx')),
     setup({ el, App, props }) {
         const root = createRoot(el);
+        const render = () =>
+            root.render(
+                <AppearanceProvider>
+                    <App {...props}>
+                        {({ Component, props: pageProps, key }) => {
+                            const layout = (Component as ComponentType & PageLayout).layout;
+                            const page = createElement(Component, { key, ...pageProps });
 
-        root.render(
-            <AppearanceProvider>
-                <App {...props}>
-                    {({ Component, props: pageProps, key }) => {
-                        const layout = (Component as ComponentType & PageLayout).layout;
-                        const page = createElement(Component, { key, ...pageProps });
+                            return <ThemedPage>{typeof layout === 'function' ? layout(page) : page}</ThemedPage>;
+                        }}
+                    </App>
+                </AppearanceProvider>,
+            );
 
-                        return <ThemedPage>{typeof layout === 'function' ? layout(page) : page}</ThemedPage>;
-                    }}
-                </App>
-            </AppearanceProvider>,
-        );
+        // the user's language is a separate chunk (lib/i18n.ts): load it before the first paint
+        // so the page doesn't flash English first
+        const initialLocale = (props.initialPage.props as { locale?: unknown }).locale;
+        if (typeof initialLocale === 'string' && initialLocale) {
+            changeAppLanguage(initialLocale).finally(render);
+        } else {
+            render();
+        }
     },
-    // The skeleton in RouteLoadingSkeleton (rendered via AppContent) is now
+    // The skeleton in RouteLoadingSkeleton (rendered via AppContentFrame) is now
     // the app's single navigation-loading indicator, replacing Inertia's
     // default top progress bar.
     progress: false,

@@ -2497,14 +2497,15 @@ class ProductController extends Controller
      */
     private function buildProductFormProps(Product $product, ?string $platform = null): array
     {
-        $families = AttributeFamily::select('id', 'code', 'name')->get();
-
         // ดึง pivot family_attributes ของ "ทุก" ตระกูลที่มีผลกับสินค้านี้ตอนนี้
         // (ดู effectiveFamilyIds()) — resolveEffectiveFamilyAttributes() จัดการ
         // เรื่องลำดับความสำคัญของตระกูล + คงทุก group ของ attribute ที่ family
         // ผู้ชนะผูกไว้เอง (รวมเป็น query เดียว ไม่ยิงแยกทีละ family กัน N+1) ไว้แล้ว
         $effectiveFamilyIds = $this->effectiveFamilyIds($product);
         $familyAttributes = $this->resolveEffectiveFamilyAttributes($effectiveFamilyIds, ['attribute.options', 'attributeGroup']);
+        // only the families this product uses (group badges + family_code below) — loading every
+        // family with its translations cost ~1.2 MB on each edit/show page (896 families, 2026-12)
+        $families = AttributeFamily::select('id', 'code', 'name')->whereIn('id', $effectiveFamilyIds)->get();
 
         $user = auth()->user();
         $lazadaMandatoryAttributeIds = $this->lazadaMandatoryAttributeIds($product);
@@ -2899,7 +2900,6 @@ class ProductController extends Controller
                 'updated_at' => ($product->updated_at ?? now())->toIso8601String(),
                 'translation_completeness' => $this->translationCompletenessByProduct(collect([$product]))[$product->id] ?? null,
             ],
-            'families' => $families,
             'assignedGroups' => $groupsData,
             'masterCategoryAttributes' => $masterCategoryAttributes->values(),
             'productTypeAttribute' => $this->productTypeAttributeFor($user),

@@ -394,6 +394,7 @@ function GalleryThumb({ img, index, platform }: { img: GalleryImage; index: numb
                 src={img.url}
                 alt={`รูปที่ ${index + 1}`}
                 loading="lazy"
+                decoding="async"
                 draggable={false}
                 style={{ ...thumbStyle(index === 0), ...(issues.length > 0 ? { borderColor: 'var(--sapCriticalColor)' } : {}) }}
             />
@@ -502,6 +503,7 @@ export function ImageImport({
                                     src={url}
                                     alt={`รูปที่ ${i + 1} บน ${platformLabel}`}
                                     loading="lazy"
+                                    decoding="async"
                                     style={{ ...thumbStyle(isSelected), cursor: saving ? 'default' : 'pointer' }}
                                     onClick={() => !saving && toggle(url)}
                                 />

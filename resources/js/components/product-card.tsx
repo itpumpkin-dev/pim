@@ -93,6 +93,7 @@ export const ProductCard = memo(function ProductCard({ product, popular = false 
                             src={productImageUrl(product)}
                             alt={product.name}
                             loading="lazy"
+                            decoding="async"
                             onError={() => setImageFailed(true)}
                             className={styles.image}
                         />

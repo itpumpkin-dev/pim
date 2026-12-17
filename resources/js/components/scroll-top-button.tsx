@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import styles from './scroll-top-button.module.css';
 
-/** Nearest ancestor that actually scrolls — the layout's <main> (AppContent), not window. */
+/** Nearest ancestor that actually scrolls — the layout's <main> (AppContentFrame), not window. */
 function findScrollParent(node: HTMLElement | null): HTMLElement | null {
     let current = node?.parentElement ?? null;
     while (current) {

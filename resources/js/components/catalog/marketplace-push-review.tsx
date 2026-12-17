@@ -184,6 +184,8 @@ export function MarketplacePushReview({
                             key={idx}
                             src={url}
                             alt={`${idx + 1}`}
+                            loading="lazy"
+                            decoding="async"
                             onError={(e) => {
                                 (e.target as HTMLImageElement).style.visibility = 'hidden';
                             }}

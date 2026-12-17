@@ -1,6 +1,6 @@
 import { EmptyIllustration, type EmptyIllustrationName } from '@/components/empty-illustration';
 import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
-import { useFioriBusy } from '@/lib/fiori-style';
+import { FioriBusyIndicator, useFioriBusy } from '@/lib/fiori-style';
 import { router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/action-settings.js';
 import '@ui5/webcomponents-icons/dist/excel-attachment.js';
@@ -21,6 +21,7 @@ import {
     type AnalyticalTableColumnDefinition,
 } from '@ui5/webcomponents-react';
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { ExportAsDialog, type ExportFormat } from './export-as-dialog';
 import styles from './list-report.module.css';
@@ -133,6 +134,9 @@ const GRID_SCROLLBAR_RESERVE = 16;
 /** an empty grid (not `fill`) is this many rows tall, so its illustration has room */
 const EMPTY_GRID_ROWS = 6;
 
+// the grid's empty state while a reload runs: blank, so "no data" doesn't flash under the busy indicator
+const GridNoDataWhileBusy = ({ className }: { className: string }) => <div className={className} role="gridcell" />;
+
 const number = (n: number) => n.toLocaleString('th-TH');
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -160,9 +164,13 @@ function useInertiaNavigating(): boolean {
     const [navigating, setNavigating] = useState(false);
     useEffect(() => {
         const offStart = router.on('start', (event) => {
-            if (event.detail.visit.only.length === 0) setNavigating(true);
+            // prefetches (hovering a menu entry) fire start/finish too, but load nothing into this page
+            if (event.detail.visit.only.length === 0 && !event.detail.visit.prefetch) setNavigating(true);
         });
-        const offFinish = router.on('finish', () => setNavigating(false));
+        // a visit cut off by a newer one (typing in search) finishes while the newer one is still loading
+        const offFinish = router.on('finish', (event) => {
+            if (!event.detail.visit.interrupted && !event.detail.visit.prefetch) setNavigating(false);
+        });
         return () => {
             offStart();
             offFinish();
@@ -213,6 +221,7 @@ export function SmartTable<Row>({
     widthModes = true,
     animateRows = false,
 }: SmartTableProps<Row>) {
+    const { t } = useTranslation('common');
     const columnsKey = `pim:smart-table:${tableId}:columns`;
     const typeKey = `pim:smart-table:${tableId}:type`;
     const allKeys = columns.map((c) => c.key);
@@ -381,6 +390,27 @@ export function SmartTable<Row>({
     }, [emptyMessage, emptyIllustration]);
     const rowKeys = new Set(rows.map((r) => String(getRowKey(r))));
 
+    // AnalyticalTable keeps itself `visibility: hidden` until it has measured its own width, which on
+    // a fresh page can take a moment — show a busy indicator over that blank area instead
+    const [gridPainted, setGridPainted] = useState(false);
+    useLayoutEffect(() => {
+        const area = tableAreaRef.current;
+        if (tableType !== 'grid' || !area) return;
+        const check = () => {
+            const root = area.querySelector<HTMLElement>('[data-component-name="AnalyticalTableContainerWithScrollbar"]')?.parentElement;
+            const painted = Boolean(root) && root!.style.visibility !== 'hidden';
+            setGridPainted(painted);
+            return painted;
+        };
+        if (check()) return;
+        const observer = new MutationObserver(() => {
+            if (check()) observer.disconnect();
+        });
+        observer.observe(area, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
+        return () => observer.disconnect();
+    }, [tableType]);
+    const gridFirstPaint = tableType === 'grid' && !gridPainted;
+
     // animateRows: replay the row entrance when a new set of rows has arrived. Two classes with the
     // same animation under different names, so switching between them restarts it — set in a layout
     // effect, so the new rows never paint before their animation starts. Removed again once it is
@@ -503,6 +533,12 @@ export function SmartTable<Row>({
                         </div>
                     </div>
                 )}
+                {/* one busy look for both table types: the grid before its first paint, and any reload */}
+                {(gridFirstPaint || busy) && (
+                    <div className={`${styles.tableBusy} ${gridFirstPaint ? '' : styles.tableBusyDim}`} role="status">
+                        <FioriBusyIndicator size="M" text={t('loadingData')} />
+                    </div>
+                )}
                 {tableType === 'grid' ? (
                     <AnalyticalTable
                         data={rows as Record<string, unknown>[]}
@@ -551,9 +587,8 @@ export function SmartTable<Row>({
                         }}
                         withRowHighlight={Boolean(rowHighlight)}
                         highlightField={rowHighlight ? (row) => rowHighlight(row as Row) : undefined}
-                        loading={busy}
                         noDataText={typeof emptyMessage === 'string' ? emptyMessage : 'ไม่มีข้อมูล'}
-                        NoDataComponent={busy ? undefined : gridNoData}
+                        NoDataComponent={busy ? GridNoDataWhileBusy : gridNoData}
                     />
                 ) : (
                     <div className={fill ? styles.responsiveScroll : undefined}>
@@ -568,8 +603,6 @@ export function SmartTable<Row>({
                             selectedKeys={selectedKeys}
                             onSelectionChange={onSelectionChange}
                             rowClassName={rowHighlight ? (row) => HIGHLIGHT_CLASS[rowHighlight(row)] : undefined}
-                            loading={busy}
-                            loadingDelay={0}
                             emptyMessage={emptyMessage}
                             emptyIllustration={emptyIllustration}
                             columnWidthsKey={columnWidths.responsiveTableProps.columnWidthsKey}

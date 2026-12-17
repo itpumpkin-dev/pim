@@ -27,7 +27,7 @@ import {
     Text,
     Title,
 } from '@ui5/webcomponents-react';
-import { FormEventHandler, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { FormEventHandler, useDeferredValue, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './role-form.module.css';
 
@@ -435,8 +435,11 @@ export default function RoleFormPage({
     // visible if its own label matches (then all of its resources show, same
     // as an unfiltered view) or at least one of its resources' labels match
     // (then only those resources show, under the still-visible module).
+    // filtered from a deferred copy: the search field takes each letter at once, the tree's rows
+    // are rebuilt right after instead of before the letter can paint
+    const deferredPermissionSearch = useDeferredValue(permissionSearch);
     const filteredModuleEntries = useMemo(() => {
-        const term = permissionSearch.trim().toLowerCase();
+        const term = deferredPermissionSearch.trim().toLowerCase();
         return Object.entries(catalog)
             .map(([moduleKey, module]) => {
                 const moduleMatches = !term || module.label.toLowerCase().includes(term);
@@ -446,7 +449,7 @@ export default function RoleFormPage({
                 return [moduleKey, module, resourceEntries] as [string, PermissionModule, [string, PermissionResource][]];
             })
             .filter(([, , resourceEntries]) => resourceEntries.length > 0);
-    }, [catalog, permissionSearch]);
+    }, [catalog, deferredPermissionSearch]);
 
     // Snapshot of the permissions this role was loaded with, captured once —
     // used only to diff against for the "N changes" summary below, never
@@ -840,7 +843,7 @@ export default function RoleFormPage({
             {/* Save/Cancel used to live in the shell bar's `actions` slot (top,
                 always visible but crowded next to search/locale/avatar). Moved
                 to a Fiori footer action bar instead — sticky to the bottom of
-                this page's own scroll container (see AppContent's `main`,
+                this page's own scroll container (see AppContentFrame's `main`,
                 which is what actually scrolls) rather than the global header,
                 so it stays reachable on this very long form without competing
                 for shell-bar space. Same pattern as user-group-form.tsx. */}

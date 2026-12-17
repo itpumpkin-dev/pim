@@ -1,12 +1,13 @@
+import { FioriBusyIndicator } from '@/lib/fiori-style';
 import { router } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import styles from './shell-loading.module.css';
 
-// How long a navigation must stay in flight before the skeleton appears.
-// Most navigations (cached grids, warm permission checks) now resolve
-// well under this, so this avoids a flash of loading state for them —
-// the skeleton only shows up for genuinely slow requests.
-const SHOW_DELAY_MS = 150;
+// How long a navigation must stay in flight before the veil appears. Most
+// navigations (prefetched on hover, cached grids) resolve well under this; a
+// veil that shows up only to vanish a moment later reads as a flicker.
+const SHOW_DELAY_MS = 300;
 
 /**
  * A generic, page-shape-agnostic loading placeholder shown over the content
@@ -20,20 +21,23 @@ const SHOW_DELAY_MS = 150;
  * mean "this isn't a new page," so it doubles as the filter here too.
  */
 export function RouteLoadingSkeleton() {
+    const { t } = useTranslation('common');
     const [visible, setVisible] = useState(false);
 
     useEffect(() => {
         let showTimer: ReturnType<typeof setTimeout> | undefined;
 
+        // prefetches (hovering a menu entry or card) fire start/finish too, but aren't a navigation
         const removeStart = router.on('start', (event) => {
-            if (event.detail.visit.preserveState) {
+            if (event.detail.visit.preserveState || event.detail.visit.prefetch) {
                 return;
             }
 
             showTimer = setTimeout(() => setVisible(true), SHOW_DELAY_MS);
         });
 
-        const removeFinish = router.on('finish', () => {
+        const removeFinish = router.on('finish', (event) => {
+            if (event.detail.visit.prefetch) return;
             clearTimeout(showTimer);
             setVisible(false);
         });
@@ -50,39 +54,9 @@ export function RouteLoadingSkeleton() {
     }
 
     return (
-        <div
-            style={{
-                position: 'absolute',
-                inset: 0,
-                zIndex: 10,
-                background: 'var(--sapBackgroundColor)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-            }}
-        >
-            <PulseDots />
-        </div>
-    );
-}
-
-/** The three pulsing brand-blue dots — shared with LocaleSwitchOverlay. */
-export function PulseDots({ size = 12 }: { size?: number }) {
-    return (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            {[-0.3, -0.1, 0.1].map((delay) => (
-                <div
-                    key={delay}
-                    className={styles.pulseDot}
-                    style={{
-                        height: size,
-                        width: size,
-                        marginRight: delay === 0.1 ? 0 : size / 2,
-                        borderRadius: size / 2,
-                        animationDelay: `${delay}s`,
-                    }}
-                />
-            ))}
+        <div className={styles.routeVeil} role="status">
+            {/* the same busy look as the tables (SmartTable) and the language switch */}
+            <FioriBusyIndicator size="M" text={t('loadingData')} />
         </div>
     );
 }

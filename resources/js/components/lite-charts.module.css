@@ -1,0 +1,121 @@
+.chart {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    font-family: var(--sapFontFamily);
+}
+
+.grid {
+    stroke: var(--sapList_BorderColor, #e5e5e5);
+    stroke-dasharray: 3 3;
+}
+
+.axisText {
+    fill: var(--sapContent_LabelColor);
+    font-size: 0.75rem;
+}
+
+.area {
+    opacity: 0.18;
+}
+
+.line {
+    fill: none;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+}
+
+.cursor {
+    stroke: var(--sapContent_LabelColor);
+    stroke-width: 1;
+    stroke-dasharray: 2 2;
+}
+
+.dot {
+    stroke: var(--sapGroup_ContentBackground, #fff);
+    stroke-width: 2;
+}
+
+.tooltip {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    pointer-events: none;
+    z-index: 2;
+    padding: 0.375rem 0.625rem;
+    background: var(--sapGroup_ContentBackground, #fff);
+    border: 1px solid var(--sapGroup_ContentBorderColor);
+    border-radius: var(--sapElement_BorderCornerRadius, 0.5rem);
+    box-shadow: var(--sapContent_Shadow1);
+    color: var(--sapTextColor);
+    font-size: var(--sapFontSmallSize, 0.75rem);
+    white-space: nowrap;
+}
+
+.tooltipTitle {
+    margin-bottom: 0.125rem;
+    color: var(--sapContent_LabelColor);
+}
+
+.tooltipRow {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.swatch {
+    display: inline-block;
+    flex: none;
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 2px;
+}
+
+.donutArea {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    justify-content: center;
+}
+
+.donutSvg {
+    height: 100%;
+    max-width: 100%;
+    overflow: visible;
+}
+
+.slice {
+    transition: d 0.15s ease-out;
+    cursor: default;
+}
+
+.donutTotal {
+    fill: var(--sapTextColor);
+    font-size: 24px;
+    font-weight: 600;
+}
+
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.25rem 1rem;
+    margin: 0.5rem 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--sapTextColor);
+    font-size: var(--sapFontSmallSize, 0.75rem);
+}
+
+.legend li {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    transition: opacity 0.15s;
+}
+
+.legendDim {
+    opacity: 0.45;
+}

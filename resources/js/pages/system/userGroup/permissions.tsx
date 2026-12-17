@@ -7,7 +7,7 @@ import { Head, router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/nav-back.js';
 import '@ui5/webcomponents-icons/dist/search.js';
 import { Button, FlexBox, Icon, Input, Text, Title } from '@ui5/webcomponents-react';
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface GroupPermissionRow {
@@ -39,13 +39,15 @@ export default function UserGroupPermissions({ group, permissions }: UserGroupPe
     ];
 
     const [search, setSearch] = useState('');
+    // the field shows each letter at once; filtering and re-rendering the (long) table follow behind
+    const deferredSearch = useDeferredValue(search);
     const filtered = useMemo(() => {
-        const term = search.trim().toLowerCase();
+        const term = deferredSearch.trim().toLowerCase();
         if (!term) return permissions;
         return permissions.filter((row) =>
             [row.permission_id, row.permission_name, row.module ?? '', row.roles].some((value) => value.toLowerCase().includes(term)),
         );
-    }, [permissions, search]);
+    }, [permissions, deferredSearch]);
 
     // Pop-in priority: the permission name identifies the row; the raw key
     // follows, and the description reflows into the pop-in area first.
@@ -84,6 +86,21 @@ export default function UserGroupPermissions({ group, permissions }: UserGroupPe
         },
     ];
 
+    // re-rendered only when the filtered rows change, not on every keystroke
+    const table = useMemo(
+        () => (
+            <FioriResponsiveTable
+                columns={columns}
+                rows={filtered}
+                getRowKey={(row) => row.permission_id}
+                emptyMessage={deferredSearch ? t('noDataFound') : tSystem('groupPermissionsEmpty')}
+            />
+        ),
+        // columns only depend on the translations
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [filtered, deferredSearch, t, tSystem],
+    );
+
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tSystem('groupPermissionsGroupLabel', { name: group.name })} />
@@ -120,12 +137,7 @@ export default function UserGroupPermissions({ group, permissions }: UserGroupPe
                     <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('results', { count: filtered.length })}</Text>
                 </FlexBox>
 
-                <FioriResponsiveTable
-                    columns={columns}
-                    rows={filtered}
-                    getRowKey={(row) => row.permission_id}
-                    emptyMessage={search ? t('noDataFound') : tSystem('groupPermissionsEmpty')}
-                />
+                {table}
             </div>
             <ScrollTopButton />
         </AppLayout>

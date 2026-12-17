@@ -114,21 +114,18 @@ class AttributeFamilyController extends Controller
             ],
             // ตัวเลือก "เริ่มจากเทมเพลต" ของไดอะล็อก "สร้างตามกลุ่มสินค้า" —
             // เหมือน otherFamilies ของ create()/edit() ทุกประการ
-            'otherFamilies' => AttributeFamily::select('id', 'code', 'name')->orderBy('name')->get(),
+            'otherFamilies' => $this->familyOptions(),
         ]);
     }
 
     public function create(): Response
     {
-        $groups = AttributeGroup::select('id', 'code', 'name')->get();
-        $attributes = Attribute::select('id', 'code', 'name', 'type')->whereNotIn('code', self::SYSTEM_ATTRIBUTE_CODES)->get();
-
         return Inertia::render('catalog/attribute-families/create', [
-            'groups' => $groups,
-            'attributes' => $attributes,
+            'groups' => $this->groupOptions(),
+            'attributes' => $this->attributeOptions(),
             // ตัวเลือกให้ปุ่ม "ใช้เทมเพลตจาก..." — ยังไม่มีตัวเองให้ยกเว้น (สินค้า
             // ยังไม่ถูกสร้าง) เลยเอาทุกตระกูลที่มีอยู่แล้วมาให้เลือกได้หมด
-            'otherFamilies' => AttributeFamily::select('id', 'code', 'name')->orderBy('name')->get(),
+            'otherFamilies' => $this->familyOptions(),
         ]);
     }
 
@@ -185,28 +182,16 @@ class AttributeFamilyController extends Controller
 
     public function edit(AttributeFamily $attributeFamily): Response
     {
-        $groups = AttributeGroup::select('id', 'code', 'name')->get();
-        $attributes = Attribute::select('id', 'code', 'name', 'type')->whereNotIn('code', self::SYSTEM_ATTRIBUTE_CODES)->get();
-
-        $familyAttributes = FamilyAttribute::with(['attribute', 'attributeGroup'])
-            ->where('family_id', $attributeFamily->id)
-            ->orderBy('sort_order')
-            ->get();
-
         return Inertia::render('catalog/attribute-families/edit', [
             'family' => $attributeFamily->only(['id', 'code', 'name']),
             'translations' => $attributeFamily->translations()->get()
                 ->mapWithKeys(fn (AttributeFamilyTranslation $t) => [(string) $t->locale_id => $t->label]),
-            'groups' => $groups,
-            'attributes' => $attributes,
-            'familyAttributes' => $familyAttributes,
-            // ตัวเลือกให้ปุ่ม "ใช้เทมเพลตจาก..." — ตระกูลอื่นทั้งหมดยกเว้นตัวเอง
-            // เบาพอจะส่งมาเต็มๆ ได้เลยไม่ต้องมี endpoint ค้นหา/แบ่งหน้าแยก (ระบบนี้
-            // มีตระกูลแอตทริบิวต์อยู่หลักสิบตัวเท่านั้น ต่างจากกลุ่มสินค้าที่มีเป็นร้อย)
-            'otherFamilies' => AttributeFamily::select('id', 'code', 'name')
-                ->where('id', '!=', $attributeFamily->id)
-                ->orderBy('name')
-                ->get(),
+            'groups' => $this->groupOptions(),
+            'attributes' => $this->attributeOptions(),
+            'familyAttributes' => $this->familyAttributeRows($attributeFamily),
+            // ตัวเลือกให้ปุ่ม "ใช้เทมเพลตจาก..." — ตระกูลอื่นทั้งหมดยกเว้นตัวเอง ส่งแค่ id/code/name
+            // (ตอนนี้มีหลายร้อยตระกูล — ถ้าส่งทั้งโมเดลจะติดคำแปลทุกภาษามาด้วย ~1.2 MB)
+            'otherFamilies' => $this->familyOptions($attributeFamily->id),
             'canViewHistory' => auth()->user()?->hasPermission('attribute_families', 'view_history') ?? false,
             'canAssignDefaultFamily' => auth()->user()?->hasPermission('attribute_families', 'assign_default_family') ?? false,
             'canEditCode' => CodeRenameGuard::canEdit('attribute_families', $attributeFamily->code, self::LOCKED_CODES),
@@ -224,15 +209,63 @@ class AttributeFamilyController extends Controller
      */
     public function templatePreview(AttributeFamily $attributeFamily): JsonResponse
     {
-        $familyAttributes = FamilyAttribute::with(['attribute', 'attributeGroup'])
-            ->where('family_id', $attributeFamily->id)
-            ->orderBy('sort_order')
-            ->get();
-
         return response()->json([
             'family' => $attributeFamily->only(['id', 'code', 'name']),
-            'familyAttributes' => $familyAttributes,
+            'familyAttributes' => $this->familyAttributeRows($attributeFamily),
         ]);
+    }
+
+    /*
+     * The create/edit pages and the template preview only read id/code/name(/type) of these.
+     * Sending the models themselves also sent every locale's translations (`$with`), which
+     * made the family edit page ~2 MB and ~2 s.
+     */
+
+    /** @return list<array{id: int, code: string, name: ?string}> */
+    private function groupOptions(): array
+    {
+        return AttributeGroup::select('id', 'code', 'name')->get()
+            ->map(fn (AttributeGroup $g) => ['id' => $g->id, 'code' => $g->code, 'name' => $g->name])
+            ->all();
+    }
+
+    /** @return list<array{id: int, code: string, name: ?string, type: string}> */
+    private function attributeOptions(): array
+    {
+        return Attribute::select('id', 'code', 'name', 'type')->whereNotIn('code', self::SYSTEM_ATTRIBUTE_CODES)->get()
+            ->map(fn (Attribute $a) => ['id' => $a->id, 'code' => $a->code, 'name' => $a->name, 'type' => $a->type])
+            ->all();
+    }
+
+    /** @return list<array{id: int, code: string, name: ?string}> */
+    private function familyOptions(?int $exceptId = null): array
+    {
+        return AttributeFamily::select('id', 'code', 'name')
+            ->when($exceptId, fn ($q) => $q->where('id', '!=', $exceptId))
+            ->orderBy('name')
+            ->get()
+            ->map(fn (AttributeFamily $f) => ['id' => $f->id, 'code' => $f->code, 'name' => $f->name])
+            ->all();
+    }
+
+    /** the family's group → attribute assignments, in their saved order */
+    private function familyAttributeRows(AttributeFamily $family): array
+    {
+        return FamilyAttribute::with(['attribute', 'attributeGroup'])
+            ->where('family_id', $family->id)
+            ->orderBy('sort_order')
+            ->get()
+            ->map(fn (FamilyAttribute $fa) => [
+                'attribute_id' => $fa->attribute_id,
+                'attribute_group_id' => $fa->attribute_group_id,
+                'attribute' => $fa->attribute
+                    ? ['id' => $fa->attribute->id, 'code' => $fa->attribute->code, 'name' => $fa->attribute->name, 'type' => $fa->attribute->type]
+                    : null,
+                'attribute_group' => $fa->attributeGroup
+                    ? ['id' => $fa->attributeGroup->id, 'code' => $fa->attributeGroup->code, 'name' => $fa->attributeGroup->name]
+                    : null,
+            ])
+            ->all();
     }
 
     public function history(AttributeFamily $attributeFamily): JsonResponse

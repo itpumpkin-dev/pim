@@ -91,7 +91,8 @@ export function ClickableThumbnail({
                 }
             }}
         >
-            <img src={src} alt={alt} className={styles.thumb} />
+            {/* table rows: load when scrolled near, decode off the main thread */}
+            <img src={src} alt={alt} className={styles.thumb} loading="lazy" decoding="async" />
         </div>
     );
 }

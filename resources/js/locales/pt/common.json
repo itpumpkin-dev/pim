@@ -1,5 +1,6 @@
 {
     "language": "Language",
+    "loadingData": "Carregando dados…",
     "switchingLanguage": "Alterando idioma…",
     "scrollToTop": "Voltar ao topo",
     "toggleSidebar": "Toggle sidebar",

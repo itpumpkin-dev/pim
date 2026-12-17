@@ -1,12 +1,7 @@
-import '@ui5/webcomponents-fiori/dist/illustrations/NoData.js';
-import '@ui5/webcomponents-fiori/dist/illustrations/NoEntries.js';
-import '@ui5/webcomponents-fiori/dist/illustrations/NoFilterResults.js';
-import '@ui5/webcomponents-fiori/dist/illustrations/NoSearchResults.js';
-import '@ui5/webcomponents-fiori/dist/illustrations/SuccessScreen.js';
 import { IllustratedMessage } from '@ui5/webcomponents-react';
 import { type CSSProperties, type ReactNode } from 'react';
 
-/** the sapIllus illustrations loaded for empty states — import another one above before using it */
+/** the sapIllus illustrations for empty states — loaded on demand (lib/illustrations.ts; add another one there first) */
 export type EmptyIllustrationName = 'NoData' | 'NoEntries' | 'NoFilterResults' | 'NoSearchResults' | 'SuccessScreen';
 
 /**

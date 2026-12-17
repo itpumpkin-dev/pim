@@ -14,8 +14,63 @@
     RewriteCond %{REQUEST_URI} (.+)/$
     RewriteRule ^ %1 [L,R=301]
 
+    # Precompressed build assets (vite.config.js writes a .br and a .gz next to each file):
+    # serve the smallest one the browser accepts. Only with mod_headers, which sets the
+    # Content-Encoding below — without it a compressed file would reach the browser as garbage.
+    <IfModule mod_headers.c>
+        RewriteCond %{HTTP:Accept-Encoding} br
+        RewriteCond %{REQUEST_FILENAME}.br -f
+        RewriteRule ^(build/.+\.(?:js|css|svg|json))$ $1.br [L,E=no-gzip:1,E=no-brotli:1]
+
+        RewriteCond %{HTTP:Accept-Encoding} gzip
+        RewriteCond %{REQUEST_FILENAME}.gz -f
+        RewriteRule ^(build/.+\.(?:js|css|svg|json))$ $1.gz [L,E=no-gzip:1,E=no-brotli:1]
+    </IfModule>
+
     # Send Requests To Front Controller...
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]
+</IfModule>
+
+# ---- Static asset delivery ----
+
+# precompressed files: the original type, plus the encoding they're in
+<IfModule mod_mime.c>
+    RemoveType .br .gz
+    RemoveEncoding .br .gz
+</IfModule>
+<FilesMatch "\.js\.(br|gz)$">
+    ForceType "text/javascript; charset=utf-8"
+</FilesMatch>
+<FilesMatch "\.css\.(br|gz)$">
+    ForceType "text/css; charset=utf-8"
+</FilesMatch>
+<FilesMatch "\.svg\.(br|gz)$">
+    ForceType "image/svg+xml"
+</FilesMatch>
+<FilesMatch "\.json\.(br|gz)$">
+    ForceType "application/json"
+</FilesMatch>
+
+<IfModule mod_headers.c>
+    <FilesMatch "\.(js|css|svg|json)\.br$">
+        Header set Content-Encoding br
+        Header append Vary Accept-Encoding
+    </FilesMatch>
+    <FilesMatch "\.(js|css|svg|json)\.gz$">
+        Header set Content-Encoding gzip
+        Header append Vary Accept-Encoding
+    </FilesMatch>
+
+    # build/assets file names carry a content hash — a changed file gets a new name, so the
+    # browser may keep these for a year without asking again
+    <If "%{REQUEST_URI} =~ m#/build/assets/#">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+</IfModule>
+
+# dynamic responses (pages, Inertia JSON) compressed on the fly where mod_deflate is on
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css text/javascript application/javascript application/json image/svg+xml
 </IfModule>

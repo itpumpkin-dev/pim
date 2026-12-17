@@ -67,7 +67,15 @@ function SwatchPreview({ swatchType, value }: { swatchType: string; value: strin
     }
 
     if (swatchType === 'image') {
-        return <img src={value} alt="" style={{ width: 24, height: 24, objectFit: 'cover', borderRadius: 4, flexShrink: 0 }} />;
+        return (
+            <img
+                src={value}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                style={{ width: 24, height: 24, objectFit: 'cover', borderRadius: 4, flexShrink: 0 }}
+            />
+        );
     }
 
     return null;

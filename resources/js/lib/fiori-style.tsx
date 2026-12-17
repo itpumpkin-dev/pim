@@ -90,9 +90,22 @@ function busySize(size: number | BusySize): BusySize {
     return 'L';
 }
 
-/** Fiori "Busy Indicator" — sized for a component/section, not a full page. */
-export function FioriBusyIndicator({ size = 'M', style, className }: { size?: number | BusySize; style?: CSSProperties; className?: string }) {
-    return <BusyIndicator active delay={0} size={busySize(size)} style={style} className={className} />;
+/**
+ * Fiori "Busy Indicator" (sap.m.BusyIndicator) — sized for a component/section, not a full page.
+ * `text` puts a short status line under the dots, like the sap.m sample's "... something is happening".
+ */
+export function FioriBusyIndicator({
+    size = 'M',
+    text,
+    style,
+    className,
+}: {
+    size?: number | BusySize;
+    text?: string;
+    style?: CSSProperties;
+    className?: string;
+}) {
+    return <BusyIndicator active delay={0} size={busySize(size)} text={text} textPlacement="Bottom" style={style} className={className} />;
 }
 
 /**

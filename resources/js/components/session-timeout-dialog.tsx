@@ -1,7 +1,5 @@
 import { type SharedData } from '@/types';
 import { router, usePage } from '@inertiajs/react';
-import '@ui5/webcomponents-fiori/dist/illustrations/tnt/SessionExpired.js';
-import '@ui5/webcomponents-fiori/dist/illustrations/tnt/SessionExpiring.js';
 import { Bar, Button, Dialog, IllustratedMessage } from '@ui5/webcomponents-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';

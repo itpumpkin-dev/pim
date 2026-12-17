@@ -1,47 +1,40 @@
-import Echo from 'laravel-echo';
-import Pusher from 'pusher-js';
-import { xsrfToken } from '@/lib/csrf';
+// The realtime client (laravel-echo + pusher-js, ~160 KB) is loaded in the background the first time
+// something subscribes, instead of being part of the app's first download. This facade keeps the
+// small API the app uses — private(name).listen(), channel(name).listen(), leave(name) — and
+// forwards to the real client (echo-client.ts) once it has arrived.
+type Client = (typeof import('./echo-client'))['default'];
+type Listener = Parameters<ReturnType<Client['channel']>['listen']>[1];
 
-declare global {
-    interface Window {
-        Pusher: typeof Pusher;
-        Echo: Echo<'pusher'>;
-    }
+let clientPromise: Promise<Client> | null = null;
+const client = () => (clientPromise ??= import('./echo-client').then((m) => m.default));
+
+// leave(name) before the client arrived cancels the subscriptions still waiting for it
+const generation = new Map<string, number>();
+
+function lazyChannel(kind: 'private' | 'channel', name: string) {
+    const gen = generation.get(name) ?? 0;
+    const channel = {
+        listen(event: string, callback: Listener) {
+            client()
+                .then((c) => {
+                    if ((generation.get(name) ?? 0) === gen) c[kind](name).listen(event, callback);
+                })
+                .catch(() => {
+                    // realtime is best-effort: no live updates until the next page load
+                });
+            return channel;
+        },
+    };
+    return channel;
 }
 
-window.Pusher = Pusher;
+const echo = {
+    private: (name: string) => lazyChannel('private', name),
+    channel: (name: string) => lazyChannel('channel', name),
+    leave(name: string) {
+        generation.set(name, (generation.get(name) ?? 0) + 1);
+        clientPromise?.then((c) => c.leave(name)).catch(() => {});
+    },
+};
 
-window.Echo = new Echo({
-    broadcaster: 'pusher',
-    key: import.meta.env.VITE_PUSHER_APP_KEY,
-    cluster: import.meta.env.VITE_PUSHER_APP_CLUSTER,
-    forceTLS: true,
-    // Session-cookie auth (this app has no Sanctum/API token layer), so the
-    // private-channel auth request is authenticated the same way every other
-    // same-origin request is: via the session cookie + XSRF-TOKEN header.
-    authorizer: (channel: { name: string }) => ({
-        authorize: (socketId: string, callback: (error: boolean, data?: unknown) => void) => {
-            fetch('/broadcasting/auth', {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
-                    'X-XSRF-TOKEN': xsrfToken(),
-                },
-                body: JSON.stringify({ socket_id: socketId, channel_name: channel.name }),
-            })
-                .then((response) => {
-                    if (!response.ok) {
-                        throw new Error(`Broadcast auth failed with status ${response.status}`);
-                    }
-
-                    return response.json();
-                })
-                .then((data) => callback(false, data))
-                .catch((error) => callback(true, error));
-        },
-    }),
-});
-
-export default window.Echo;
+export default echo;

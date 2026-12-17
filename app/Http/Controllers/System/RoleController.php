@@ -59,7 +59,7 @@ class RoleController extends Controller
         return Inertia::render('system/role/create', [
             // Prefills the Code field; the admin may replace it.
             'suggestedCode' => CodeGenerator::sequential('roles', 'role'),
-            'catalog' => (new PermissionCatalog())->getCatalog(),
+            'catalog' => (new PermissionCatalog)->getCatalog(),
             'users' => $this->userOptions(),
             'shops' => $this->shopOptions(),
             ...$this->attributeAccessProps(),
@@ -105,11 +105,16 @@ class RoleController extends Controller
             ->pluck('attribute_id')
             ->unique();
 
+        // plain id/code/name(/platform) rows — the models would also carry every locale's
+        // translations, which made the role pages ~750 KB heavier
+        $named = fn ($m) => ['id' => $m->id, 'code' => $m->code, 'name' => $m->name];
+
         return [
-            'attributeGroups' => AttributeGroup::whereNull('platform')->orderBy('name')->get(['id', 'code', 'name']),
-            'platformAttributeGroups' => AttributeGroup::whereNotNull('platform')->orderBy('name')->get(['id', 'code', 'name', 'platform']),
-            'attributes' => Attribute::whereNotIn('id', $platformAttributeIds)->orderBy('name')->get(['id', 'code', 'name']),
-            'platformAttributes' => Attribute::whereIn('id', $platformAttributeIds)->orderBy('name')->get(['id', 'code', 'name']),
+            'attributeGroups' => AttributeGroup::whereNull('platform')->orderBy('name')->get(['id', 'code', 'name'])->map($named),
+            'platformAttributeGroups' => AttributeGroup::whereNotNull('platform')->orderBy('name')->get(['id', 'code', 'name', 'platform'])
+                ->map(fn (AttributeGroup $g) => $named($g) + ['platform' => $g->platform]),
+            'attributes' => Attribute::whereNotIn('id', $platformAttributeIds)->orderBy('name')->get(['id', 'code', 'name'])->map($named),
+            'platformAttributes' => Attribute::whereIn('id', $platformAttributeIds)->orderBy('name')->get(['id', 'code', 'name'])->map($named),
         ];
     }
 
@@ -130,13 +135,13 @@ class RoleController extends Controller
 
         $permissions = $request->input('permissions', []);
         $this->savePermissions($role, $permissions);
-        if (!empty($permissions)) {
+        if (! empty($permissions)) {
             AuditLog::record('permissions_granted', $role, null, $permissions);
         }
 
         $userIds = $request->input('users', []);
         $role->users()->sync($userIds);
-        if (!empty($userIds)) {
+        if (! empty($userIds)) {
             AuditLog::record('users_assigned', $role, null, ['user_ids' => $userIds]);
             SessionInvalidator::usersExceptCurrentActor($userIds);
         }
@@ -153,7 +158,7 @@ class RoleController extends Controller
 
         return Inertia::render('system/role/edit', [
             'canEditCode' => CodeRenameGuard::canEdit('roles'),
-            'catalog' => (new PermissionCatalog())->getCatalog(),
+            'catalog' => (new PermissionCatalog)->getCatalog(),
             'users' => $this->userOptions(),
             'shops' => $this->shopOptions(),
             'role' => [
@@ -188,7 +193,7 @@ class RoleController extends Controller
         // any of the changes below are applied.
         $previouslyAffectedUserIds = SessionInvalidator::roleUserIds($role);
 
-        if ($request->boolean('is_guest') && !$role->is_guest) {
+        if ($request->boolean('is_guest') && ! $role->is_guest) {
             $this->clearOtherGuestRoles($role->id);
         }
 
