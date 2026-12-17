@@ -1,4 +1,6 @@
-@import url('https://fonts.bunny.net/css?family=roboto:300,400,500,700,900|sarabun:300,400,500,600,700,800');
+/* UI5's "72" typeface, self-hosted (Roboto/Sarabun come from the <link> in app.blade.php — not
+   @import-ed here, which would chain a render-blocking request behind this stylesheet) */
+@import './ui5-fonts.css';
 
 *,
 *::before,

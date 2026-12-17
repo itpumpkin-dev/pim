@@ -1,6 +1,7 @@
 import { FioriHeroBanner } from '@/components/fiori-hero-banner';
 import { SmartTable, type SmartTableExportFormat } from '@/components/list-report/smart-table';
 import { AreaTrendChart, DonutChart } from '@/components/lite-charts';
+import { ThumbImage } from '@/components/thumb-image';
 import AppLayout from '@/layouts/app-layout';
 import { downloadCsv } from '@/lib/csv';
 import { FioriStatus, type FioriTone } from '@/lib/fiori-style';
@@ -486,7 +487,8 @@ export default function Dashboard({
                                     minWidth: '14rem',
                                     render: (product) => (
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                                            <img
+                                            <ThumbImage
+                                                displaySize={36}
                                                 src={product.image ?? `https://images.dcpumpkin.com/images/product/500/${product.sku}.jpg`}
                                                 alt={product.name}
                                                 onError={(event) => {

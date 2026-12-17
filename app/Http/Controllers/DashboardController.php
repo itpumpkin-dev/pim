@@ -75,9 +75,13 @@ class DashboardController extends Controller
         $productStat = self::EMPTY_STAT;
         if ($canProducts) {
             $productQuery = $productIdsInCategory !== null ? Product::whereIn('id', $productIdsInCategory) : Product::query();
-            $productStat = $this->cachedStat('product:' . ($categoryId ?? 'all'), $productQuery);
-            $topViewed = $this->cacheRemember('topViewed:' . ($categoryId ?? 'all') . ':' . app()->getLocale(), fn () => $this->topViewedProducts($productIdsInCategory));
-            $categoryOptions = $this->cacheRemember('categoryOptions', fn () => Category::whereHas('products')->orderBy('name')->get(['id', 'name']));
+            $productStat = $this->cachedStat('product:'.($categoryId ?? 'all'), $productQuery);
+            $topViewed = $this->cacheRemember('topViewed:'.($categoryId ?? 'all').':'.app()->getLocale(), fn () => $this->topViewedProducts($productIdsInCategory));
+            // id + name per locale only — the models themselves carry every translation (Category::$with), ~0.5 MB
+            $categoryOptions = $this->cacheRemember('categoryOptions:'.app()->getLocale(), fn () => Category::whereHas('products')->orderBy('name')->get(['id', 'name'])
+                ->map(fn (Category $category) => ['id' => $category->id, 'name' => $category->name])
+                ->values()
+                ->all());
             $lowStockCount = $this->cacheRemember('lowStock', fn () => $this->lowStockCount());
             $categoryPieChart = $this->categoryPieChart($this->cacheRemember('chart:categoryPie:counts', fn () => $this->categoryPieCounts()));
         }
@@ -183,7 +187,7 @@ class DashboardController extends Controller
         $minStockId = Attribute::idForCode('min_stock');
         $currentStockId = Attribute::idForCode('current_stock');
 
-        if (!$minStockId || !$currentStockId) {
+        if (! $minStockId || ! $currentStockId) {
             return 0;
         }
 
@@ -237,7 +241,7 @@ class DashboardController extends Controller
      * Category distribution pie chart, labelled in the current UI locale via
      * Category's translated `name` accessor.
      *
-     * @param array<int, int> $counts category id => product count
+     * @param  array<int, int>  $counts  category id => product count
      */
     private function categoryPieChart(array $counts): array
     {
@@ -272,7 +276,7 @@ class DashboardController extends Controller
         return $topViewedCounts
             ->map(function ($row) use ($mappedById) {
                 $product = $mappedById->get($row->product_id);
-                if (!$product) {
+                if (! $product) {
                     return null;
                 }
 

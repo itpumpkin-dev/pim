@@ -3,13 +3,33 @@
 namespace App\Http\Middleware;
 
 use App\Models\Locale;
+use Closure;
 use Illuminate\Foundation\Inspiring;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Middleware;
+use Symfony\Component\HttpFoundation\Response;
 
 class HandleInertiaRequests extends Middleware
 {
+    /**
+     * Inertia's JSON page responses go out with Thai (and every other non-ASCII) text as is instead
+     * of \uXXXX escapes — a Thai character is 3 bytes in UTF-8 but 6 escaped, so product data shrinks
+     * by about a third (≈10% after gzip) and the browser has less to parse. The first, full-HTML
+     * load is left alone: its JSON sits in a <script> tag, where the default escaping is the safe one.
+     */
+    public function handle(Request $request, Closure $next): Response
+    {
+        $response = parent::handle($request, $next);
+
+        if ($response instanceof JsonResponse && $response->headers->has('X-Inertia')) {
+            $response->setEncodingOptions($response->getEncodingOptions() | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        }
+
+        return $response;
+    }
+
     /**
      * The root template that's loaded on the first page visit.
      *

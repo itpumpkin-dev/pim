@@ -3,6 +3,7 @@ import { Avatar } from '@ui5/webcomponents-react';
 import { type CSSProperties } from 'react';
 
 import styles from './avatar.module.css';
+import { ThumbImage } from './thumb-image';
 
 /**
  * A product's thumbnail as sap.m.Avatar shows a product (sap.m.sample.Avatar): a square with a
@@ -11,7 +12,7 @@ import styles from './avatar.module.css';
 export function ProductAvatar({ src, alt = '', style }: { src?: string | null; alt?: string; style?: CSSProperties }) {
     return src ? (
         <Avatar shape="Square" size="XS" className={`${styles.product} ${styles.bordered}`} style={style} accessibleName={alt || undefined}>
-            <img src={src} alt={alt} loading="lazy" />
+            <ThumbImage src={src} alt={alt} displaySize={32} />
         </Avatar>
     ) : (
         <Avatar

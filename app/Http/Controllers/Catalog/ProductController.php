@@ -64,6 +64,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -76,6 +77,9 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class ProductController extends Controller
 {
     use HasVersionHistory;
+
+    /** page sizes offered by the missing-translations report (the 2nd is the default) */
+    private const MISSING_TRANSLATIONS_PER_PAGE = [25, 50, 100, 250];
 
     // ตั้งให้ตรงกับเพดาน main_images ของ TikTok เอง (9 รูป แต่ 1 ช่องถือเป็นรูป
     // "main" โดยปริยายในหน้า UI ของ marketplace ส่วนใหญ่) — บังคับตรงนี้ตั้งแต่
@@ -382,7 +386,10 @@ class ProductController extends Controller
                 'category_id' => $request->input('category_id', ''),
                 'category_name' => $request->input('category_name', ''),
             ],
-            'families' => fn () => AttributeFamily::cachedList(),
+            // id/code/name only: the cached models also carry their translation rows (~350 KB for ~900 families)
+            'families' => fn () => AttributeFamily::cachedList()
+                ->map(fn (AttributeFamily $family) => ['id' => $family->id, 'code' => $family->code, 'name' => $family->name])
+                ->values(),
             'attributes' => fn () => $allAttributes->map(fn (Attribute $attribute) => [
                 'id' => $attribute->id,
                 'code' => $attribute->code,
@@ -530,7 +537,7 @@ class ProductController extends Controller
      * (เป็นแค่ placeholder) ดังนั้น locale ที่ยังไม่ถูกแตะเลยจะอ่านได้ว่า
      * "= SKU" ไม่ใช่ค่าว่างเปล่าจริงๆ
      */
-    public function missingTranslations(): Response
+    public function missingTranslations(Request $request): Response
     {
         $locales = Locale::active();
         $localeIds = $locales->pluck('id')->all();
@@ -546,176 +553,218 @@ class ProductController extends Controller
         $attributesById = $localeBasedAttributes->keyBy('id');
         $localeBasedAttributeIds = $localeBasedAttributes->pluck('id')->all();
 
-        // ใช้แถวดิบ (toBase) แทน hydrate เป็น Product model ทีละหมื่นตัว +
-        // eager-load family — ตรงนี้ต้องการแค่ 4 คอลัมน์ ส่วนชื่อ family
-        // resolve จาก map เล็กๆ ด้านล่างแทน (จำนวน family น้อยกว่า product มาก)
-        $products = Product::query()
-            ->orderBy('sku')
-            ->toBase()
-            ->get(['id', 'sku', 'family_id', 'enabled']);
-        $familyNamesById = AttributeFamily::query()->get(['id', 'code', 'name'])
-            ->mapWithKeys(fn ($family) => [$family->id => $family->name ?: $family->code])
-            ->all();
+        // The report scans every product's locale-based values (~1 s); kept for a couple of minutes so
+        // paging and searching through it don't redo that. Per UI locale: family names are translated.
+        // Translations themselves are queued jobs, so a report a minute or two old is still current.
+        [$rows, $totalProducts] = Cache::remember(
+            'product_translations.missing:'.app()->getLocale(),
+            now()->addMinutes(2),
+            function () use ($localeIds, $localeList, $nameAttributeId, $thaiLocaleId, $attributesById, $localeBasedAttributeIds) {
+                // ใช้แถวดิบ (toBase) แทน hydrate เป็น Product model ทีละหมื่นตัว +
+                // eager-load family — ตรงนี้ต้องการแค่ 4 คอลัมน์ ส่วนชื่อ family
+                // resolve จาก map เล็กๆ ด้านล่างแทน (จำนวน family น้อยกว่า product มาก)
+                $products = Product::query()
+                    ->orderBy('sku')
+                    ->toBase()
+                    ->get(['id', 'sku', 'family_id', 'enabled']);
+                $familyNamesById = AttributeFamily::query()->get(['id', 'code', 'name'])
+                    ->mapWithKeys(fn ($family) => [$family->id => $family->name ?: $family->code])
+                    ->all();
 
-        // จำกัดเฉพาะ locale-based attribute ที่ถูก assign ให้กับ family ของ
-        // product นั้นจริงๆ — ใช้แหล่งข้อมูลเดียวกับที่ edit() ใช้จัดกลุ่ม
-        // แท็บ attribute เลยไม่มีทางที่รายงานนี้จะไปเตือนฟิลด์ที่หน้า Edit
-        // ของ product เองไม่มีที่ให้แสดง/แก้ได้ ส่วน family ที่ไม่มีแถว
-        // FamilyAttribute เลยสักแถว จะ fallback ไปใช้ทุก locale-based
-        // attribute แทน เหมือนกับ fallback "ไม่มีการ assign -> โชว์ system
-        // attribute ทั้งหมด" ของ edit()
-        $familyAttributeIdsByFamily = FamilyAttribute::whereIn('attribute_id', $localeBasedAttributeIds)
-            ->get(['family_id', 'attribute_id'])
-            ->groupBy('family_id')
-            ->map(fn ($rows) => $rows->pluck('attribute_id')->all());
-        $familiesWithAnyAssignment = FamilyAttribute::pluck('family_id')->unique()->all();
+                // จำกัดเฉพาะ locale-based attribute ที่ถูก assign ให้กับ family ของ
+                // product นั้นจริงๆ — ใช้แหล่งข้อมูลเดียวกับที่ edit() ใช้จัดกลุ่ม
+                // แท็บ attribute เลยไม่มีทางที่รายงานนี้จะไปเตือนฟิลด์ที่หน้า Edit
+                // ของ product เองไม่มีที่ให้แสดง/แก้ได้ ส่วน family ที่ไม่มีแถว
+                // FamilyAttribute เลยสักแถว จะ fallback ไปใช้ทุก locale-based
+                // attribute แทน เหมือนกับ fallback "ไม่มีการ assign -> โชว์ system
+                // attribute ทั้งหมด" ของ edit()
+                $familyAttributeIdsByFamily = FamilyAttribute::whereIn('attribute_id', $localeBasedAttributeIds)
+                    ->get(['family_id', 'attribute_id'])
+                    ->groupBy('family_id')
+                    ->map(fn ($rows) => $rows->pluck('attribute_id')->all());
+                $familiesWithAnyAssignment = FamilyAttribute::pluck('family_id')->unique()->all();
 
-        // จัดกลุ่มตาม product แล้วก็ attribute — ตั้งใจให้ sparse เพราะ
-        // attribute แบบ locale-based ทั้ง 17 ตัวของ catalog นี้ ส่วนใหญ่ถูกใช้
-        // จริงแค่ไม่กี่ product (หรือแค่ตัวเดียว) การสร้างจากแถวที่มีอยู่จริง
-        // (แทนที่จะไล่เช็คทั้ง 17 attribute x 3 locale ของทุก product แบบ
-        // เหมารวม) จึงตรงกับสภาพข้อมูลจริงและทำให้ loop ด้านล่างเร็วขึ้นด้วย
-        // ใช้แถวดิบจาก query-builder (stdClass) ไม่ใช่ hydrate เป็น model
-        // ProductValue เพราะตรงนี้ไม่ต้องการอะไรมากไปกว่า 4 คอลัมน์ดิบๆ —
-        // ตอน boot ของ Eloquent model แต่ละแถว (casts, accessors, event
-        // machinery) คือตัวกินเวลาหลักของหน้านี้ตอนมีเป็นหมื่นแถว
-        //
-        // รวมแถวที่ locale_id เป็น NULL ด้วย (จัดไว้ใต้ key 'global' ด้านล่าง)
-        // — ดู docblock ของ foldGlobalValueIntoThai() ว่าทำไมแถวพวกนี้ถึงไม่ใช่
-        // "ไม่มี locale" จริงๆ และถ้าข้ามแถวพวกนี้ไป จะทำให้ฟิลด์ที่ bulk-import
-        // มา เช่น spec_specifications ไม่โผล่ในรายงานนี้เลย ทั้งที่ไม่เคยถูก
-        // แยกเป็น EN/ZH เลยสักครั้ง
-        $rowsByProductAttribute = [];
-        if (! empty($localeBasedAttributeIds)) {
-            foreach (
-                DB::table('product_values')
-                    ->whereIn('attribute_id', $localeBasedAttributeIds)
-                    ->whereNull('channel_id')
-                    ->where(fn ($query) => $query->whereIn('locale_id', $localeIds)->orWhereNull('locale_id'))
-                    ->select('product_id', 'attribute_id', 'locale_id', 'value')
-                    ->cursor() as $value
-            ) {
-                // attribute เดียวกันอาจมีหลายแถวตอนนี้ (คนละ attribute_group_id —
-                // ดู migration 2026_09_23_000001_add_attribute_group_id_to_product_values_table)
-                // รายงานนี้สนใจแค่ระดับ attribute ไม่ได้แยกราย group placement
-                // (ไม่งั้นต้องรื้อ UI ของรายงานใหม่ทั้งหมด) — ถือว่า "มีเนื้อหาใน
-                // ภาษานี้แล้ว" ถ้า placement ไหนก็ได้มีค่าจริง ไม่ใช่ทับกันแบบสุ่ม
-                // ตามลำดับที่ query คืนมา (ซึ่งจะซ่อนเนื้อหาจริงของอีก placement
-                // แบบไม่แน่นอนว่าเมื่อไหร่)
+                // จัดกลุ่มตาม product แล้วก็ attribute — ตั้งใจให้ sparse เพราะ
+                // attribute แบบ locale-based ทั้ง 17 ตัวของ catalog นี้ ส่วนใหญ่ถูกใช้
+                // จริงแค่ไม่กี่ product (หรือแค่ตัวเดียว) การสร้างจากแถวที่มีอยู่จริง
+                // (แทนที่จะไล่เช็คทั้ง 17 attribute x 3 locale ของทุก product แบบ
+                // เหมารวม) จึงตรงกับสภาพข้อมูลจริงและทำให้ loop ด้านล่างเร็วขึ้นด้วย
+                // ใช้แถวดิบจาก query-builder (stdClass) ไม่ใช่ hydrate เป็น model
+                // ProductValue เพราะตรงนี้ไม่ต้องการอะไรมากไปกว่า 4 คอลัมน์ดิบๆ —
+                // ตอน boot ของ Eloquent model แต่ละแถว (casts, accessors, event
+                // machinery) คือตัวกินเวลาหลักของหน้านี้ตอนมีเป็นหมื่นแถว
                 //
-                // เก็บแค่ "ลายนิ้วมือ" ของค่าไว้ ไม่ใช่ข้อความเต็ม — ค่าพวก
-                // spec_* / warranty_* เป็น HTML ยาวๆ เป็นหมื่นแถว ถ้าเก็บทั้งก้อน
-                // ใน array นี้จะกิน memory เกิน memory_limit (128MB) จน 500
-                // การเช็คด้านล่างต้องการแค่ (1) ว่างหรือไม่ (2) ค่าเท่ากับ
-                // locale อื่นเป๊ะๆ หรือไม่ และ (3) เฉพาะ pname: เท่ากับ SKU
-                // หรือไม่ — เลยเก็บ pname เป็นข้อความ trim แล้ว (สั้น) ส่วนตัว
-                // อื่นเก็บเป็น md5 ของข้อความ trim แล้ว ('' ถ้าว่าง)
-                $trimmed = trim((string) $value->value);
-                $fingerprint = ($trimmed === '' || (int) $value->attribute_id === $nameAttributeId) ? $trimmed : md5($trimmed);
+                // รวมแถวที่ locale_id เป็น NULL ด้วย (จัดไว้ใต้ key 'global' ด้านล่าง)
+                // — ดู docblock ของ foldGlobalValueIntoThai() ว่าทำไมแถวพวกนี้ถึงไม่ใช่
+                // "ไม่มี locale" จริงๆ และถ้าข้ามแถวพวกนี้ไป จะทำให้ฟิลด์ที่ bulk-import
+                // มา เช่น spec_specifications ไม่โผล่ในรายงานนี้เลย ทั้งที่ไม่เคยถูก
+                // แยกเป็น EN/ZH เลยสักครั้ง
+                $rowsByProductAttribute = [];
+                if (! empty($localeBasedAttributeIds)) {
+                    foreach (
+                        DB::table('product_values')
+                            ->whereIn('attribute_id', $localeBasedAttributeIds)
+                            ->whereNull('channel_id')
+                            ->where(fn ($query) => $query->whereIn('locale_id', $localeIds)->orWhereNull('locale_id'))
+                            ->select('product_id', 'attribute_id', 'locale_id', 'value')
+                            ->cursor() as $value
+                    ) {
+                        // attribute เดียวกันอาจมีหลายแถวตอนนี้ (คนละ attribute_group_id —
+                        // ดู migration 2026_09_23_000001_add_attribute_group_id_to_product_values_table)
+                        // รายงานนี้สนใจแค่ระดับ attribute ไม่ได้แยกราย group placement
+                        // (ไม่งั้นต้องรื้อ UI ของรายงานใหม่ทั้งหมด) — ถือว่า "มีเนื้อหาใน
+                        // ภาษานี้แล้ว" ถ้า placement ไหนก็ได้มีค่าจริง ไม่ใช่ทับกันแบบสุ่ม
+                        // ตามลำดับที่ query คืนมา (ซึ่งจะซ่อนเนื้อหาจริงของอีก placement
+                        // แบบไม่แน่นอนว่าเมื่อไหร่)
+                        //
+                        // เก็บแค่ "ลายนิ้วมือ" ของค่าไว้ ไม่ใช่ข้อความเต็ม — ค่าพวก
+                        // spec_* / warranty_* เป็น HTML ยาวๆ เป็นหมื่นแถว ถ้าเก็บทั้งก้อน
+                        // ใน array นี้จะกิน memory เกิน memory_limit (128MB) จน 500
+                        // การเช็คด้านล่างต้องการแค่ (1) ว่างหรือไม่ (2) ค่าเท่ากับ
+                        // locale อื่นเป๊ะๆ หรือไม่ และ (3) เฉพาะ pname: เท่ากับ SKU
+                        // หรือไม่ — เลยเก็บ pname เป็นข้อความ trim แล้ว (สั้น) ส่วนตัว
+                        // อื่นเก็บเป็น md5 ของข้อความ trim แล้ว ('' ถ้าว่าง)
+                        $trimmed = trim((string) $value->value);
+                        $fingerprint = ($trimmed === '' || (int) $value->attribute_id === $nameAttributeId) ? $trimmed : md5($trimmed);
 
-                $key = $value->locale_id ?? 'global';
-                $existing = $rowsByProductAttribute[$value->product_id][$value->attribute_id][$key] ?? null;
-                if ($existing === null || $existing === '') {
-                    $rowsByProductAttribute[$value->product_id][$value->attribute_id][$key] = $fingerprint;
-                }
-            }
-        }
-
-        // attribute id ที่เกี่ยวข้องขึ้นอยู่กับ family_id เท่านั้น และ catalog
-        // นี้มีจำนวน family ที่ต่างกันน้อยกว่าจำนวน product เยอะมาก เลย
-        // resolve แค่ครั้งเดียวต่อ family แล้ว cache ไว้ตรงนี้ แทนที่จะกรอง
-        // list attribute ใหม่ทุกครั้งสำหรับแต่ละ product ด้านล่าง
-        $applicableAttributeIdsByFamily = [];
-
-        $rows = [];
-        foreach ($products as $product) {
-            $familyId = $product->family_id;
-            if (! array_key_exists($familyId, $applicableAttributeIdsByFamily)) {
-                $ids = $familyAttributeIdsByFamily->get($familyId);
-                if ($ids === null) {
-                    $ids = in_array($familyId, $familiesWithAnyAssignment, true) ? [] : $localeBasedAttributeIds;
-                }
-                $applicableAttributeIdsByFamily[$familyId] = array_flip($ids);
-            }
-            $applicableAttributeIds = $applicableAttributeIdsByFamily[$familyId];
-
-            if (empty($applicableAttributeIds)) {
-                continue;
-            }
-
-            $missingAttributesByLocaleId = [];
-            $productRows = $rowsByProductAttribute[$product->id] ?? [];
-
-            // pname ถูกเช็คเสมอ ต่อให้ไม่มีแถวเลยก็ตาม — เพราะ placeholder
-            // "ยังเป็นแค่ SKU" (Product::applySmartDefaults()) หมายความว่า
-            // product ที่ไม่เคยถูกตั้งชื่อในภาษาไหนเลย คือเคสที่รายงานนี้
-            // ต้องการโชว์ให้เห็นมากที่สุด ต่างจาก locale-based attribute
-            // ตัวอื่นๆ ด้านล่างที่ไม่ได้เป็นแบบนี้
-            if (isset($applicableAttributeIds[$nameAttributeId])) {
-                $this->collectMissingLocalesForAttribute(
-                    $attributesById[$nameAttributeId],
-                    $this->foldGlobalValueIntoThai($productRows[$nameAttributeId] ?? [], $thaiLocaleId),
-                    $localeList,
-                    $product->sku,
-                    isNameAttribute: true,
-                    requireSource: false,
-                    thaiLocaleId: $thaiLocaleId,
-                    missingAttributesByLocaleId: $missingAttributesByLocaleId,
-                );
-            }
-
-            // ส่วน locale-based attribute ตัวอื่นๆ: จะพิจารณาก็ต่อเมื่อมี
-            // แถวอยู่จริงอย่างน้อยหนึ่งแถว (attribute ที่ไม่มีแถวเลยของ
-            // product นี้ แปลว่าไม่เคยถูกกรอกในภาษาไหนเลย — นั่นคือขาดเนื้อหา
-            // ไม่ใช่ปัญหาการแปล) และจะถูกเตือนก็ต่อเมื่อมีอย่างน้อยหนึ่ง
-            // locale ที่มีข้อความจริงให้แปลออกไปได้ (requireSource) — ไม่งั้น
-            // ก็เป็นเคส "ไม่มีอะไรให้แปล" เหมือนกัน แค่กระจายไปทุก locale
-            // แทนที่จะไม่มีเลยสักตัว
-            foreach ($productRows as $attributeId => $valuesByLocale) {
-                if ($attributeId === $nameAttributeId || ! isset($applicableAttributeIds[$attributeId])) {
-                    continue;
+                        $key = $value->locale_id ?? 'global';
+                        $existing = $rowsByProductAttribute[$value->product_id][$value->attribute_id][$key] ?? null;
+                        if ($existing === null || $existing === '') {
+                            $rowsByProductAttribute[$value->product_id][$value->attribute_id][$key] = $fingerprint;
+                        }
+                    }
                 }
 
-                $this->collectMissingLocalesForAttribute(
-                    $attributesById[$attributeId],
-                    $this->foldGlobalValueIntoThai($valuesByLocale, $thaiLocaleId),
-                    $localeList,
-                    $product->sku,
-                    isNameAttribute: false,
-                    requireSource: true,
-                    thaiLocaleId: $thaiLocaleId,
-                    missingAttributesByLocaleId: $missingAttributesByLocaleId,
-                );
-            }
+                // attribute id ที่เกี่ยวข้องขึ้นอยู่กับ family_id เท่านั้น และ catalog
+                // นี้มีจำนวน family ที่ต่างกันน้อยกว่าจำนวน product เยอะมาก เลย
+                // resolve แค่ครั้งเดียวต่อ family แล้ว cache ไว้ตรงนี้ แทนที่จะกรอง
+                // list attribute ใหม่ทุกครั้งสำหรับแต่ละ product ด้านล่าง
+                $applicableAttributeIdsByFamily = [];
 
-            if (empty($missingAttributesByLocaleId)) {
-                continue;
-            }
+                $rows = [];
+                foreach ($products as $product) {
+                    $familyId = $product->family_id;
+                    if (! array_key_exists($familyId, $applicableAttributeIdsByFamily)) {
+                        $ids = $familyAttributeIdsByFamily->get($familyId);
+                        if ($ids === null) {
+                            $ids = in_array($familyId, $familiesWithAnyAssignment, true) ? [] : $localeBasedAttributeIds;
+                        }
+                        $applicableAttributeIdsByFamily[$familyId] = array_flip($ids);
+                    }
+                    $applicableAttributeIds = $applicableAttributeIdsByFamily[$familyId];
 
-            // ส่งแค่ id ของ locale/attribute ต่อแถว — ตัว descriptor เต็มๆ
-            // (code, name, display_name) ส่งครั้งเดียวผ่าน props `locales` /
-            // `attributes` ไม่งั้น payload JSON จะซ้ำ object เดิมเป็นหมื่นครั้ง
-            $missingLocales = [];
-            foreach ($localeList as $locale) {
-                if (! empty($missingAttributesByLocaleId[$locale['id']])) {
-                    $missingLocales[] = ['locale_id' => $locale['id'], 'attribute_ids' => $missingAttributesByLocaleId[$locale['id']]];
+                    if (empty($applicableAttributeIds)) {
+                        continue;
+                    }
+
+                    $missingAttributesByLocaleId = [];
+                    $productRows = $rowsByProductAttribute[$product->id] ?? [];
+
+                    // pname ถูกเช็คเสมอ ต่อให้ไม่มีแถวเลยก็ตาม — เพราะ placeholder
+                    // "ยังเป็นแค่ SKU" (Product::applySmartDefaults()) หมายความว่า
+                    // product ที่ไม่เคยถูกตั้งชื่อในภาษาไหนเลย คือเคสที่รายงานนี้
+                    // ต้องการโชว์ให้เห็นมากที่สุด ต่างจาก locale-based attribute
+                    // ตัวอื่นๆ ด้านล่างที่ไม่ได้เป็นแบบนี้
+                    if (isset($applicableAttributeIds[$nameAttributeId])) {
+                        $this->collectMissingLocalesForAttribute(
+                            $attributesById[$nameAttributeId],
+                            $this->foldGlobalValueIntoThai($productRows[$nameAttributeId] ?? [], $thaiLocaleId),
+                            $localeList,
+                            $product->sku,
+                            isNameAttribute: true,
+                            requireSource: false,
+                            thaiLocaleId: $thaiLocaleId,
+                            missingAttributesByLocaleId: $missingAttributesByLocaleId,
+                        );
+                    }
+
+                    // ส่วน locale-based attribute ตัวอื่นๆ: จะพิจารณาก็ต่อเมื่อมี
+                    // แถวอยู่จริงอย่างน้อยหนึ่งแถว (attribute ที่ไม่มีแถวเลยของ
+                    // product นี้ แปลว่าไม่เคยถูกกรอกในภาษาไหนเลย — นั่นคือขาดเนื้อหา
+                    // ไม่ใช่ปัญหาการแปล) และจะถูกเตือนก็ต่อเมื่อมีอย่างน้อยหนึ่ง
+                    // locale ที่มีข้อความจริงให้แปลออกไปได้ (requireSource) — ไม่งั้น
+                    // ก็เป็นเคส "ไม่มีอะไรให้แปล" เหมือนกัน แค่กระจายไปทุก locale
+                    // แทนที่จะไม่มีเลยสักตัว
+                    foreach ($productRows as $attributeId => $valuesByLocale) {
+                        if ($attributeId === $nameAttributeId || ! isset($applicableAttributeIds[$attributeId])) {
+                            continue;
+                        }
+
+                        $this->collectMissingLocalesForAttribute(
+                            $attributesById[$attributeId],
+                            $this->foldGlobalValueIntoThai($valuesByLocale, $thaiLocaleId),
+                            $localeList,
+                            $product->sku,
+                            isNameAttribute: false,
+                            requireSource: true,
+                            thaiLocaleId: $thaiLocaleId,
+                            missingAttributesByLocaleId: $missingAttributesByLocaleId,
+                        );
+                    }
+
+                    if (empty($missingAttributesByLocaleId)) {
+                        continue;
+                    }
+
+                    // ส่งแค่ id ของ locale/attribute ต่อแถว — ตัว descriptor เต็มๆ
+                    // (code, name, display_name) ส่งครั้งเดียวผ่าน props `locales` /
+                    // `attributes` ไม่งั้น payload JSON จะซ้ำ object เดิมเป็นหมื่นครั้ง
+                    $missingLocales = [];
+                    foreach ($localeList as $locale) {
+                        if (! empty($missingAttributesByLocaleId[$locale['id']])) {
+                            $missingLocales[] = ['locale_id' => $locale['id'], 'attribute_ids' => $missingAttributesByLocaleId[$locale['id']]];
+                        }
+                    }
+
+                    $rows[] = [
+                        'id' => $product->id,
+                        'sku' => $product->sku,
+                        'family' => $familyNamesById[$familyId] ?? null,
+                        'enabled' => (bool) $product->enabled,
+                        'missing_locales' => $missingLocales,
+                    ];
+                }
+
+                return [$rows, $products->count()];
+            },
+        );
+
+        // Searched and paged here, not in the browser: the full list runs to ~20k rows (≈5 MB of JSON),
+        // and only one page of it is ever on screen.
+        $search = trim((string) $request->input('search', ''));
+        $filteredRows = $search === ''
+            ? $rows
+            : array_values(array_filter($rows, fn (array $row) => mb_stripos($row['sku'], $search) !== false
+                || ($row['family'] !== null && mb_stripos((string) $row['family'], $search) !== false)));
+        $perPage = in_array((int) $request->input('per_page'), self::MISSING_TRANSLATIONS_PER_PAGE, true)
+            ? (int) $request->input('per_page')
+            : self::MISSING_TRANSLATIONS_PER_PAGE[1];
+        $lastPage = max(1, (int) ceil(count($filteredRows) / $perPage));
+        $page = min(max(1, (int) $request->input('page', 1)), $lastPage);
+
+        $pageRows = array_slice($filteredRows, ($page - 1) * $perPage, $perPage);
+        // nearly every attribute is locale-based (700+): describe only the ones this page's rows name
+        $pageAttributeIds = [];
+        foreach ($pageRows as $row) {
+            foreach ($row['missing_locales'] as $entry) {
+                foreach ($entry['attribute_ids'] as $attributeId) {
+                    $pageAttributeIds[$attributeId] = true;
                 }
             }
-
-            $rows[] = [
-                'id' => $product->id,
-                'sku' => $product->sku,
-                'family' => $familyNamesById[$familyId] ?? null,
-                'enabled' => (bool) $product->enabled,
-                'missing_locales' => $missingLocales,
-            ];
         }
 
         return Inertia::render('catalog/products/missing-translations', [
-            'rows' => $rows,
-            'totalProducts' => $products->count(),
+            'rows' => $pageRows,
+            'missingCount' => count($rows),
+            'filteredCount' => count($filteredRows),
+            'filters' => ['search' => $search, 'page' => $page, 'per_page' => $perPage],
+            'totalProducts' => $totalProducts,
             'locales' => $localeList,
-            'attributes' => $localeBasedAttributes->map(fn ($attribute) => ['id' => $attribute->id, 'code' => $attribute->code, 'name' => $attribute->name])->values()->all(),
+            'attributes' => $localeBasedAttributes
+                ->filter(fn ($attribute) => isset($pageAttributeIds[$attribute->id]))
+                ->map(fn ($attribute) => ['id' => $attribute->id, 'code' => $attribute->code, 'name' => $attribute->name])
+                ->values()
+                ->all(),
         ]);
     }
 

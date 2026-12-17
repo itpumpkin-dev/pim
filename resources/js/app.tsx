@@ -2,6 +2,7 @@ import '../css/app.css';
 import { changeAppLanguage } from './lib/i18n';
 
 import { createInertiaApp } from '@inertiajs/react';
+import { setDefaultFontLoading } from '@ui5/webcomponents-base/dist/config/Fonts.js';
 import { setLanguage as setUi5Language } from '@ui5/webcomponents-base/dist/config/Language.js';
 import { setTheme as setUi5Theme } from '@ui5/webcomponents-base/dist/config/Theme.js';
 import { ThemeProvider as Ui5ThemeProvider } from '@ui5/webcomponents-react';
@@ -16,7 +17,7 @@ import { RequestErrorDialog } from './components/request-error-dialog';
 import { SessionTimeoutDialog } from './components/session-timeout-dialog';
 import { AppearanceProvider, useResolvedAppearance } from './hooks/use-appearance';
 import { useLocale, useSyncI18nLanguage } from './hooks/use-locale';
-import { PersistentAppShell } from './layouts/app/app-sidebar-layout';
+import { PersistentAppShell } from './layouts/app/persistent-shell';
 import { initFocusModality } from './lib/focus-modality';
 import './lib/illustrations';
 import './lib/ui5-i18n-overrides';
@@ -29,6 +30,8 @@ declare global {
 const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
 initFocusModality();
+// UI5's "72" font is self-hosted (resources/css/ui5-fonts.css) instead of UI5's default cdn.jsdelivr.net
+setDefaultFontLoading(false);
 
 interface PageLayout {
     layout?: (page: ReactNode) => ReactNode;

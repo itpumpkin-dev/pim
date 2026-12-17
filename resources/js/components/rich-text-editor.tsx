@@ -39,7 +39,7 @@ const CONTENT_PALETTE = {
 function contentStyle(mode: 'light' | 'dark'): string {
     const p = CONTENT_PALETTE[mode];
     return `
-        @import url('https://fonts.bunny.net/css?family=roboto:300,400,500,700,900|sarabun:300,400,500,600,700,800');
+        @import url('https://fonts.bunny.net/css?family=roboto:400,500,700|sarabun:400,500,600,700&display=swap');
         body {
             margin: 0;
             padding: 10px 12px;

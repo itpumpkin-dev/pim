@@ -10,7 +10,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/translate.js';
 import { Button, ProgressIndicator, Tag, Title } from '@ui5/webcomponents-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface LocaleOption {
@@ -39,7 +39,13 @@ interface MissingRow {
 }
 
 interface Props {
+    /** the current page only — searched and paged on the server */
     rows: MissingRow[];
+    /** products missing a translation, before the search */
+    missingCount: number;
+    /** …and after it */
+    filteredCount: number;
+    filters: { search: string; page: number; per_page: number };
     totalProducts: number;
     locales: LocaleOption[];
     attributes: MissingAttribute[];
@@ -50,18 +56,26 @@ const ROWS_PER_PAGE_OPTIONS = [25, 50, 100, 250];
 /** percentToneFiori → UI5 value state (Tag design / ProgressIndicator valueState). */
 const TONE_STATE = { success: 'Positive', warning: 'Critical', error: 'Negative' } as const;
 
-export default function MissingTranslations({ rows, totalProducts, locales, attributes }: Props) {
+export default function MissingTranslations({ rows, missingCount, filteredCount, filters, totalProducts, locales, attributes }: Props) {
     const { t } = useTranslation('catalog');
     const { t: tNav } = useTranslation('nav');
     const { auth } = usePage<SharedData>().props;
     const permissions = auth.permissions || [];
     const canEdit = permissions.includes('product_translations.edit_product_translations');
-    const [search, setSearch] = useState('');
+    const [search, setSearch] = useState(filters.search);
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
     const [translatingId, setTranslatingId] = useState<number | null>(null);
     const [bulkTranslating, setBulkTranslating] = useState(false);
-    const [page, setPage] = useState(1);
-    const [rowsPerPage, setRowsPerPage] = useState(50);
+
+    // the report is computed and paged on the server: ask it for another page / search / page size
+    const load = (next: Partial<Props['filters']>) =>
+        router.get(
+            '/catalog/product-translations',
+            { search, page: filters.page, per_page: filters.per_page, ...next },
+            { preserveState: true, preserveScroll: true, replace: true, only: ['rows', 'missingCount', 'filteredCount', 'filters', 'totalProducts', 'attributes'] },
+        );
+    const searchTimer = useRef<number | undefined>(undefined);
+    useEffect(() => () => window.clearTimeout(searchTimer.current), []);
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: tNav('catalog'), href: '#' },
@@ -73,18 +87,11 @@ export default function MissingTranslations({ rows, totalProducts, locales, attr
     const localesById = useMemo(() => new Map(locales.map((locale) => [locale.id, locale])), [locales]);
     const attributesById = useMemo(() => new Map(attributes.map((attribute) => [attribute.id, attribute])), [attributes]);
 
-    const filteredRows = useMemo(() => {
-        const needle = search.trim().toLowerCase();
-        if (!needle) return rows;
+    const lastPage = Math.max(1, Math.ceil(filteredCount / filters.per_page));
+    const currentPage = filters.page;
+    const pagedRows = rows;
 
-        return rows.filter((row) => row.sku.toLowerCase().includes(needle) || (row.family ?? '').toLowerCase().includes(needle));
-    }, [rows, search]);
-
-    const lastPage = Math.max(1, Math.ceil(filteredRows.length / rowsPerPage));
-    const currentPage = Math.min(page, lastPage);
-    const pagedRows = filteredRows.slice((currentPage - 1) * rowsPerPage, currentPage * rowsPerPage);
-
-    const translatedCount = totalProducts - rows.length;
+    const translatedCount = totalProducts - missingCount;
     const percent = totalProducts > 0 ? Math.round((translatedCount / totalProducts) * 100) : 100;
     const progressState = TONE_STATE[percentToneFiori(percent, { high: 100, mid: 50 })];
 
@@ -187,7 +194,7 @@ export default function MissingTranslations({ rows, totalProducts, locales, attr
         },
     ];
 
-    const visibleIds = new Set(filteredRows.map((row) => row.id));
+    const visibleIds = new Set(rows.map((row) => row.id));
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -215,24 +222,25 @@ export default function MissingTranslations({ rows, totalProducts, locales, attr
                         search={search}
                         onSearchChange={(value) => {
                             setSearch(value);
-                            setPage(1);
+                            window.clearTimeout(searchTimer.current);
+                            searchTimer.current = window.setTimeout(() => load({ search: value, page: 1 }), 350);
                         }}
                         searchPlaceholder={t('missingTranslationsSearch')}
                     />
                 }
             >
-                {rows.length === 0 ? (
+                {missingCount === 0 ? (
                     <EmptyIllustration name="SuccessScreen" title={t('missingTranslationsAllTranslated')} />
                 ) : (
                     <SmartTable
                         tableId="missing-translations"
                         title={t('missingTranslationsTitle')}
-                        count={filteredRows.length}
+                        count={filteredCount}
                         header={
                             <div style={{ padding: '0.75rem 1rem 0' }}>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
                                     <Title level="H5" wrappingType="Normal">
-                                        {t('missingTranslationsSummary', { missing: rows.length, total: totalProducts })}
+                                        {t('missingTranslationsSummary', { missing: missingCount, total: totalProducts })}
                                     </Title>
                                     <Tag design={progressState} hideStateIcon>
                                         {`${translatedCount} / ${totalProducts} · ${percent}%`}
@@ -268,13 +276,10 @@ export default function MissingTranslations({ rows, totalProducts, locales, attr
                             <ListPager
                                 currentPage={currentPage}
                                 lastPage={lastPage}
-                                onPageChange={setPage}
-                                perPage={rowsPerPage}
+                                onPageChange={(next) => load({ page: next })}
+                                perPage={filters.per_page}
                                 perPageOptions={ROWS_PER_PAGE_OPTIONS}
-                                onPerPageChange={(next) => {
-                                    setRowsPerPage(next);
-                                    setPage(1);
-                                }}
+                                onPerPageChange={(next) => load({ per_page: next, page: 1 })}
                             />
                         }
                     />

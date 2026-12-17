@@ -3,6 +3,7 @@ import { Button, Dialog } from '@ui5/webcomponents-react';
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 
 import styles from './image-preview.module.css';
+import { ThumbImage } from './thumb-image';
 
 /**
  * เปิดรูปเต็มจอใน lightbox โดยกดที่ thumbnail ในตาราง list ต่างๆ (Products,
@@ -91,8 +92,8 @@ export function ClickableThumbnail({
                 }
             }}
         >
-            {/* table rows: load when scrolled near, decode off the main thread */}
-            <img src={src} alt={alt} className={styles.thumb} loading="lazy" decoding="async" />
+            {/* table rows: the small copy, loaded when scrolled near (the preview dialog shows the original) */}
+            <ThumbImage src={src} alt={alt} className={styles.thumb} displaySize={size} />
         </div>
     );
 }

@@ -13,6 +13,7 @@ import { BusyIndicator, Tag, Icon as Ui5Icon } from '@ui5/webcomponents-react';
 import { memo, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './product-card.module.css';
+import { ThumbImage } from './thumb-image';
 
 type TagDesign = 'Positive' | 'Negative' | 'Critical' | 'Information';
 
@@ -89,11 +90,10 @@ export const ProductCard = memo(function ProductCard({ product, popular = false 
 
                 <div className={styles.media}>
                     {!imageFailed ? (
-                        <img
+                        <ThumbImage
                             src={productImageUrl(product)}
+                            displaySize={260}
                             alt={product.name}
-                            loading="lazy"
-                            decoding="async"
                             onError={() => setImageFailed(true)}
                             className={styles.image}
                         />
