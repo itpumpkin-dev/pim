@@ -78,6 +78,21 @@ class WooCommerceClient
     }
 
     /**
+     * A GET with its auth for exporting to Postman (MarketplaceListingPostmanExport). WooCommerce
+     * has no request signing: the Authorization header carries the store's consumer key/secret.
+     *
+     * @return array{method: string, url: string, headers: array<string, string>}
+     */
+    public function presignedGet(string $path, array $params = []): array
+    {
+        return [
+            'method' => 'GET',
+            'url' => $this->baseUrl.$path.($params ? '?'.http_build_query($params) : ''),
+            'headers' => ['Authorization' => 'Basic '.base64_encode($this->consumerKey.':'.$this->consumerSecret)],
+        ];
+    }
+
+    /**
      * GET /products/{id} — like getProduct() but throws on any API error
      * (404, 401, transient 500) instead of returning null, so a caller can
      * tell "gone" from "couldn't ask". READ-ONLY. Used by the listing detail

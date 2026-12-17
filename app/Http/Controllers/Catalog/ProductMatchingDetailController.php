@@ -3,16 +3,22 @@
 namespace App\Http\Controllers\Catalog;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\MarketplaceListing;
 use App\Models\MarketplaceListingDetail;
 use App\Services\Catalog\AttributeValueFormatter;
 use App\Services\Catalog\LocaleFallback;
 use App\Services\Catalog\ProductNameLookup;
 use App\Services\Marketplace\Listings\Details\MarketplaceListingDetailService;
+use App\Services\Marketplace\Listings\Details\MarketplaceListingPostmanExport;
 use App\Services\Marketplace\Listings\MarketplaceListingFetcherResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * "รายละเอียด" dialog of the Product Matching page — JSON endpoints.
@@ -32,6 +38,11 @@ use Illuminate\Support\Facades\DB;
  *             by endpoint) plus the listing row the listing sync saved — for
  *             the "Raw JSON" dialog, asked for one listing at a time. Same
  *             access rules as show / refresh.
+ *
+ *  - postman: a Postman collection of the same read-only calls, signed
+ *             here and carrying the shop's access token (never the app
+ *             secret) — Administrators only, password re-entered on every
+ *             download, audit-logged, throttled.
  */
 class ProductMatchingDetailController extends Controller
 {
@@ -65,6 +76,36 @@ class ProductMatchingDetailController extends Controller
         $this->authorizeShop($request, $listing);
 
         return response()->json($this->rawPayload($listing, $this->service->fetch($listing->shop, (string) $listing->item_id, force: true)));
+    }
+
+    public function postman(Request $request, MarketplaceListing $listing, MarketplaceListingPostmanExport $export): JsonResponse
+    {
+        $this->authorizeShop($request, $listing);
+        $user = $request->user();
+        abort_unless($user->isAdministrator(), 403, 'ดาวน์โหลดไฟล์ Postman ได้เฉพาะผู้ดูแลระบบ (Administrator)');
+
+        $request->validate(['password' => ['required', 'string']]);
+        if (! Auth::guard('web')->validate(['email' => $user->email, 'password' => $request->string('password')->toString()])) {
+            throw ValidationException::withMessages(['password' => 'รหัสผ่านไม่ถูกต้อง']);
+        }
+
+        try {
+            $collection = $export->build($listing);
+        } catch (InvalidArgumentException|RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+
+        // what was exported, never the token itself
+        AuditLog::record('postman_export', $listing, null, [
+            'platform' => $listing->platform,
+            'shop_id' => $listing->sales_platform_shop_id,
+            'item_id' => (string) $listing->item_id,
+        ]);
+
+        return response()->json($collection, 200, [
+            'Cache-Control' => 'no-store, private',
+            'Content-Disposition' => 'attachment; filename="postman-'.$listing->platform.'-'.$listing->item_id.'.json"',
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
     /** Field names blanked in the raw responses before they leave the server. */

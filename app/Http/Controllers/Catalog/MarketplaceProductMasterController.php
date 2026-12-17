@@ -136,6 +136,8 @@ class MarketplaceProductMasterController extends Controller
                 'matched' => $scope()->linked()->count(),
                 'last_synced_at' => $scope()->max('marketplace_listings.last_synced_at'),
             ],
+            // the Raw JSON dialog's "Postman" download (signed calls with the shop's access token)
+            'canExportPostman' => $request->user()->isAdministrator(),
             'filters' => [
                 'platforms' => $f['platforms'],
                 'shop_ids' => $f['shop_ids'],

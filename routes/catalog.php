@@ -267,6 +267,7 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::post('marketplace/product-matching/listings/{listing}/detail/refresh', [ProductMatchingDetailController::class, 'refresh'])->name('marketplace.productMatching.detail.refresh')->middleware('permission:products,edit_products');
     Route::get('marketplace/product-matching/listings/{listing}/raw', [ProductMatchingDetailController::class, 'raw'])->name('marketplace.productMatching.raw')->middleware('permission:products,list_products');
     Route::post('marketplace/product-matching/listings/{listing}/raw/refresh', [ProductMatchingDetailController::class, 'rawRefresh'])->name('marketplace.productMatching.raw.refresh')->middleware('permission:products,edit_products');
+    Route::post('marketplace/product-matching/listings/{listing}/postman', [ProductMatchingDetailController::class, 'postman'])->name('marketplace.productMatching.postman')->middleware(['permission:products,list_products', 'throttle:5,1']);
     // "นำเข้าและแก้ไขข้อมูลจาก {platform}" (Product Mapping object page) — ดู ListingImportController
     Route::get('marketplace/products/{product}/platform-edit/{platform}', [ListingImportController::class, 'form'])->name('marketplace.platformEdit.form')->middleware('permission:products,edit_products');
     Route::post('marketplace/products/{product}/platform-edit/{platform}', [ListingImportController::class, 'save'])->name('marketplace.platformEdit.save')->middleware('permission:products,edit_products');

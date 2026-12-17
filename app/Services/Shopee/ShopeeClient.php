@@ -484,6 +484,18 @@ class ShopeeClient
     }
 
     /**
+     * A ready-signed GET for exporting to Postman (MarketplaceListingPostmanExport): full URL
+     * with the common params and signature, plus the headers it needs. Never sends anything;
+     * the signature is only accepted while the platform still accepts its timestamp.
+     *
+     * @return array{method: string, url: string, headers: array<string, string>}
+     */
+    public function presignedGet(string $apiPath, array $params = []): array
+    {
+        return ['method' => 'GET', 'url' => $this->baseUrl.$apiPath.'?'.http_build_query([...$this->signedParams($apiPath), ...$params]), 'headers' => []];
+    }
+
+    /**
      * GET calls send $params as the query string (alongside the signed
      * common params). POST calls (jsonBody: true) send the common params in
      * the query string per Shopee's convention (confirmed for

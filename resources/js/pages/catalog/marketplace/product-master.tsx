@@ -112,6 +112,7 @@ interface Props {
     rows: Paginated<Row>;
     stats: { total: number; active: number; matched: number; last_synced_at: string | null };
     filters: FilterValues & { per_page: number; sort: string | null; dir: 'asc' | 'desc' };
+    canExportPostman: boolean;
 }
 
 /** a saved view (VariantManagement) — kept in this browser */
@@ -223,7 +224,7 @@ const selectedKeys = (items: readonly unknown[]) => items.map((i) => (i as HTMLE
  * (ทุกตัวกรองเลือกได้หลายค่า, ปุ่ม "Adapt Filters" เลือกว่าจะโชว์ตัวกรองไหน) — เปลี่ยนตัวกรองแล้วตารางจะถูกบังไว้
  * จนกว่าจะกด Go (ค้นหาก็เช่นกัน กด Enter / ไอคอนแว่นขยาย)
  */
-export default function ProductMaster({ platforms, shops, rows, stats, filters }: Props) {
+export default function ProductMaster({ platforms, shops, rows, stats, filters, canExportPostman }: Props) {
     const { t: tNav } = useTranslation('nav');
     // "รายการสินค้ามาร์เก็ตเพลส" in Thai, "Marketplace Product Master" in the other languages
     const pageTitle = tNav('marketplaceProductMaster');
@@ -1168,6 +1169,7 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters }
                 listing={rawTarget}
                 pageUrl="/catalog/marketplace/product-matching"
                 canRefresh={canEdit}
+                canExportPostman={canExportPostman}
                 onClose={() => setRawTarget(null)}
             />
         </AppLayout>

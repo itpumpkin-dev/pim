@@ -565,6 +565,22 @@ class TikTokClient
      * produce the same bytes as our own json_encode() call, and a signature
      * over the wrong bytes would fail the same way this one just did.
      */
+    /**
+     * A ready-signed GET for exporting to Postman (MarketplaceListingPostmanExport): full URL
+     * with the common params and signature, plus the headers it needs. Never sends anything;
+     * the signature is only accepted while the platform still accepts its timestamp.
+     *
+     * @return array{method: string, url: string, headers: array<string, string>}
+     */
+    public function presignedGet(string $apiPath, array $params = []): array
+    {
+        return [
+            'method' => 'GET',
+            'url' => $this->baseUrl.$apiPath.'?'.http_build_query($this->signedParams($apiPath, $params)),
+            'headers' => ['x-tts-access-token' => $this->account->accessToken, 'content-type' => 'application/json'],
+        ];
+    }
+
     private function request(string $apiPath, array $params = [], string $method = 'GET', ?array $body = null, bool $includeShopCipher = true): array
     {
         $isWrite = in_array($method, ['POST', 'PUT'], true);

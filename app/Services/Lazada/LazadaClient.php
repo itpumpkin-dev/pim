@@ -615,6 +615,18 @@ class LazadaClient
         return json_encode(['Request' => ['Product' => $productNode]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 
+    /**
+     * A ready-signed GET for exporting to Postman (MarketplaceListingPostmanExport): full URL
+     * with the common params and signature, plus the headers it needs. Never sends anything;
+     * the signature is only accepted while the platform still accepts its timestamp.
+     *
+     * @return array{method: string, url: string, headers: array<string, string>}
+     */
+    public function presignedGet(string $apiPath, array $params = []): array
+    {
+        return ['method' => 'GET', 'url' => $this->baseUrl.$apiPath.'?'.http_build_query($this->signedParams($apiPath, $params, true)), 'headers' => []];
+    }
+
     private function request(string $apiPath, array $params = [], bool $requiresAccessToken = true, string $method = 'GET'): array
     {
         $unsigned = $params;
