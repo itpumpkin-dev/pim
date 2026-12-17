@@ -1,7 +1,9 @@
 import { FioriField, FioriMessageStrip } from '@/components/fiori-form';
+import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { SmartTable } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/chain-link.js';
 import '@ui5/webcomponents-icons/dist/copy.js';
 import '@ui5/webcomponents-icons/dist/save.js';
@@ -40,7 +42,18 @@ interface LastTest {
     wp_message: string | null;
 }
 
+interface ShopRow {
+    id: number;
+    code: string;
+    name: string;
+    is_active: boolean;
+    listings_total: number;
+    listings_active: number;
+    last_synced_at: string | null;
+}
+
 interface Props {
+    shops: ShopRow[];
     app: AppInfo | null;
     active: ActiveInfo;
     lastTest: LastTest | null;
@@ -166,7 +179,7 @@ function SettingsCard({ app, canManage }: { app: AppInfo | null; canManage: bool
     );
 }
 
-export default function WooCommerceConnection({ app, active, lastTest, callbackUrl, canManage }: Props) {
+export default function WooCommerceConnection({ app, active, lastTest, shops, callbackUrl, canManage }: Props) {
     const { t, i18n } = useTranslation('catalog');
     const { t: tNav } = useTranslation('nav');
     const [copied, setCopied] = useState(false);
@@ -198,6 +211,60 @@ export default function WooCommerceConnection({ app, active, lastTest, callbackU
                 {message && <span className={styles.error}>{message}</span>}
             </span>
         );
+
+    const numberFmt = new Intl.NumberFormat(locale);
+    const siteUrl = active.url ?? app?.url ?? null;
+    const shopColumns: FioriResponsiveColumn<ShopRow>[] = [
+        {
+            key: 'shop',
+            header: t('shopeeTokenShop'),
+            render: (row) => (
+                <div className={`${styles.shopCell} ${styles.tableShopCell}`}>
+                    <span className={styles.shopName}>{row.name}</span>
+                    <span className={styles.muted}>{row.code}</span>
+                </div>
+            ),
+        },
+        {
+            key: 'site',
+            header: t('wooConnSite'),
+            render: () =>
+                siteUrl ? (
+                    <a href={siteUrl} target="_blank" rel="noopener noreferrer">
+                        {siteUrl}
+                    </a>
+                ) : (
+                    '—'
+                ),
+        },
+        {
+            key: 'listings',
+            header: t('wooConnListings'),
+            align: 'right',
+            render: (row) => (
+                <div className={styles.shopCell}>
+                    <span>{numberFmt.format(row.listings_total)}</span>
+                    <span className={styles.muted}>{t('wooConnListingsActive', { count: numberFmt.format(row.listings_active) })}</span>
+                </div>
+            ),
+            priority: 'medium',
+        },
+        {
+            key: 'synced',
+            header: t('wooConnLastSynced'),
+            render: (row) => (row.last_synced_at ? formatDateTime(row.last_synced_at, locale) : t('wooConnNeverSynced')),
+            priority: 'medium',
+        },
+        {
+            key: 'status',
+            header: t('wooConnShopStatus'),
+            render: (row) => (
+                <ObjectStatus state={row.is_active ? 'Positive' : 'None'}>
+                    {row.is_active ? t('wooConnShopActive') : t('wooConnShopInactive')}
+                </ObjectStatus>
+            ),
+        },
+    ];
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -252,6 +319,22 @@ export default function WooCommerceConnection({ app, active, lastTest, callbackU
                         )}
                     </div>
                 </div>
+
+                <SmartTable
+                    tableId="woocommerce-shops"
+                    title={t('wooConnShops')}
+                    columns={shopColumns}
+                    rows={shops}
+                    getRowKey={(row) => row.id}
+                    emptyMessage={t('wooConnNoShops')}
+                    fill={false}
+                    rowHeight={56}
+                    footer={
+                        <span className={styles.muted}>
+                            {t('wooConnShopsNote')} <Link href="/catalog/sales-platforms">{t('wooConnManageShops')}</Link>
+                        </span>
+                    }
+                />
             </MasterListPage>
         </AppLayout>
     );

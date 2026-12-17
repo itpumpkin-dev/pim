@@ -5,10 +5,14 @@ namespace App\Http\Controllers\Catalog;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\MarketplaceApp;
+use App\Models\MarketplaceListing;
+use App\Models\SalesPlatform;
+use App\Models\SalesPlatformShop;
 use App\Services\WooCommerce\WooCommerceCredentials;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
@@ -31,6 +35,9 @@ use Inertia\Response;
  *    browser back to returned(). user_id carries a one-time nonce (cache,
  *    30 min) that callback() checks.
  *  - Test: one authenticated wc/v3 call (+ wp/v2/users/me for the media login).
+ *
+ * The page also lists the WooCommerce shops set up in PIM (sales_platform_shops) with
+ * their listing counts — display only: every one of them calls the single site above.
  */
 class WooCommerceConnectionController extends Controller
 {
@@ -60,9 +67,39 @@ class WooCommerceConnectionController extends Controller
                 'has_wp_login' => ! empty($current['wp_username']) && ! empty($current['wp_app_password']),
             ],
             'lastTest' => $meta['last_test'] ?? null,
+            'shops' => $this->shops($request),
             'callbackUrl' => route('api.woocommerce.authCallback'),
             'canManage' => (bool) $request->user()?->hasPermission('marketplace_connections', 'manage_marketplace_connections'),
         ]);
+    }
+
+    /** WooCommerce shops of PIM the user may see, with how many listings each has synced. */
+    private function shops(Request $request): array
+    {
+        $platformId = SalesPlatform::where('code', 'woocommerce')->value('id');
+        if ($platformId === null) {
+            return [];
+        }
+        $user = $request->user();
+        $shops = SalesPlatformShop::where('sales_platform_id', $platformId)->orderBy('name')->get()
+            ->filter(fn (SalesPlatformShop $shop) => $user->canAccessShop($shop))->values();
+
+        $stats = MarketplaceListing::whereIn('sales_platform_shop_id', $shops->pluck('id'))
+            ->groupBy('sales_platform_shop_id')
+            ->selectRaw('sales_platform_shop_id, count(*) as total, count(*) filter (where is_active) as active, max(last_synced_at) as last_synced_at')
+            ->get()->keyBy('sales_platform_shop_id');
+
+        return $shops->map(fn (SalesPlatformShop $shop) => [
+            'id' => $shop->id,
+            'code' => $shop->code,
+            'name' => $shop->name,
+            'is_active' => (bool) $shop->is_active,
+            'listings_total' => (int) ($stats[$shop->id]->total ?? 0),
+            'listings_active' => (int) ($stats[$shop->id]->active ?? 0),
+            'last_synced_at' => isset($stats[$shop->id]) && $stats[$shop->id]->last_synced_at
+                ? Carbon::parse($stats[$shop->id]->last_synced_at)->toIso8601String()
+                : null,
+        ])->all();
     }
 
     public function saveApp(Request $request): RedirectResponse
@@ -212,13 +249,13 @@ class WooCommerceConnectionController extends Controller
             $api = Http::withBasicAuth($c['consumer_key'], $c['consumer_secret'])->timeout(20)->acceptJson()
                 ->get($base.'/wc/v3/products', ['per_page' => 1]);
             $result['api_ok'] = $api->successful();
-            $result['api_message'] = $api->successful() ? null : ($api->json('message') ?? 'HTTP '.$api->status());
+            $result['api_message'] = $api->successful() ? null : trim(strip_tags((string) ($api->json('message') ?? 'HTTP '.$api->status())));
 
             if (! empty($c['wp_username']) && ! empty($c['wp_app_password'])) {
                 $wp = Http::withBasicAuth($c['wp_username'], $c['wp_app_password'])->timeout(20)->acceptJson()
                     ->get($base.'/wp/v2/users/me', ['context' => 'edit']);
                 $result['wp_ok'] = $wp->successful();
-                $result['wp_message'] = $wp->successful() ? null : ($wp->json('message') ?? 'HTTP '.$wp->status());
+                $result['wp_message'] = $wp->successful() ? null : trim(strip_tags((string) ($wp->json('message') ?? 'HTTP '.$wp->status())));
             } else {
                 $result['wp_ok'] = null;
                 $result['wp_message'] = null;

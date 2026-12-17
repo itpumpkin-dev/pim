@@ -1,7 +1,10 @@
 <?php
 
 use App\Models\MarketplaceApp;
+use App\Models\MarketplaceListing;
 use App\Models\Role;
+use App\Models\SalesPlatform;
+use App\Models\SalesPlatformShop;
 use App\Models\User;
 use App\Services\WooCommerce\WooCommerceClient;
 use App\Services\WooCommerce\WooCommerceCredentials;
@@ -9,6 +12,7 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Inertia\Testing\AssertableInertia;
 
 /**
  * WooCommerce Connection page — REST API key / WP media login kept in the
@@ -137,4 +141,28 @@ it('tests the connection and remembers the result', function () {
             ->where('active.source', 'database')
             ->where('app.consumer_key_masked', 'ck_…2345')
             ->where('lastTest.api_ok', true));
+});
+
+it('lists the WooCommerce shops of PIM with their listing counts', function () {
+    $woo = SalesPlatform::firstOrCreate(['code' => 'woocommerce'], ['name' => 'WooCommerce']);
+    $other = SalesPlatform::firstOrCreate(['name' => 'Shopee'], ['code' => 'shopee_'.uniqid()]);
+    $b = SalesPlatformShop::create(['sales_platform_id' => $woo->id, 'code' => 'woo_b', 'name' => 'B shop', 'is_active' => false]);
+    $a = SalesPlatformShop::create(['sales_platform_id' => $woo->id, 'code' => 'woo_a', 'name' => 'A shop', 'is_active' => true]);
+    SalesPlatformShop::create(['sales_platform_id' => $other->id, 'code' => 'sp_x', 'name' => 'Not woo']);
+    foreach ([[true, '2026-12-01 10:00:00'], [false, '2026-12-02 10:00:00'], [true, null]] as $i => [$active, $synced]) {
+        MarketplaceListing::create(['sales_platform_shop_id' => $a->id, 'platform' => 'woocommerce', 'item_id' => (string) (100 + $i), 'variant_id' => '0', 'is_active' => $active, 'last_synced_at' => $synced]);
+    }
+
+    wooManager();
+    $this->get('/catalog/marketplace-connections/woocommerce')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page
+        ->has('shops', 2)
+        ->where('shops.0.name', 'A shop')
+        ->where('shops.0.code', 'woo_a')
+        ->where('shops.0.is_active', true)
+        ->where('shops.0.listings_total', 3)
+        ->where('shops.0.listings_active', 2)
+        ->where('shops.0.last_synced_at', fn ($v) => str_starts_with((string) $v, '2026-12-02T10:00:00'))
+        ->where('shops.1.name', 'B shop')
+        ->where('shops.1.listings_total', 0)
+        ->where('shops.1.last_synced_at', null));
 });
