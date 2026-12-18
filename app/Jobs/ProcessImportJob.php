@@ -10,11 +10,13 @@ use App\Services\ImportExport\ErpCategoryConverter;
 use App\Services\ImportExport\ImportExportRegistry;
 use App\Services\ImportExport\RowHeaderNormalizer;
 use App\Services\ImportExport\SpreadsheetReader;
+use App\Services\Queue\QueueWorkerHeartbeat;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class ProcessImportJob implements ShouldQueue
@@ -23,8 +25,23 @@ class ProcessImportJob implements ShouldQueue
 
     public int $tries = 3;
 
-    public function __construct(public int $jobTrackerId)
+    /**
+     * A run stops after this many seconds and queues its own continuation from the next row: the
+     * worker kills a job that runs past its --timeout (1800 s in `composer dev`) — a 44,000-row
+     * product file takes about an hour — and one long import would hold the only worker so every
+     * other job waits behind it.
+     */
+    public static int $sliceSeconds = 600;
+
+    /**
+     * File row this run continues after (0 = a fresh run; the header is row 1). A plain property
+     * with a default, not a promoted one: a job queued before it existed unserializes without it.
+     */
+    public int $resumeAfterRow = 0;
+
+    public function __construct(public int $jobTrackerId, int $resumeAfterRow = 0)
     {
+        $this->resumeAfterRow = $resumeAfterRow;
     }
 
     public function handle(): void
@@ -46,12 +63,20 @@ class ProcessImportJob implements ShouldQueue
             return;
         }
 
-                // ยกเลิกไปตั้งแต่ยังรอคิว (JobTrackerController::cancel()) — ไม่ต้องเริ่มทำ
+        // ยกเลิกไปตั้งแต่ยังรอคิว (JobTrackerController::cancel()) — ไม่ต้องเริ่มทำ
         if ($tracker->status === 'cancelled') {
             return;
         }
+        // กดยกเลิกระหว่างที่ช่วงต่อไปของงานยังรอคิวอยู่
+        if ($this->resumeAfterRow > 0 && $tracker->cancel_requested_at !== null) {
+            $tracker->update(['status' => 'cancelled', 'completed_at' => now()]);
 
-$tracker->update(['status' => 'processing', 'started_at' => now()]);
+            return;
+        }
+
+        $resuming = $this->resumeAfterRow > 0;
+        $tracker->update($resuming ? ['status' => 'processing'] : ['status' => 'processing', 'started_at' => now()]);
+        $sliceEndsAt = microtime(true) + static::$sliceSeconds;
 
         $importer = ImportExportRegistry::importer($config->type, $tracker->user, $tracker->id, $config->family_code);
         // หัวคอลัมน์ในไฟล์อาจเป็นภาษาไหนก็ได้ที่ผู้ใช้ดาวน์โหลด template มา
@@ -63,9 +88,15 @@ $tracker->update(['status' => 'processing', 'started_at' => now()]);
         );
 
         $rowNumber = 1; // header is row 1, data starts at row 2
-        $created = 0;
-        $skipped = 0;
-        $processed = 0;
+        // a continuation carries on the counts of the runs before it
+        $created = $resuming ? (int) $tracker->total_records_created : 0;
+        $skipped = $resuming ? (int) $tracker->total_records_skipped : 0;
+        $processed = $resuming ? (int) $tracker->total_rows_processed : 0;
+        $sliced = false;
+        $resumeAfterRow = $this->resumeAfterRow;
+        if ($resuming && method_exists($importer, 'continueAfterRow')) {
+            $importer->continueAfterRow($resumeAfterRow);
+        }
         $aborted = false;
         $cancelled = false;
 
@@ -82,14 +113,22 @@ $tracker->update(['status' => 'processing', 'started_at' => now()]);
         $progressFlushInterval = 25;
 
         $separator = $config->field_separator ?: ',';
-        $source = (function () use ($absolutePath, $config, $separator, $columnLabels) {
+        $source = (function () use ($absolutePath, $config, $separator, $columnLabels, $resumeAfterRow) {
             $line = 1;
+            $keyMap = [];
             foreach (SpreadsheetReader::read($absolutePath, $config->file_format, $separator) as $row) {
+                if (++$line <= $resumeAfterRow) {
+                    continue; // done by an earlier run of this import
+                }
                 // The sample template ships with the localized label as its
                 // header row (see SampleTemplateBuilder) rather than the raw
                 // code — every importRow() implementation still only ever
-                // sees code-keyed rows.
-                yield ++$line => RowHeaderNormalizer::normalize($row, $columnLabels);
+                // sees code-keyed rows. The rows share the file's header, so
+                // its keys are mapped once.
+                if (array_diff_key($row, $keyMap) !== []) {
+                    $keyMap = RowHeaderNormalizer::keyMap(array_keys($row), $columnLabels);
+                }
+                yield $line => RowHeaderNormalizer::rekey($row, $keyMap);
             }
         })();
 
@@ -97,7 +136,8 @@ $tracker->update(['status' => 'processing', 'started_at' => now()]);
         // one row per Product Group) — convert it to one row per category
         // first. Contradictions inside the file resolve to the system's
         // master; codes that can't be resolved are logged as skipped rows.
-        if ($config->type === 'categories' && $this->isErpCategoryFile($absolutePath, $config->file_format, $separator)) {
+        $erpFile = $config->type === 'categories' && $this->isErpCategoryFile($absolutePath, $config->file_format, $separator);
+        if ($erpFile) {
             [$source, $erpSkipped] = $this->convertErpCategories($absolutePath, $config, $separator);
             foreach ($erpSkipped as $skip) {
                 $skipped++;
@@ -109,7 +149,11 @@ $tracker->update(['status' => 'processing', 'started_at' => now()]);
             $processed++;
 
             try {
-                $warnings = $importer->importRow($row, $config);
+                // one transaction per row: a row's writes (the product plus one product_values
+                // write per column — ~75 for a new product) commit once instead of one by one,
+                // which made first-time imports of new products crawl (300–700 ms a row), and a
+                // row that fails part-way leaves nothing half-written
+                $warnings = DB::transaction(fn () => $importer->importRow($row, $config));
                 foreach ($warnings as $warning) {
                     $tracker->appendWarning($rowNumber, $warning);
                 }
@@ -139,7 +183,23 @@ $tracker->update(['status' => 'processing', 'started_at' => now()]);
                     $cancelled = true;
                     break;
                 }
+
+                // a long row loop never gets back to the worker's own loop — say it's still alive
+                QueueWorkerHeartbeat::tick();
+
+                // ERP category files are converted as a whole, their rows can't be resumed mid-way
+                if (! $erpFile && microtime(true) >= $sliceEndsAt) {
+                    $sliced = true;
+                    break;
+                }
             }
+        }
+
+        if ($sliced) {
+            // the counts are flushed above; the next run picks up after this row
+            static::dispatch($tracker->id, $rowNumber);
+
+            return;
         }
 
         $processed += isset($erpSkipped) ? count($erpSkipped) : 0;

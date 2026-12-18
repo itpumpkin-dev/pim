@@ -27,6 +27,8 @@ class QueueWorkerHeartbeat
 
     private static ?float $lastWrite = null;
 
+    private static bool $registered = false;
+
     public static function register(): void
     {
         // เฉพาะ process ของ queue:work (queue:listen ก็ spawn queue:work) — งาน dispatch_sync ใน tinker/
@@ -34,6 +36,7 @@ class QueueWorkerHeartbeat
         if (! app()->runningInConsole() || ! in_array('queue:work', $_SERVER['argv'] ?? [], true)) {
             return;
         }
+        self::$registered = true;
 
         Event::listen(Looping::class, function (Looping $event) {
             if (self::$lastWrite === null || microtime(true) - self::$lastWrite >= self::WRITE_EVERY) {
@@ -49,6 +52,18 @@ class QueueWorkerHeartbeat
         Event::listen(JobFailed::class, fn () => self::beat(['current_job' => null, 'current_job_started_at' => null], 'jobs_failed'));
         // throw แล้วถูกปล่อยกลับเข้าคิวรอลองใหม่ — ไม่ยิง JobProcessed/JobFailed ต้องล้าง current_job เองตรงนี้
         Event::listen(JobReleasedAfterException::class, fn () => self::beat(['current_job' => null, 'current_job_started_at' => null]));
+    }
+
+    /**
+     * For a long job to call now and then (ProcessImportJob does, per progress flush): the worker
+     * only reports between jobs, so one import running for many minutes made the job pages say
+     * "no queue worker" while it was busy with it.
+     */
+    public static function tick(): void
+    {
+        if (self::$registered && (self::$lastWrite === null || microtime(true) - self::$lastWrite >= self::WRITE_EVERY)) {
+            self::beat([]);
+        }
     }
 
     public static function aliveWorkerCount(): int

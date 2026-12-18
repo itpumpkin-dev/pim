@@ -132,7 +132,7 @@ class ProductCategoryLinker
     {
         $chain = [];
         for ($id = $categoryId; $id !== null && ! in_array($id, $chain, true);) {
-            $parentId = Category::whereKey($id)->value('parent_id');
+            $parentId = Category::query()->without('translations')->whereKey($id)->value('parent_id');
             array_unshift($chain, $id);
             $id = $parentId !== null ? (int) $parentId : null;
         }
@@ -349,7 +349,8 @@ class ProductCategoryLinker
             return [];
         }
 
-        $categoriesById = Category::all(['id', 'code', 'parent_id'])->keyBy('id');
+        // without translations: Category eager-loads them by default ($with), and this runs per imported row
+        $categoriesById = Category::query()->without('translations')->get(['id', 'code', 'parent_id'])->keyBy('id');
 
         // ลึกสุดตามตำแหน่งจริงใน tree (จำนวนหมวดแม่) ไม่ใช่ความยาว code — code ไม่จำเป็นต้องไล่ตามระดับ
         // (หมวดที่ถูกย้าย เช่น a024004 อยู่ใต้ a006 หรือ code ที่ตั้งเอง) ลึกเท่ากันใช้ id น้อยสุดให้ผลคงที่

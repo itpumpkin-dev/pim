@@ -39,6 +39,18 @@ class ProductRowImporter implements RowImporterInterface
     /** @var array<string, int> sku => file row number where it first appeared */
     private array $firstRowBySku = [];
 
+    /** @var array<string, true>|null importableAttributeCodes(), flipped — read once per import, not per row */
+    private ?array $importableCodesCache = null;
+
+    /** @var array<string, Attribute|null> attribute by code (null = no such attribute) — read once per import */
+    private array $attributesByCode = [];
+
+    /** @var array<string, int|null> "family ids|attribute id" => primaryGroupIdFor() — read once per import */
+    private array $primaryGroupIds = [];
+
+    /** user_id of this import's JobTracker (false = not read yet) */
+    private int|false|null $trackerUserId = false;
+
     /** null = not resolved yet; false = no family scoping; array = the family's importable codes, in family order. */
     private array|false|null $familyAttributeCodesCache = null;
 
@@ -255,6 +267,21 @@ class ProductRowImporter implements RowImporterInterface
         return $required;
     }
 
+    /** A continued import run (ProcessImportJob::$sliceSeconds) starts after this file row, not at row 2. */
+    public function continueAfterRow(int $rowNumber): void
+    {
+        $this->rowsSeen = max(0, $rowNumber - 1);
+    }
+
+    private function trackerUserId(): ?int
+    {
+        if ($this->trackerUserId === false) {
+            $this->trackerUserId = $this->jobTrackerId ? JobTracker::whereKey($this->jobTrackerId)->value('user_id') : null;
+        }
+
+        return $this->trackerUserId;
+    }
+
     public function importRow(array $row, ImportConfig $config): array
     {
         // ProcessImportJob เรียก importRow() ครั้งละแถวตามลำดับไฟล์บน instance
@@ -351,7 +378,7 @@ class ProductRowImporter implements RowImporterInterface
                         $categoriesAfter,
                         ProductCategoryLinker::SOURCE_IMPORT,
                         array_filter(['job_id' => $this->jobTrackerId, 'config' => $config->code ?? null]),
-                        $this->jobTrackerId ? JobTracker::whereKey($this->jobTrackerId)->value('user_id') : null,
+                        $this->trackerUserId(),
                     );
                 }
             } catch (\DomainException $e) {
@@ -377,8 +404,12 @@ class ProductRowImporter implements RowImporterInterface
         // column outside the wizard's chosen families isn't wrongly blamed
         // as "no edit access". Channel-based attributes aren't listed and
         // keep landing in the global scope as before.
-        $importableAttributeCodes = array_flip(self::importableAttributeCodes());
+        $importableAttributeCodes = $this->importableCodesCache ??= array_flip(self::importableAttributeCodes());
         $editableAttributeCodes = array_flip($this->editableAttributeCodes());
+        // a product this row just created has no values yet (the category codes written above are
+        // skipped below) — its values go in with one insert instead of a select + insert each
+        $newValues = [];
+        $isNewProduct = $product->wasRecentlyCreated;
 
         foreach ($row as $key => $value) {
             if (in_array($key, self::FIXED_COLUMNS, true) || $value === null || $value === '') {
@@ -389,7 +420,10 @@ class ProductRowImporter implements RowImporterInterface
                 continue;
             }
 
-            $attribute = Attribute::where('code', $key)->first();
+            if (! array_key_exists($key, $this->attributesByCode)) {
+                $this->attributesByCode[$key] = Attribute::where('code', $key)->first();
+            }
+            $attribute = $this->attributesByCode[$key];
             if (! $attribute) {
                 $unknownColumns[] = $key;
 
@@ -427,15 +461,20 @@ class ProductRowImporter implements RowImporterInterface
                 }
             }
 
-            $groupId = $familyAttributeResolver->primaryGroupIdFor($attribute->id, $effectiveFamilyIds);
+            $groupKey = implode(',', $effectiveFamilyIds).'|'.$attribute->id;
+            $groupId = array_key_exists($groupKey, $this->primaryGroupIds)
+                ? $this->primaryGroupIds[$groupKey]
+                : ($this->primaryGroupIds[$groupKey] = $familyAttributeResolver->primaryGroupIdFor($attribute->id, $effectiveFamilyIds));
 
             // locale-based values land in the import's source locale (Thai by default) — every
             // locale-based row carries a locale_id (DB cleanup Phase 2b, LocaleFallback); only
             // non-locale and unique (code-like: pid, barcode_*) attributes use the locale-less row
-            ProductValue::updateOrCreate(
-                ['product_id' => $product->id, 'attribute_id' => $attribute->id, 'attribute_group_id' => $groupId, 'channel_id' => null, 'locale_id' => $attribute->is_locale_based && ! $attribute->is_unique ? $this->sourceLocaleId($config) : null],
-                ['value' => (string) $value]
-            );
+            $scope = ['product_id' => $product->id, 'attribute_id' => $attribute->id, 'attribute_group_id' => $groupId, 'channel_id' => null, 'locale_id' => $attribute->is_locale_based && ! $attribute->is_unique ? $this->sourceLocaleId($config) : null];
+            if ($isNewProduct) {
+                $newValues[] = $scope + ['value' => (string) $value];
+            } else {
+                ProductValue::updateOrCreate($scope, ['value' => (string) $value]);
+            }
 
             // With "AI translate" on, fan that value out to every other
             // enabled locale that doesn't already have one of its own, same
@@ -443,13 +482,18 @@ class ProductRowImporter implements RowImporterInterface
             if ($config->ai_translate && $attribute->is_locale_based) {
                 $sourceLocaleId = $this->sourceLocaleId($config);
                 if ($sourceLocaleId !== null) {
-                    AutoTranslateProductValueJob::dispatch($product->id, $attribute->id, $sourceLocaleId, (string) $value, $this->jobTrackerId);
+                    // after the row's transaction (ProcessImportJob) commits — the job reads this value
+                    AutoTranslateProductValueJob::dispatch($product->id, $attribute->id, $sourceLocaleId, (string) $value, $this->jobTrackerId)->afterCommit();
 
                     if ($this->jobTrackerId) {
                         JobTracker::where('id', $this->jobTrackerId)->increment('total_translations_queued');
                     }
                 }
             }
+        }
+
+        if ($newValues !== []) {
+            ProductValue::insert($newValues);
         }
 
         $product->applySmartDefaults();

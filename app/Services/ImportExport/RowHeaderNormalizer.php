@@ -29,6 +29,19 @@ class RowHeaderNormalizer
      */
     public static function normalize(array $row, array $columnLabels): array
     {
+        return self::rekey($row, self::keyMap(array_keys($row), $columnLabels));
+    }
+
+    /**
+     * What normalize() renames each of the given keys to — every row of a file shares its header,
+     * so an import works this out once instead of per row (727 columns × every locale's labels).
+     *
+     * @param  array<int, string|int>  $keys
+     * @param  array<string, string|string[]>  $columnLabels
+     * @return array<string|int, string|int> key => code
+     */
+    public static function keyMap(array $keys, array $columnLabels): array
+    {
         $labelToCode = [];
         $depth = max(array_map(fn ($labels) => count((array) $labels), $columnLabels ?: [[]]));
         for ($i = $depth - 1; $i >= 0; $i--) {
@@ -40,14 +53,24 @@ class RowHeaderNormalizer
             }
         }
 
+        $map = [];
+        foreach ($keys as $key) {
+            $map[$key] = array_key_exists($key, $columnLabels) ? $key : ($labelToCode[self::key((string) $key)] ?? $key);
+        }
+
+        return $map;
+    }
+
+    /**
+     * @param  array<string|int, mixed>  $row
+     * @param  array<string|int, string|int>  $keyMap  from keyMap()
+     * @return array<string, mixed>
+     */
+    public static function rekey(array $row, array $keyMap): array
+    {
         $normalized = [];
         foreach ($row as $key => $value) {
-            if (array_key_exists($key, $columnLabels)) {
-                $normalized[$key] = $value;
-                continue;
-            }
-
-            $normalized[$labelToCode[self::key($key)] ?? $key] = $value;
+            $normalized[$keyMap[$key] ?? $key] = $value;
         }
 
         return $normalized;

@@ -82,7 +82,7 @@ trait WritesLocalizedTranslation
         );
 
         if ($aiTranslate) {
-            AutoTranslateLabelsJob::dispatch($translationModelClass, $foreignKey, $ownerId, $sourceLocaleId, $label);
+            AutoTranslateLabelsJob::dispatch($translationModelClass, $foreignKey, $ownerId, $sourceLocaleId, $label)->afterCommit();
         }
 
         return $changed;
