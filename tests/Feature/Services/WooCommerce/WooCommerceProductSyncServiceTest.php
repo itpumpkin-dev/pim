@@ -10,8 +10,10 @@ use App\Models\SalesPlatformShop;
 use App\Models\WooCommerceAttributeMapping;
 use App\Models\WooCommerceBrand;
 use App\Models\WooCommerceCategory;
+use App\Models\WooCommerceSite;
 use App\Services\WooCommerce\WooCommerceApiException;
 use App\Services\WooCommerce\WooCommerceClient;
+use App\Services\WooCommerce\WooCommerceCredentials;
 use App\Services\WooCommerce\WooCommerceProductSyncService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -25,7 +27,8 @@ function wcShop(): SalesPlatformShop
 {
     $platform = SalesPlatform::create(['code' => 'woocommerce_'.uniqid(), 'name' => 'WooCommerce']);
 
-    return SalesPlatformShop::create(['sales_platform_id' => $platform->id, 'code' => 'shop_'.uniqid(), 'name' => 'My Shop']);
+    // on the primary site — pushes go only there
+    return SalesPlatformShop::create(['sales_platform_id' => $platform->id, 'code' => 'shop_'.uniqid(), 'name' => 'My Shop', 'woocommerce_site_id' => WooCommerceSite::primary()->id]);
 }
 
 function wcMapField(string $targetField, string $attributeCode, string $type = 'text', ?int $woocommerceAttributeId = null): Attribute
@@ -57,7 +60,12 @@ function wcBasicProduct(): array
 }
 
 beforeEach(function () {
-    $this->service = new WooCommerceProductSyncService(new WooCommerceClient());
+    WooCommerceSite::query()->delete();
+    $site = WooCommerceSite::create([
+        'name' => 'shop', 'url' => 'https://shop.example.com', 'consumer_key' => 'ck', 'consumer_secret' => 'cs',
+        'wp_username' => 'wpuser', 'wp_app_password' => 'wppass', 'is_primary' => true,
+    ]);
+    $this->service = new WooCommerceProductSyncService(new WooCommerceClient(WooCommerceCredentials::forSite($site)));
     // FK targets for the woocommerce_category_id=555 / woocommerce_brand_id=999
     // overrides used throughout this file.
     WooCommerceCategory::create(['id' => 555, 'name' => 'Test Category']);

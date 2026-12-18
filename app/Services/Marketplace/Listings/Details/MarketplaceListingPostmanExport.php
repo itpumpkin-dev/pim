@@ -40,7 +40,7 @@ class MarketplaceListingPostmanExport
             'shopee' => $this->shopee($shop, $itemId),
             'lazada' => $this->lazada($shop, $itemId),
             'tiktok' => $this->tiktok($shop, $itemId),
-            'woocommerce' => $this->woocommerce($itemId),
+            'woocommerce' => $this->woocommerce($shop, $itemId),
             default => throw new InvalidArgumentException("Platform '{$listing->platform}' is not supported."),
         };
 
@@ -85,9 +85,9 @@ class MarketplaceListingPostmanExport
         return [['name' => TikTokListingDetailFetcher::ENDPOINT, ...$client->presignedGet("/product/202309/products/{$itemId}")]];
     }
 
-    private function woocommerce(string $itemId): array
+    private function woocommerce(SalesPlatformShop $shop, string $itemId): array
     {
-        $client = new WooCommerceClient;
+        $client = WooCommerceClient::forShop($shop);
 
         return [
             ['name' => WooCommerceListingDetailFetcher::PRODUCT, ...$client->presignedGet("/products/{$itemId}")],

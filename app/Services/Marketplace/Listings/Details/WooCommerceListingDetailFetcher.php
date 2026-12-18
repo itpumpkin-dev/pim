@@ -45,7 +45,7 @@ class WooCommerceListingDetailFetcher extends AbstractListingDetailFetcher
             throw new InvalidArgumentException("Invalid WooCommerce product id '{$itemId}'.");
         }
 
-        $client = new WooCommerceClient;
+        $client = WooCommerceClient::forShop($shop);
         $product = $this->strip($client->getProductOrFail((int) $itemId));
 
         $raw = [self::PRODUCT => $product, self::SETTINGS => $this->units($client)];

@@ -7,6 +7,7 @@ use App\Models\MarketplaceListingSyncRun;
 use App\Models\Product;
 use App\Models\SalesPlatform;
 use App\Models\SalesPlatformShop;
+use App\Models\WooCommerceSite;
 use App\Models\User;
 use App\Services\Marketplace\Listings\LazadaListingFetcher;
 use App\Services\Marketplace\Listings\MarketplaceListingFetcher;
@@ -138,14 +139,16 @@ test('the sync button answers "already syncing" instead of queueing again', func
     expect(session('warning'))->toContain('กำลังซิงค์');
 });
 
-test('the command records runs per shop and --linked-only skips shops without an account (WooCommerce always)', function () {
+test('the command records runs per shop and --linked-only skips shops without an account / WooCommerce site', function () {
     $linked = msrShop('Lazada', ['lazada_seller_account_id' => 123]);
     $unlinked = msrShop('Lazada');
-    $woo = msrShop('WooCommerce');
+    $site = WooCommerceSite::create(['name' => 'msr', 'url' => 'https://msr-'.uniqid().'.example', 'consumer_key' => 'ck_1', 'consumer_secret' => 'cs_1']);
+    $woo = msrShop('WooCommerce', ['woocommerce_site_id' => $site->id]);
+    $wooNoSite = msrShop('WooCommerce');
     app()->bind(LazadaListingFetcher::class, fn () => msrFetcher([['item_id' => '1']]));
     app()->bind(WooCommerceListingFetcher::class, fn () => msrFetcher([['item_id' => '2']]));
 
-    $this->artisan('marketplace:sync-listings', ['--linked-only' => true, '--trigger' => 'schedule', '--shop' => [$linked->id, $unlinked->id, $woo->id]])
+    $this->artisan('marketplace:sync-listings', ['--linked-only' => true, '--trigger' => 'schedule', '--shop' => [$linked->id, $unlinked->id, $woo->id, $wooNoSite->id]])
         ->assertSuccessful();
 
     expect(MarketplaceListingSyncRun::orderBy('sales_platform_shop_id')->pluck('sales_platform_shop_id')->all())->toBe([$linked->id, $woo->id])

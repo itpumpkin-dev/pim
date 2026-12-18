@@ -28,6 +28,7 @@ class SalesPlatformShop extends Model
         'tiktok_seller_account_id',
         'marketplace_token_id',
         'marketplace_shop_id',
+        'woocommerce_site_id',
         'is_active',
         'created_by',
         'updated_by',
@@ -116,6 +117,12 @@ class SalesPlatformShop extends Model
     }
 
     /** This app's own API token for the shop (Access Token pages). */
+    /** WooCommerce shops: the site this shop calls (several WooCommerce sites can be connected). */
+    public function woocommerceSite(): BelongsTo
+    {
+        return $this->belongsTo(WooCommerceSite::class, 'woocommerce_site_id');
+    }
+
     public function marketplaceToken(): BelongsTo
     {
         return $this->belongsTo(MarketplaceToken::class);

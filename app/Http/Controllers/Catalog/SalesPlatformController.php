@@ -13,6 +13,7 @@ use App\Models\SalesPlatform;
 use App\Models\SalesPlatformShop;
 use App\Models\ShopeeSellerAccount;
 use App\Models\TikTokSellerAccount;
+use App\Models\WooCommerceSite;
 use App\Services\Catalog\MarketplaceApiCatalog;
 use App\Services\CodeGenerator;
 use App\Services\CodeRenameGuard;
@@ -340,6 +341,11 @@ class SalesPlatformController extends Controller
             'is_active' => ['boolean'],
         ]);
         $validated = [...$validated, ...($this->tokenChoice($request, $salesPlatform) ?? [])];
+        // a new WooCommerce shop calls the only site there is; with several sites it is chosen on the
+        // WooCommerce Connection page (until then the shop calls nothing)
+        if ($salesPlatform->code === 'woocommerce' && WooCommerceSite::count() === 1) {
+            $validated['woocommerce_site_id'] = WooCommerceSite::value('id');
+        }
 
         $shop = CodeGenerator::createWithRetry(
             'sales_platform_shops',

@@ -2,6 +2,7 @@
 
 namespace App\Services\WooCommerce;
 
+use App\Models\SalesPlatformShop;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -12,10 +13,9 @@ use RuntimeException;
  * Thin wrapper around WooCommerce's REST API v3 (plain HTTPS + JSON, HTTP
  * Basic Auth with a Consumer Key/Secret pair) — no request signing, no OAuth
  * refresh, unlike LazadaClient/ShopeeClient. Credentials come from
- * WooCommerceCredentials (WooCommerce Connection page, else .env via
- * config('services.woocommerce')) rather than a per-shop account, since this app currently
- * only talks to one WooCommerce site (see WooCommerceProductSyncService::forShop()'s
- * docblock for why there's no per-shop credentials model yet).
+ * WooCommerceCredentials: forShop() calls the site that shop points at (there can be
+ * several WooCommerce sites); `new WooCommerceClient` with no credentials calls the
+ * primary site, for the global masters (category / brand / attribute sync).
  *
  * Two separate credential pairs, not one — see uploadMedia()'s docblock for
  * why a second (WordPress Application Password, not the WooCommerce key) is
@@ -35,9 +35,10 @@ class WooCommerceClient
 
     private ?string $wpAppPassword;
 
-    public function __construct()
+    /** @param  array<string, mixed>|null  $config  WooCommerceCredentials::forSite()/forShop(); null = the primary site */
+    public function __construct(?array $config = null)
     {
-        $config = WooCommerceCredentials::current();
+        $config ??= WooCommerceCredentials::current();
 
         if (empty($config['url']) || empty($config['consumer_key']) || empty($config['consumer_secret'])) {
             throw new RuntimeException('WooCommerce is not configured — set the store URL and API key on the WooCommerce Connection page (or WOOCOMMERCE_URL/WOOCOMMERCE_CONSUMER_KEY/WOOCOMMERCE_CONSUMER_SECRET).');
@@ -75,6 +76,12 @@ class WooCommerceClient
         } catch (RuntimeException) {
             return null;
         }
+    }
+
+    /** A client for the WooCommerce site this shop points at — throws when it has none. */
+    public static function forShop(SalesPlatformShop $shop): self
+    {
+        return new self(WooCommerceCredentials::forShop($shop));
     }
 
     /**

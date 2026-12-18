@@ -25,7 +25,7 @@ class SyncMarketplaceListingsCommand extends Command
     protected $signature = 'marketplace:sync-listings
         {--shop=* : Shop id(s) to sync (default: every shop on a supported platform)}
         {--platform= : Only shops of this platform (lazada|shopee|tiktok|woocommerce)}
-        {--linked-only : Only shops with a seller account linked (WooCommerce shops always count)}
+        {--linked-only : Only shops with a seller account / WooCommerce site linked}
         {--trigger=command : Recorded on the sync run (command|schedule|manual)}';
 
     protected $description = 'Sync marketplace listings into marketplace_listings, auto-match them by exact SKU and refresh score-based match suggestions';
@@ -63,6 +63,10 @@ class SyncMarketplaceListingsCommand extends Command
                 $key = MarketplaceListingFetcherResolver::platformKey($shop);
                 if ($key === null || ($platform !== null && $key !== $platform)) {
                     return false;
+                }
+                if ($key === 'woocommerce') {
+                    // a WooCommerce shop is linked once it points at a site
+                    return ! $linkedOnly || ! empty($shop->woocommerce_site_id);
                 }
                 $column = self::ACCOUNT_COLUMN[$key] ?? null;
 

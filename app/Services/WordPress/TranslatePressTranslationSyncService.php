@@ -2,6 +2,7 @@
 
 namespace App\Services\WordPress;
 
+use App\Models\WooCommerceSite;
 use App\Models\Product;
 use App\Models\SalesPlatformShop;
 use App\Services\Marketplace\ResolvesProductAttributeValues;
@@ -185,6 +186,8 @@ class TranslatePressTranslationSyncService
             ->join('sales_platform_shops', 'sales_platform_shops.id', '=', 'product_platform_shops.sales_platform_shop_id')
             ->join('sales_platforms', 'sales_platforms.id', '=', 'sales_platform_shops.sales_platform_id')
             ->where('sales_platforms.code', 'woocommerce')
+            // the WordPress database this service writes to is the primary site's
+            ->where('sales_platform_shops.woocommerce_site_id', WooCommerceSite::primary()?->id ?? 0)
             ->where('product_platform_shops.status', 'live')
             ->whereNotNull('product_platform_shops.platform_item_id')
             ->pluck('product_platform_shops.platform_item_id', 'product_platform_shops.product_id')
@@ -197,6 +200,8 @@ class TranslatePressTranslationSyncService
             ->join('sales_platform_shops', 'sales_platform_shops.id', '=', 'product_platform_shops.sales_platform_shop_id')
             ->join('sales_platforms', 'sales_platforms.id', '=', 'sales_platform_shops.sales_platform_id')
             ->where('sales_platforms.code', 'woocommerce')
+            // the WordPress database this service writes to is the primary site's
+            ->where('sales_platform_shops.woocommerce_site_id', WooCommerceSite::primary()?->id ?? 0)
             ->where('product_platform_shops.status', 'live')
             ->where('product_platform_shops.product_id', $product->id)
             ->whereNotNull('product_platform_shops.platform_item_id')
@@ -211,6 +216,8 @@ class TranslatePressTranslationSyncService
             ->join('sales_platform_shops', 'sales_platform_shops.id', '=', 'product_platform_shops.sales_platform_shop_id')
             ->join('sales_platforms', 'sales_platforms.id', '=', 'sales_platform_shops.sales_platform_id')
             ->where('sales_platforms.code', 'woocommerce')
+            // the WordPress database this service writes to is the primary site's
+            ->where('sales_platform_shops.woocommerce_site_id', WooCommerceSite::primary()?->id ?? 0)
             ->where('product_platform_shops.product_id', $product->id)
             ->value('sales_platform_shops.id');
 

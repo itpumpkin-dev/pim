@@ -4,6 +4,7 @@ namespace App\Services\WooCommerce;
 
 use App\Models\Product;
 use App\Models\SalesPlatformShop;
+use App\Models\WooCommerceSite;
 use App\Models\WooCommerceAttributeMapping;
 use App\Services\Marketplace\ResolvesProductAttributeValues;
 use App\Services\WooCommerce\WooCommerceApiException;
@@ -50,16 +51,25 @@ class WooCommerceProductSyncService
     }
 
     /**
-     * Unlike LazadaProductSyncService::forShop()/ShopeeProductSyncService::forShop(),
-     * this doesn't look up a per-shop account — WooCommerceClient reads
-     * config('services.woocommerce') directly (one WooCommerce site today,
-     * see that class's docblock). $shop is still required and still used
-     * (for channel_id scoping in buildPayload()), keeping the same static-
-     * factory shape SyncProductToMarketplaceJob's match expression expects.
+     * The client calls the WooCommerce site the shop points at (several sites can be connected —
+     * WooCommerceCredentials::forShop()). $shop is also used for channel_id scoping in buildPayload().
      */
     public static function forShop(SalesPlatformShop $shop): self
     {
-        return new self(new WooCommerceClient());
+        return new self(WooCommerceClient::forShop($shop));
+    }
+
+    /**
+     * Writes (push / deactivate) only go to shops on the primary site: the category, brand and
+     * attribute ids in the payload come from the global WooCommerce mappings, which are the primary
+     * site's term ids — on another site they would point at the wrong terms.
+     */
+    private function assertPrimarySite(SalesPlatformShop $shop): void
+    {
+        $site = $shop->woocommerceSite;
+        if (! $site || $site->id !== WooCommerceSite::primary()?->id) {
+            throw new RuntimeException("Shop '{$shop->name}' is not on the primary WooCommerce site — category, brand and attribute mappings belong to the primary site, so products can only be pushed to its shops for now.");
+        }
     }
 
     /**
@@ -284,6 +294,7 @@ class WooCommerceProductSyncService
      */
     public function push(Product $product, SalesPlatformShop $shop): array
     {
+        $this->assertPrimarySite($shop);
         $payload = $this->buildPayload($product, $shop);
         $payload = $this->uploadImagesToWooCommerce($payload);
         $payload['status'] = 'publish';
@@ -358,6 +369,7 @@ class WooCommerceProductSyncService
      */
     public function deactivate(Product $product, SalesPlatformShop $shop): array
     {
+        $this->assertPrimarySite($shop);
         $existing = $this->client->findProductBySku($product->sku);
         if (!$existing) {
             throw new RuntimeException("Product '{$product->sku}' has never been pushed to '{$shop->name}' — nothing to deactivate.");

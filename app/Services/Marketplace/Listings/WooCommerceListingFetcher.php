@@ -21,7 +21,7 @@ class WooCommerceListingFetcher extends AbstractListingFetcher
 
     public function fetch(SalesPlatformShop $shop): iterable
     {
-        $client = new WooCommerceClient;
+        $client = WooCommerceClient::forShop($shop);
         $this->incompleteItemIds = [];
         $page = 1;
 

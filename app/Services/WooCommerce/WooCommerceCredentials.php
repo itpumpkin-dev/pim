@@ -2,48 +2,34 @@
 
 namespace App\Services\WooCommerce;
 
-use App\Models\MarketplaceApp;
-use Illuminate\Support\Facades\Crypt;
+use App\Models\SalesPlatformShop;
+use App\Models\WooCommerceSite;
+use RuntimeException;
 
 /**
- * Where WooCommerceClient gets its credentials: the WooCommerce Connection
- * page (marketplace_apps row platform=woocommerce) first, else
- * config('services.woocommerce') (.env) as before.
+ * Where WooCommerceClient gets its credentials. There can be several WooCommerce sites
+ * (woocommerce_sites, WooCommerce Connection page):
  *
- * Row layout: partner_id = consumer key (ck_…), partner_key = consumer secret
- * (encrypted cast), meta.url, meta.wp_username, meta.wp_app_password
- * (Crypt::encryptString — meta is plain json).
+ *  - forShop(): the site the shop points at (sales_platform_shops.woocommerce_site_id). A shop with
+ *    no site calls nothing — never another shop's site.
+ *  - current(): the primary site, for the global masters (category / brand / attribute sync). Only
+ *    while no site exists at all does it fall back to config('services.woocommerce') (.env).
  */
 class WooCommerceCredentials
 {
     public const PLATFORM = 'woocommerce';
 
-    public const ENVIRONMENT = 'live';
-
-    public static function app(): ?MarketplaceApp
-    {
-        return MarketplaceApp::where(['platform' => self::PLATFORM, 'environment' => self::ENVIRONMENT])->first();
-    }
-
     /**
-     * @return array{url: ?string, consumer_key: ?string, consumer_secret: ?string, wp_username: ?string, wp_app_password: ?string, source: 'database'|'env'}
+     * @return array{url: ?string, consumer_key: ?string, consumer_secret: ?string, wp_username: ?string, wp_app_password: ?string, source: 'database'|'env', site_id: ?int}
      */
     public static function current(): array
     {
-        $env = (array) config('services.woocommerce');
-        $app = self::app();
-
-        if ($app && ! empty($app->meta['url']) && $app->partner_id !== '' && (string) $app->partner_key !== '') {
-            return [
-                'url' => $app->meta['url'],
-                'consumer_key' => $app->partner_id,
-                'consumer_secret' => $app->partner_key,
-                // the media upload login falls back to .env until set on the page
-                'wp_username' => ($app->meta['wp_username'] ?? '') ?: ($env['wp_username'] ?? null),
-                'wp_app_password' => self::wpAppPassword($app) ?: ($env['wp_app_password'] ?? null),
-                'source' => 'database',
-            ];
+        $site = WooCommerceSite::primary();
+        if ($site) {
+            return self::forSite($site);
         }
+
+        $env = (array) config('services.woocommerce');
 
         return [
             'url' => $env['url'] ?? null,
@@ -52,7 +38,32 @@ class WooCommerceCredentials
             'wp_username' => $env['wp_username'] ?? null,
             'wp_app_password' => $env['wp_app_password'] ?? null,
             'source' => 'env',
+            'site_id' => null,
         ];
+    }
+
+    /** @return array{url: ?string, consumer_key: ?string, consumer_secret: ?string, wp_username: ?string, wp_app_password: ?string, source: 'database', site_id: int} */
+    public static function forSite(WooCommerceSite $site): array
+    {
+        return [
+            'url' => $site->url,
+            'consumer_key' => $site->consumer_key,
+            'consumer_secret' => $site->consumer_secret,
+            'wp_username' => $site->wp_username ?: null,
+            'wp_app_password' => $site->wp_app_password ?: null,
+            'source' => 'database',
+            'site_id' => $site->id,
+        ];
+    }
+
+    public static function forShop(SalesPlatformShop $shop): array
+    {
+        $site = $shop->woocommerceSite;
+        if (! $site) {
+            throw new RuntimeException("Shop '{$shop->name}' has no WooCommerce site — choose one on the WooCommerce Connection page.");
+        }
+
+        return self::forSite($site);
     }
 
     public static function configured(): bool
@@ -60,13 +71,6 @@ class WooCommerceCredentials
         $c = self::current();
 
         return ! empty($c['url']) && ! empty($c['consumer_key']) && ! empty($c['consumer_secret']);
-    }
-
-    public static function wpAppPassword(MarketplaceApp $app): ?string
-    {
-        $stored = $app->meta['wp_app_password'] ?? null;
-
-        return $stored ? Crypt::decryptString($stored) : null;
     }
 
     /** "ck_…a1b2" — enough to recognise a key, useless to anyone else. */
