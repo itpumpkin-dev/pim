@@ -3,6 +3,7 @@
 namespace App\Services\WooCommerce;
 
 use App\Models\SalesPlatformShop;
+use App\Models\WooCommerceSite;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -84,6 +85,11 @@ class WooCommerceClient
         return new self(WooCommerceCredentials::forShop($shop));
     }
 
+    public static function forSite(WooCommerceSite $site): self
+    {
+        return new self(WooCommerceCredentials::forSite($site));
+    }
+
     /**
      * A GET with its auth for exporting to Postman (MarketplaceListingPostmanExport). WooCommerce
      * has no request signing: the Authorization header carries the store's consumer key/secret.
@@ -134,6 +140,33 @@ class WooCommerceClient
     public function listProducts(int $page = 1, int $perPage = 50): array
     {
         return $this->request('GET', '/products', ['page' => $page, 'per_page' => $perPage, 'status' => 'any']);
+    }
+
+    /**
+     * GET /products with WooCommerce's own filters (status, type, category, stock_status, search,
+     * sku) — one page plus the totals WooCommerce sends in its X-WP-Total / X-WP-TotalPages headers.
+     * READ-ONLY. Used by the product export (WooCommerceProductCsvExporter).
+     *
+     * @param  array<string, scalar>  $filters
+     * @return array{items: list<array<string, mixed>>, total: int, total_pages: int}
+     */
+    public function searchProducts(array $filters, int $page = 1, int $perPage = 50): array
+    {
+        $path = '/products';
+        $response = $this->send('GET', $path, ['status' => 'any', ...$filters, 'page' => $page, 'per_page' => $perPage]);
+        $items = $this->handleResponse($response, 'GET', $path);
+
+        return [
+            'items' => $items,
+            'total' => (int) $response->header('X-WP-Total'),
+            'total_pages' => max(1, (int) $response->header('X-WP-TotalPages')),
+        ];
+    }
+
+    /** GET /products/shipping_classes — one page. READ-ONLY. */
+    public function getShippingClasses(int $page = 1, int $perPage = 100): array
+    {
+        return $this->request('GET', '/products/shipping_classes', ['page' => $page, 'per_page' => $perPage]);
     }
 
     /**
@@ -297,16 +330,19 @@ class WooCommerceClient
         // JSON error body (woocommerce_product_image_upload_error) surfaced
         // as this truncated RequestException instead of handleResponse()'s
         // full, readable RuntimeException until this was set explicitly.
+        return $this->handleResponse($this->send($method, $path, $params), $method, $path);
+    }
+
+    private function send(string $method, string $path, array $params = []): Response
+    {
         $http = Http::withBasicAuth($this->consumerKey, $this->consumerSecret)->timeout(30)->retry(2, 200, throw: false);
 
-        $response = match ($method) {
+        return match ($method) {
             'GET' => $http->get($this->baseUrl.$path, $params),
             'POST' => $http->post($this->baseUrl.$path, $params),
             'PUT' => $http->put($this->baseUrl.$path, $params),
             default => throw new RuntimeException("Unsupported HTTP method: {$method}"),
         };
-
-        return $this->handleResponse($response, $method, $path);
     }
 
     private function handleResponse(Response $response, string $method, string $path): array

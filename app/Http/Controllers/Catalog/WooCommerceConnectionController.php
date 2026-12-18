@@ -7,8 +7,10 @@ use App\Models\AuditLog;
 use App\Models\MarketplaceListing;
 use App\Models\SalesPlatform;
 use App\Models\SalesPlatformShop;
+use App\Models\WooCommerceAttributeMapping;
 use App\Models\WooCommerceSite;
 use App\Services\WooCommerce\WooCommerceCredentials;
+use App\Services\WooCommerce\WooCommerceSiteMappings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,7 +35,8 @@ use Inertia\Response;
  *    session), and sends the browser back to returned(). user_id carries a one-time nonce (cache,
  *    30 min) naming the site, which callback() checks.
  *  - test: one authenticated wc/v3 call (+ wp/v2/users/me for the media login).
- *  - makePrimary: the site the global masters (category / brand / attribute mappings) belong to.
+ *  - makePrimary: the default site of the WooCommerce pages and TranslatePress; its category /
+ *    brand mappings sit in the older single-site columns (WooCommerceSiteMappings::swapPrimary).
  *  - linkShop: which site a WooCommerce shop calls.
  */
 class WooCommerceConnectionController extends Controller
@@ -106,6 +109,9 @@ class WooCommerceConnectionController extends Controller
         $site->is_primary = ! WooCommerceSite::where('is_primary', true)->exists();
         $site->save();
         $this->audit('created', $site, true, $request->filled('wp_app_password'));
+        if (! $site->is_primary) {
+            $this->copyContentMappings($site);
+        }
 
         return back()->with('success', __('WooCommerce site added.'));
     }
@@ -156,7 +162,8 @@ class WooCommerceConnectionController extends Controller
         if ($site->shops()->exists()) {
             return back()->with('error', __('Shops still use this WooCommerce site — move them to another site first.'));
         }
-        if ($site->id === WooCommerceSite::primary()?->id && WooCommerceSite::whereKeyNot($site->id)->exists()) {
+        // the primary site holds the older single-site mappings; removing it would drop them
+        if ($site->id === WooCommerceSite::primary()?->id) {
             return back()->with('error', __('Make another WooCommerce site the primary one first.'));
         }
         $this->audit('deleted', $site, false, false);
@@ -165,16 +172,48 @@ class WooCommerceConnectionController extends Controller
         return back()->with('success', __('WooCommerce site removed.'));
     }
 
-    /** The site whose term ids the global category / brand / attribute mappings hold. */
+    /** The default site; its category / brand mappings move into the single-site columns. */
     public function makePrimary(Request $request, WooCommerceSite $site): RedirectResponse
     {
-        DB::transaction(function () use ($site) {
-            WooCommerceSite::whereKeyNot($site->id)->where('is_primary', true)->update(['is_primary' => false]);
+        $old = WooCommerceSite::primary();
+        if ($old && $old->id !== $site->id) {
+            // every site keeps its own mappings — they only move between the old columns and the per-site tables
+            app(WooCommerceSiteMappings::class)->swapPrimary($old->id, $site->id);
+        } else {
             $site->forceFill(['is_primary' => true])->save();
-        });
+        }
         AuditLog::record('primary_set', $site, null, ['platform' => 'woocommerce', 'url' => $site->url]);
 
-        return back()->with('success', __('Primary WooCommerce site changed — re-sync the WooCommerce categories, brands and attributes and check their mappings.'));
+        return back()->with('success', __('Primary WooCommerce site changed.'));
+    }
+
+    /**
+     * A new site starts with the primary site's content mappings (name, price, description, ... —
+     * the PIM side is the same for every site). WooCommerce attribute mappings are left out: they
+     * point at the primary site's own attributes; map them after syncing the new site's attributes.
+     */
+    private function copyContentMappings(WooCommerceSite $site): void
+    {
+        $primaryId = WooCommerceSite::primary()?->id;
+        if (! $primaryId || $primaryId === $site->id) {
+            return;
+        }
+        $now = now();
+        $rows = WooCommerceAttributeMapping::forSite($primaryId)->where('target_field', '!=', 'wc_attribute')->get()
+            ->map(fn (WooCommerceAttributeMapping $m) => [
+                'woocommerce_site_id' => $site->id,
+                'attribute_id' => $m->attribute_id,
+                'target_field' => $m->target_field,
+                'sort_order' => $m->sort_order,
+                'created_by' => auth()->id(),
+                'updated_by' => auth()->id(),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ])->all();
+        if ($rows !== []) {
+            DB::table('woocommerce_attribute_mappings')->insert($rows);
+            WooCommerceAttributeMapping::bumpListVersion();
+        }
     }
 
     /** Which WooCommerce site a shop calls (null = none: the shop calls nothing). */

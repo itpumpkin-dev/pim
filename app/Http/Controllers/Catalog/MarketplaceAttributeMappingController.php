@@ -13,6 +13,7 @@ use App\Models\TikTokAttributeMapping;
 use App\Models\WooCommerceAttribute;
 use App\Models\WooCommerceAttributeMapping;
 use App\Services\ImportExport\SpreadsheetWriter;
+use App\Services\WooCommerce\WooCommerceSiteContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -66,7 +67,9 @@ class MarketplaceAttributeMappingController extends Controller
         $wooMappings = WooCommerceAttributeMapping::cachedList();
         $wooCommerceAttributes = WooCommerceAttribute::cachedList();
 
+        // mappings and attributes are per site (?woo_site=, else the primary one)
         return Inertia::render('catalog/marketplace/woocommerce-attribute-mapping', [
+            'wooSites' => WooCommerceSiteContext::selectorProps(),
             'attributes' => $this->woocommerceAttributeRows($pimAttributes, $wooMappings),
             'wooCommerceAttributes' => $wooCommerceAttributes,
             'coverage' => [

@@ -16,6 +16,7 @@ use App\Services\Catalog\CategoryCodeRenamer;
 use App\Services\Catalog\ProductGroupFamilyBinder;
 use App\Services\CodeGenerator;
 use App\Services\CodeRenameGuard;
+use App\Services\WooCommerce\WooCommerceSiteContext;
 use App\Support\TranslationTracking;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -341,7 +342,7 @@ class ProductGroupController extends Controller
             'lazada_category_id' => ['nullable', 'exists:lazada_categories,id'],
             'shopee_category_id' => ['nullable', 'exists:shopee_categories,id'],
             'tiktok_category_id' => ['nullable', 'exists:tiktok_categories,id'],
-            'woocommerce_category_id' => ['nullable', 'exists:woocommerce_categories,id'],
+            'woocommerce_category_id' => ['nullable', Rule::exists('woocommerce_categories', 'id')->where('woocommerce_site_id', WooCommerceSiteContext::current()->primaryId() ?? 0)], // primary site's column
         ];
 
         // `code` is accepted only when creating — it is fixed afterwards.

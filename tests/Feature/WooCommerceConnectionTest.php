@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\MarketplaceListing;
-use App\Models\Product;
 use App\Models\Role;
 use App\Models\SalesPlatform;
 use App\Models\SalesPlatformShop;
@@ -10,7 +9,6 @@ use App\Models\WooCommerceSite;
 use App\Services\Marketplace\Listings\WooCommerceListingFetcher;
 use App\Services\WooCommerce\WooCommerceClient;
 use App\Services\WooCommerce\WooCommerceCredentials;
-use App\Services\WooCommerce\WooCommerceProductSyncService;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +19,7 @@ use Inertia\Testing\AssertableInertia;
  * WooCommerce Connection page with several WooCommerce sites (woocommerce_sites): add / edit /
  * remove a site, the primary site, WooCommerce's own key generation (/wc-auth/v1/authorize → api
  * callback) per site, the connection test, and which site each shop calls — a shop never calls
- * another shop's site, and products are pushed only to shops on the primary site.
+ * another shop's site. Per-site mappings: WooCommerceSiteMappingsTest.
  */
 const WOO_BASE = '/catalog/marketplace-connections/woocommerce';
 
@@ -114,18 +112,6 @@ it('calls each shop\'s own site, and nothing for a shop without one', function (
     Http::assertNotSent(fn (HttpRequest $r) => str_contains($r->url(), 'a.example'));
 
     expect(fn () => iterator_to_array((new WooCommerceListingFetcher)->fetch(wooShop(null))))->toThrow(RuntimeException::class, 'has no WooCommerce site');
-});
-
-it('pushes products only to shops on the primary site', function () {
-    $primary = wooSite(['is_primary' => true]);
-    $other = wooSite();
-    $product = Product::create(['sku' => 'WOO-PUSH-1']);
-    Http::fake();
-
-    $shop = wooShop($other);
-    expect(fn () => WooCommerceProductSyncService::forShop($shop)->push($product, $shop))->toThrow(RuntimeException::class, 'not on the primary WooCommerce site');
-    expect(fn () => WooCommerceProductSyncService::forShop($shop)->deactivate($product, $shop))->toThrow(RuntimeException::class, 'not on the primary WooCommerce site');
-    Http::assertNothingSent();
 });
 
 it('links a shop to a site, and keeps a site that shops use or the primary one from being removed', function () {

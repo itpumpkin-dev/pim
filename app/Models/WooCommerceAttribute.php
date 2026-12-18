@@ -2,7 +2,10 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToWooCommerceSite;
+use App\Services\WooCommerce\WooCommerceSiteContext;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -17,14 +20,16 @@ class WooCommerceAttribute extends Model
     // Laravel's snake-case table-name guess splits "WooCommerce" into
     // "woo_commerce" (each capital treated as a new word) — same mismatch
     // WooCommerceBrand/WooCommerceAttributeMapping work around.
+    use BelongsToWooCommerceSite;
+
     protected $table = 'woocommerce_attributes';
 
-    public $incrementing = false;
-
-    protected $keyType = 'int';
+    // `id` is our own key; `term_id` is the attribute's id on its WooCommerce site (sent on push).
 
     protected $fillable = [
         'id',
+        'woocommerce_site_id',
+        'term_id',
         'name',
         'slug',
         'type',
@@ -39,11 +44,11 @@ class WooCommerceAttribute extends Model
      * Call bumpListVersion() after any write here (see
      * WooCommerceAttributeMappingController::syncWoocommerceAttributes()).
      */
-    public static function cachedList(): \Illuminate\Support\Collection
+    public static function cachedList(): Collection
     {
         return Cache::rememberForever(
-            'woocommerce_attributes.list:v'.static::listVersion(),
-            fn () => static::orderBy('name')->get(['id', 'name', 'slug'])
+            'woocommerce_attributes.list:s'.WooCommerceSiteContext::id().':v'.static::listVersion(),
+            fn () => static::orderBy('name')->get(['id', 'term_id', 'name', 'slug'])
         );
     }
 

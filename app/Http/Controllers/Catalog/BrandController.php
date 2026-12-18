@@ -23,7 +23,9 @@ use App\Services\CodeRenameGuard;
 use App\Services\Lazada\LazadaAccountResolver;
 use App\Services\Shopee\ShopeeAccountResolver;
 use App\Services\TikTok\TikTokAccountResolver;
-use App\Services\WooCommerce\WooCommerceClient;
+use App\Services\WooCommerce\WooCommerceSiteContext;
+use App\Services\WooCommerce\WooCommerceSiteMappings;
+use App\Services\WooCommerce\WooCommerceTaxonomySync;
 use App\Support\TranslationTracking;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -353,7 +355,8 @@ class BrandController extends Controller
             'shopee_brand_id' => ['nullable', 'integer', Rule::exists('shopee_brands', 'id')],
             'lazada_brand_id' => ['nullable', 'integer', Rule::exists('lazada_brands', 'id')],
             'tiktok_brand_id' => ['nullable', 'integer', Rule::exists('tiktok_brands', 'id')],
-            'woocommerce_brand_id' => ['nullable', 'integer', Rule::exists('woocommerce_brands', 'id')],
+            // this column is the primary site's mapping (other sites: categories/woocommerce-mapping)
+            'woocommerce_brand_id' => ['nullable', 'integer', Rule::exists('woocommerce_brands', 'id')->where('woocommerce_site_id', WooCommerceSiteContext::current()->primaryId() ?? 0)],
         ]);
 
         $translations = $validated['translations'] ?? [];
@@ -546,38 +549,16 @@ class BrandController extends Controller
      * CategoryController::syncWoocommerceCategories() เป๊ะๆ — ใช้รูปแบบ
      * pagination แบบ do/while-จนกว่าจะได้หน้าที่มีข้อมูลน้อยลงเหมือนกัน
      */
-    public function syncWoocommerceBrands(): RedirectResponse
+    public function syncWoocommerceBrands(WooCommerceTaxonomySync $sync): RedirectResponse
     {
+        // the site picked on the page (?woo_site=), else the primary one
         try {
-            $client = new WooCommerceClient;
+            $count = $sync->brands(WooCommerceSiteContext::requireSite());
         } catch (\RuntimeException $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        $rows = [];
-        $page = 1;
-        do {
-            $fetched = $client->getBrands($page);
-            foreach ($fetched as $node) {
-                $rows[] = [
-                    'id' => $node['id'],
-                    'name' => $node['name'],
-                    'slug' => $node['slug'] ?? null,
-                ];
-            }
-            $page++;
-        } while (count($fetched) === 100);
-
-        $now = now();
-        foreach (array_chunk($rows, 500) as $chunk) {
-            WooCommerceBrand::upsert(
-                array_map(fn ($row) => [...$row, 'created_at' => $now, 'updated_at' => $now], $chunk),
-                ['id'],
-                ['name', 'slug', 'updated_at']
-            );
-        }
-
-        return back()->with('success', 'Synced '.count($rows).' WooCommerce brands.');
+        return back()->with('success', 'Synced '.$count.' WooCommerce brands.');
     }
 
     // ไม่มี searchWoocommerceBrands()/WooCommerceBrandPicker,
@@ -731,12 +712,14 @@ class BrandController extends Controller
 
         $paginated = $query->orderBy('name')->paginate($perPage)->withQueryString();
 
-        $mappedByBrandId = Brand::whereIn('woocommerce_brand_id', $paginated->getCollection()->pluck('id'))
-            ->get(['id', 'name', 'woocommerce_brand_id'])
-            ->keyBy('woocommerce_brand_id');
+        // per site (?woo_site=)
+        $pageIds = $paginated->getCollection()->pluck('id')->all();
+        $pageMap = app(WooCommerceSiteMappings::class)->brandMap(WooCommerceSiteContext::id())->filter(fn ($wooId) => in_array($wooId, $pageIds, true));
+        $mappedByBrandId = Brand::whereIn('id', $pageMap->keys())->get(['id', 'name'])->keyBy(fn (Brand $b) => $pageMap[$b->id]);
 
         $rows = $paginated->getCollection()->map(fn (WooCommerceBrand $brand) => [
             'id' => $brand->id,
+            'term_id' => $brand->term_id,
             'name' => $brand->name,
             'mapped' => $mappedByBrandId->has($brand->id)
                 ? ['id' => $mappedByBrandId[$brand->id]->id, 'name' => $mappedByBrandId[$brand->id]->name]
@@ -754,7 +737,37 @@ class BrandController extends Controller
 
     public function bulkMapWoocommerceBrand(Request $request): RedirectResponse|JsonResponse
     {
-        return $this->bulkMapMarketplaceBrand($request, 'woocommerce_brand_id', WooCommerceBrand::class, 'brand_woocommerce_mapped');
+        // per site (?woo_site=) — the primary site's go to brands.woocommerce_brand_id
+        $siteId = WooCommerceSiteContext::id();
+        $validated = $request->validate([
+            'mappings' => ['required', 'array'],
+            'mappings.*.option_id' => ['required', 'integer', Rule::exists('brands', 'id')],
+            'mappings.*.marketplace_brand_id' => ['nullable', 'integer', Rule::exists('woocommerce_brands', 'id')->where('woocommerce_site_id', $siteId)],
+        ]);
+
+        $attribute = $this->brandAttribute();
+        $siteMappings = app(WooCommerceSiteMappings::class);
+        $current = $siteMappings->brandMap($siteId, collect($validated['mappings'])->pluck('option_id'));
+        $updated = 0;
+
+        foreach ($validated['mappings'] as $mapping) {
+            $brand = Brand::find($mapping['option_id']);
+            $newId = isset($mapping['marketplace_brand_id']) ? (int) $mapping['marketplace_brand_id'] : null;
+            if (! $brand || $newId === ($current[$brand->id] ?? null)) {
+                continue;
+            }
+
+            $oldId = $siteMappings->setBrand($siteId, $brand, $newId);
+            $key = $siteMappings->isPrimary($siteId) ? "brand#{$brand->id}.woocommerce_brand_id" : "brand#{$brand->id}.woocommerce_brand_id@site{$siteId}";
+            AuditLog::record('brand_woocommerce_mapped', $attribute, [$key => $oldId], [$key => $newId]);
+            $updated++;
+        }
+
+        if ($request->wantsJson()) {
+            return response()->json(['updated' => $updated]);
+        }
+
+        return back()->with('success', "Updated {$updated} brand mapping(s).");
     }
 
     /**

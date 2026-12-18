@@ -72,5 +72,6 @@
     "marketplaceProductMaster": "รายการสินค้า",
     "expandAll": "ขยายทั้งหมด",
     "collapseAll": "ยุบทั้งหมด",
-    "pushHistory": "ประวัติการแชร์สินค้า"
+    "pushHistory": "ประวัติการแชร์สินค้า",
+    "marketplaceExport": "Export สินค้า"
 }

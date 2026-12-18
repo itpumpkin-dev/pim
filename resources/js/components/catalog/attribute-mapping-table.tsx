@@ -50,6 +50,10 @@ export interface AttributeMappingTableProps {
     onSave: () => void;
     syncing: boolean;
     onSync: () => void;
+    /** shown before the sync button (WooCommerce: the site picker) */
+    extraActions?: ReactNode;
+    /** extra query parameters for the export (WooCommerce: woo_site) */
+    exportParams?: Record<string, unknown>;
 }
 
 /**
@@ -81,6 +85,8 @@ export function AttributeMappingTable({
     onSave,
     syncing,
     onSync,
+    extraActions,
+    exportParams,
 }: AttributeMappingTableProps) {
     const { t } = useTranslation('catalog');
     const { locale } = useLocale();
@@ -152,7 +158,7 @@ export function AttributeMappingTable({
         // client ล้วนๆ (ดู useAttributeMapping) ปกติจะไม่ถูกส่งไปเซิร์ฟเวอร์เลย
         // ส่วน locale ก็ด้วยเหตุผลเดียวกับ AttributeController::export() —
         // ดูคอมเมนต์ที่นั่น
-        const params = encodeQueryParams({ platform, format, search, status, locale });
+        const params = encodeQueryParams({ platform, format, search, status, locale, ...exportParams });
         downloadFile(`/catalog/marketplace/attribute-mapping/export?${params.join('&')}`);
     };
 
@@ -164,6 +170,7 @@ export function AttributeMappingTable({
             description={t('marketplaceAttributeMappingHelp')}
             actions={
                 <>
+                    {extraActions}
                     <MappingSyncButton busy={syncing} onClick={onSync}>
                         {t(syncLabelKey)}
                     </MappingSyncButton>

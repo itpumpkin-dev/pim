@@ -18,7 +18,7 @@ type Props = WooCommerceAttributeMappingPanelProps;
  * MarketplaceAttributeMappingController::woocommerce() ที่ตัดมาจาก index() เดิม
  * ให้ส่ง prop เฉพาะของแพลตฟอร์มนี้ตัวเดียว)
  */
-export default function WoocommerceAttributeMapping({ attributes, wooCommerceAttributes, coverage }: Props) {
+export default function WoocommerceAttributeMapping({ attributes, wooCommerceAttributes, coverage, wooSites }: Props) {
     const { t } = useTranslation('catalog');
     const { t: tNav } = useTranslation('nav');
 
@@ -33,7 +33,12 @@ export default function WoocommerceAttributeMapping({ attributes, wooCommerceAtt
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={`${t('marketplaceAttributeMapping')} — WooCommerce`} />
-            <WooCommerceAttributeMappingPanel attributes={attributes} wooCommerceAttributes={wooCommerceAttributes} coverage={coverage} />
+            <WooCommerceAttributeMappingPanel
+                attributes={attributes}
+                wooCommerceAttributes={wooCommerceAttributes}
+                coverage={coverage}
+                wooSites={wooSites}
+            />
         </AppLayout>
     );
 }

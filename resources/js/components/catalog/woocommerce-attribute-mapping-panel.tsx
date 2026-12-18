@@ -1,6 +1,7 @@
 import { AttributeMappingTable } from '@/components/catalog/attribute-mapping-table';
 import { CoverageStat } from '@/components/catalog/mapping-coverage-summary';
 import { MappingTargetSelect } from '@/components/catalog/marketplace-mapping-ui';
+import { WooSiteSelect, withWooSite, wooSiteParam, type WooSites } from '@/components/catalog/woo-site-select';
 import { MappingAttributeRow, useAttributeMapping } from '@/hooks/use-attribute-mapping';
 import { useTranslation } from 'react-i18next';
 
@@ -59,6 +60,8 @@ export interface WooCommerceAttributeMappingPanelProps {
     attributes: AttributeRow[];
     wooCommerceAttributes: WooCommerceAttributeOption[];
     coverage: { payloadFields: CoverageStat; platformAttributes: CoverageStat };
+    /** mappings and attributes are per WooCommerce site — this panel shows `current` */
+    wooSites?: WooSites;
 }
 
 // ชื่อฟิลด์เป็น snake_case (ตรงกับค่า target_field ฝั่ง backend) แต่ i18n key
@@ -80,7 +83,7 @@ const FIELD_LABEL_KEYS: Record<Exclude<TargetField, '' | 'wc_attribute'>, string
     video: 'video',
 };
 
-export function WooCommerceAttributeMappingPanel({ attributes, wooCommerceAttributes, coverage }: WooCommerceAttributeMappingPanelProps) {
+export function WooCommerceAttributeMappingPanel({ attributes, wooCommerceAttributes, coverage, wooSites }: WooCommerceAttributeMappingPanelProps) {
     const { t } = useTranslation('catalog');
 
     const rows: MappingAttributeRow[] = attributes.map((a) => ({
@@ -95,8 +98,8 @@ export function WooCommerceAttributeMappingPanel({ attributes, wooCommerceAttrib
 
     const mapping = useAttributeMapping({
         attributes: rows,
-        saveUrl: '/catalog/attributes/woocommerce-mapping',
-        syncUrl: '/catalog/attributes/woocommerce-mapping/sync',
+        saveUrl: withWooSite('/catalog/attributes/woocommerce-mapping', wooSites),
+        syncUrl: withWooSite('/catalog/attributes/woocommerce-mapping/sync', wooSites),
         buildSavePayload: (entry) => ({
             attribute_id: entry.attribute_id,
             target_field: entry.target_field,
@@ -147,6 +150,8 @@ export function WooCommerceAttributeMappingPanel({ attributes, wooCommerceAttrib
             onSave={mapping.saveChanges}
             syncing={mapping.syncing}
             onSync={mapping.syncFromPlatform}
+            extraActions={<WooSiteSelect wooSites={wooSites} />}
+            exportParams={wooSiteParam(wooSites)}
             renderMapToCell={(row) => (
                 <MappingTargetSelect
                     value={buildTargetValue(row)}

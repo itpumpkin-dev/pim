@@ -5,6 +5,7 @@ use App\Http\Middleware\CheckPermission;
 use App\Http\Middleware\EnsureFreshPermissions;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\SetLocale;
+use App\Http\Middleware\SetWooCommerceSiteContext;
 use App\Http\Middleware\VerifyApiKey;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -36,6 +37,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             SetLocale::class,
             EnsureFreshPermissions::class,
+            SetWooCommerceSiteContext::class,
             HandleInertiaRequests::class,
             // capped: a full page load of a chunk-heavy page (product edit: 60+ chunks) made one `Link`
             // header > 8 KB, which Apache's proxy_fcgi can't parse — "Premature end of script headers" →

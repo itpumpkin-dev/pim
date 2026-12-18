@@ -3,8 +3,11 @@
 namespace App\Models;
 
 use App\Models\Concerns\Auditable;
+use App\Models\Concerns\BelongsToWooCommerceSite;
+use App\Services\WooCommerce\WooCommerceSiteContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -25,10 +28,12 @@ use Illuminate\Support\Facades\Cache;
 class WooCommerceAttributeMapping extends Model
 {
     use Auditable;
+    use BelongsToWooCommerceSite;
 
     protected $table = 'woocommerce_attribute_mappings';
 
     protected $fillable = [
+        'woocommerce_site_id',
         'attribute_id',
         'target_field',
         'woocommerce_attribute_id',
@@ -49,7 +54,7 @@ class WooCommerceAttributeMapping extends Model
     /** Only set when target_field === 'wc_attribute' — see WooCommerceProductSyncService::buildWooCommerceAttributes(). */
     public function wooCommerceAttribute(): BelongsTo
     {
-        return $this->belongsTo(WooCommerceAttribute::class);
+        return $this->belongsTo(WooCommerceAttribute::class, 'woocommerce_attribute_id');
     }
 
     public function creator(): BelongsTo
@@ -71,10 +76,10 @@ class WooCommerceAttributeMapping extends Model
      * Attribute::cachedList(). Call bumpListVersion() after any write here
      * (see WooCommerceAttributeMappingController::update()).
      */
-    public static function cachedList(): \Illuminate\Support\Collection
+    public static function cachedList(): Collection
     {
         return Cache::rememberForever(
-            'woocommerce_attribute_mappings.list:v'.static::listVersion(),
+            'woocommerce_attribute_mappings.list:s'.WooCommerceSiteContext::id().':v'.static::listVersion(),
             fn () => static::all()
         );
     }

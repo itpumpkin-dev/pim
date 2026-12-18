@@ -26,6 +26,7 @@ use App\Models\VendorTranslation;
 use App\Services\Catalog\MasterAttributeOptionSync;
 use App\Services\Catalog\ProductCategoryLinker;
 use App\Services\Queue\QueueWorkerHeartbeat;
+use App\Services\WooCommerce\WooCommerceSiteContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -46,6 +47,9 @@ class AppServiceProvider extends ServiceProvider
         // Singleton so its attribute-id / locale lookups are resolved once
         // per request, not once per row during a bulk import.
         $this->app->singleton(MasterAttributeOptionSync::class);
+
+        // Which WooCommerce site per-site data is read / written for — reset per request and job.
+        $this->app->scoped(WooCommerceSiteContext::class);
     }
 
     /**

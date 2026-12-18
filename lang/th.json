@@ -77,7 +77,7 @@
     "Shops still use this WooCommerce site — move them to another site first.": "ยังมีร้านที่ใช้เว็บไซต์นี้อยู่ — ย้ายร้านไปเว็บไซต์อื่นก่อน",
     "Make another WooCommerce site the primary one first.": "ตั้งเว็บไซต์อื่นเป็นเว็บหลักก่อน",
     "WooCommerce site removed.": "ลบเว็บไซต์ WooCommerce แล้ว",
-    "Primary WooCommerce site changed — re-sync the WooCommerce categories, brands and attributes and check their mappings.": "เปลี่ยนเว็บหลักแล้ว — ซิงค์หมวดหมู่ แบรนด์ และ attribute ของ WooCommerce ใหม่ แล้วตรวจการ mapping อีกครั้ง",
+    "Primary WooCommerce site changed.": "เปลี่ยนเว็บหลักแล้ว",
     "WooCommerce site of the shop saved.": "บันทึกเว็บไซต์ของร้านแล้ว",
     "Save the WooCommerce store URL first.": "กรุณาบันทึก URL ของร้าน WooCommerce ก่อน",
     "The WooCommerce key was not approved.": "ไม่ได้อนุมัติ Key ของ WooCommerce",
@@ -87,5 +87,9 @@
     "WooCommerce connection works.": "เชื่อมต่อ WooCommerce ได้ปกติ",
     "WooCommerce connection test failed: :message": "ทดสอบการเชื่อมต่อ WooCommerce ไม่ผ่าน: :message",
     "This attribute's options come from its master — edit them on the master's page.": "ตัวเลือกของแอตทริบิวต์นี้มาจากมาสเตอร์ — แก้ไขได้ที่หน้ามาสเตอร์เท่านั้น",
-    "Link removed: :count categories": "เอาลิงก์ออกแล้ว :count หมวด"
+    "Link removed: :count categories": "เอาลิงก์ออกแล้ว :count หมวด",
+    "WooCommerce product export is ready": "ไฟล์ Export สินค้า WooCommerce พร้อมแล้ว",
+    ":count row(s) exported from :shop — click to download.": "Export จากร้าน :shop ได้ :count แถว — คลิกเพื่อดาวน์โหลด",
+    "WooCommerce product export failed": "Export สินค้า WooCommerce ไม่สำเร็จ",
+    "Shop ':shop' has no WooCommerce site — choose one on the WooCommerce Connection page.": "ร้าน ':shop' ยังไม่ได้เลือกเว็บไซต์ WooCommerce — เลือกได้ที่หน้าเชื่อมต่อ WooCommerce"
 }

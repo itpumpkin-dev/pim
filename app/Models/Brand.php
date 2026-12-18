@@ -78,6 +78,6 @@ class Brand extends Model
 
     public function woocommerceBrand(): BelongsTo
     {
-        return $this->belongsTo(WooCommerceBrand::class, 'woocommerce_brand_id');
+        return $this->belongsTo(WooCommerceBrand::class, 'woocommerce_brand_id')->withoutGlobalScope(Scopes\WooCommerceSiteScope::class); // primary-site column — resolves in any site context
     }
 }

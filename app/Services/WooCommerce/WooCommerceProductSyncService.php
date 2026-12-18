@@ -4,8 +4,10 @@ namespace App\Services\WooCommerce;
 
 use App\Models\Product;
 use App\Models\SalesPlatformShop;
-use App\Models\WooCommerceSite;
+use App\Models\Brand;
 use App\Models\WooCommerceAttributeMapping;
+use App\Models\WooCommerceBrand;
+use App\Models\WooCommerceCategory;
 use App\Services\Marketplace\ResolvesProductAttributeValues;
 use App\Services\WooCommerce\WooCommerceApiException;
 use Illuminate\Support\Facades\DB;
@@ -60,19 +62,6 @@ class WooCommerceProductSyncService
     }
 
     /**
-     * Writes (push / deactivate) only go to shops on the primary site: the category, brand and
-     * attribute ids in the payload come from the global WooCommerce mappings, which are the primary
-     * site's term ids — on another site they would point at the wrong terms.
-     */
-    private function assertPrimarySite(SalesPlatformShop $shop): void
-    {
-        $site = $shop->woocommerceSite;
-        if (! $site || $site->id !== WooCommerceSite::primary()?->id) {
-            throw new RuntimeException("Shop '{$shop->name}' is not on the primary WooCommerce site — category, brand and attribute mappings belong to the primary site, so products can only be pushed to its shops for now.");
-        }
-    }
-
-    /**
      * Gathers our own data into WooCommerce's product payload shape.
      * Read-only — safe to call any time for inspection. Category is now
      * required, same as Shopee/Lazada/TikTok (CHANGED 2026-08-26 — this used
@@ -87,7 +76,18 @@ class WooCommerceProductSyncService
      */
     public function buildPayload(Product $product, SalesPlatformShop $shop): array
     {
-        $mappings = WooCommerceAttributeMapping::with('attribute')->orderBy('sort_order')->get();
+        // every id in the payload comes from the shop's own site's mappings (sites are separate stores)
+        $siteId = $shop->woocommerce_site_id;
+        if (! $siteId) {
+            throw new RuntimeException("Shop '{$shop->name}' has no WooCommerce site — choose one on the WooCommerce Connection page.");
+        }
+
+        return WooCommerceSiteContext::using($siteId, fn () => $this->buildSitePayload($product, $shop, $siteId));
+    }
+
+    private function buildSitePayload(Product $product, SalesPlatformShop $shop, int $siteId): array
+    {
+        $mappings = WooCommerceAttributeMapping::with('attribute', 'wooCommerceAttribute')->orderBy('sort_order')->get();
 
         $name = $this->resolveMappedField($mappings, 'name', $product, $shop->channel_id, localeCode: 'th');
         $price = $this->resolveMappedField($mappings, 'price', $product, $shop->channel_id, localeCode: 'th');
@@ -119,7 +119,7 @@ class WooCommerceProductSyncService
             throw new RuntimeException("Product '{$product->sku}' is missing a name or price — cannot push to WooCommerce.");
         }
 
-        $categoryIds = [['id' => $this->resolveWooCommerceCategoryId($product)]];
+        $categoryIds = [['id' => $this->resolveWooCommerceCategoryId($product, $siteId)]];
 
         // ADDED 2026-08-27, NOT confirmed live — WooCommerce never had any
         // brand-related code at all until now. Shape (`brands: [{id}]`)
@@ -128,7 +128,7 @@ class WooCommerceProductSyncService
         // "Product Brands" taxonomy, not a core WooCommerce REST field) is
         // exposed the same way categories are; not verified against a real
         // push yet.
-        $brandIds = [['id' => $this->resolveWooCommerceBrandId($product)]];
+        $brandIds = [['id' => $this->resolveWooCommerceBrandId($product, $siteId)]];
 
         $dimensions = array_filter([
             'length' => $length,
@@ -164,18 +164,31 @@ class WooCommerceProductSyncService
      * buildPayload()'s docblock for why this replaced the old
      * every-mapped-category pluck().
      */
-    private function resolveWooCommerceCategoryId(Product $product): int
+    private function resolveWooCommerceCategoryId(Product $product, int $siteId): int
     {
-        if ($product->woocommerce_category_id) {
-            return (int) $product->woocommerce_category_id;
+        $mappings = app(WooCommerceSiteMappings::class);
+        $id = $mappings->productOverride($siteId, $product->id)['category'];
+
+        if ($id === null) {
+            // first of the product's categories (by id, as before) mapped on this site
+            $id = $mappings->categoryMap($siteId, $product->categories()->pluck('categories.id'))->sortKeys()->first();
+        }
+        if ($id === null) {
+            throw new RuntimeException("Product '{$product->sku}' has no category mapped to a WooCommerce category of this site yet.");
         }
 
-        $category = $product->categories()->whereNotNull('woocommerce_category_id')->first();
-        if (! $category) {
-            throw new RuntimeException("Product '{$product->sku}' has no category mapped to a WooCommerce category yet.");
+        return $this->termId(WooCommerceCategory::class, $id, 'category');
+    }
+
+    /** Our cached row id → the term's id on the WooCommerce site (what the REST API takes). */
+    private function termId(string $model, int $id, string $what): int
+    {
+        $termId = $model::query()->whereKey($id)->value('term_id');
+        if ($termId === null) {
+            throw new RuntimeException("The mapped WooCommerce {$what} (#{$id}) is not one of this site's — re-sync and map it again.");
         }
 
-        return (int) $category->woocommerce_category_id;
+        return (int) $termId;
     }
 
     /**
@@ -185,18 +198,21 @@ class WooCommerceProductSyncService
      * product's `pbrand` attribute value's AttributeOption is mapped to —
      * same resolve-then-throw shape as resolveWooCommerceCategoryId().
      */
-    private function resolveWooCommerceBrandId(Product $product): int
+    private function resolveWooCommerceBrandId(Product $product, int $siteId): int
     {
-        if ($product->woocommerce_brand_id) {
-            return (int) $product->woocommerce_brand_id;
+        $mappings = app(WooCommerceSiteMappings::class);
+        $id = $mappings->productOverride($siteId, $product->id)['brand'];
+
+        if ($id === null) {
+            $brandCode = $this->attributeValue($product, 'pbrand', null);
+            $brandId = $brandCode ? Brand::where('code', $brandCode)->value('id') : null;
+            $id = $brandId ? ($mappings->brandMap($siteId, [$brandId])[$brandId] ?? null) : null;
+        }
+        if ($id === null) {
+            throw new RuntimeException("Product '{$product->sku}' has no brand mapped to a WooCommerce brand of this site yet.");
         }
 
-        $mapped = $this->mappedBrandOptionId($product, 'woocommerce_brand_id');
-        if ($mapped === null) {
-            throw new RuntimeException("Product '{$product->sku}' has no brand mapped to a WooCommerce brand yet.");
-        }
-
-        return (int) $mapped;
+        return $this->termId(WooCommerceBrand::class, $id, 'brand');
     }
 
     /**
@@ -277,8 +293,10 @@ class WooCommerceProductSyncService
                 }
 
                 $value = $this->attributeValue($product, $mapping->attribute->code, $channelId, localeCode: 'th');
-                if ($value) {
-                    $result[] = ['id' => (int) $wcAttributeId, 'options' => [$value], 'visible' => true, 'variation' => false];
+                // the attribute's id on the WooCommerce site, not our cached row id
+                $termId = $mapping->wooCommerceAttribute?->term_id;
+                if ($value && $termId) {
+                    $result[] = ['id' => (int) $termId, 'options' => [$value], 'visible' => true, 'variation' => false];
                     break;
                 }
             }
@@ -294,7 +312,6 @@ class WooCommerceProductSyncService
      */
     public function push(Product $product, SalesPlatformShop $shop): array
     {
-        $this->assertPrimarySite($shop);
         $payload = $this->buildPayload($product, $shop);
         $payload = $this->uploadImagesToWooCommerce($payload);
         $payload['status'] = 'publish';
@@ -369,7 +386,6 @@ class WooCommerceProductSyncService
      */
     public function deactivate(Product $product, SalesPlatformShop $shop): array
     {
-        $this->assertPrimarySite($shop);
         $existing = $this->client->findProductBySku($product->sku);
         if (!$existing) {
             throw new RuntimeException("Product '{$product->sku}' has never been pushed to '{$shop->name}' — nothing to deactivate.");

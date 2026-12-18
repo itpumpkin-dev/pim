@@ -17,7 +17,8 @@ use App\Services\Catalog\WooCommerceAttributeFamilyGenerator;
 use App\Services\Catalog\WooCommerceMappedAttributeCreator;
 use App\Services\Catalog\WooCommerceMappingTimelineBuilder;
 use App\Services\Marketplace\Listings\ProductMatchStatus;
-use App\Services\WooCommerce\WooCommerceClient;
+use App\Services\WooCommerce\WooCommerceSiteContext;
+use App\Services\WooCommerce\WooCommerceTaxonomySync;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -80,7 +81,8 @@ class WooCommerceAttributeMappingController extends Controller
             'mappings' => ['required', 'array', 'min:1'],
             'mappings.*.attribute_id' => ['required', 'integer', 'exists:attributes,id'],
             'mappings.*.target_field' => ['nullable', Rule::in(self::TARGET_FIELDS)],
-            'mappings.*.woocommerce_attribute_id' => ['nullable', 'integer', 'exists:woocommerce_attributes,id'],
+            // mappings are per site (?woo_site=, else the primary one) — only that site's attributes
+            'mappings.*.woocommerce_attribute_id' => ['nullable', 'integer', Rule::exists('woocommerce_attributes', 'id')->where('woocommerce_site_id', WooCommerceSiteContext::id())],
             'mappings.*.sort_order' => ['nullable', 'integer', 'min:0'],
         ]);
 
@@ -438,47 +440,21 @@ class WooCommerceAttributeMappingController extends Controller
      * BrandController::syncWoocommerceBrands() เป๊ะ แค่เปลี่ยนไปใช้
      * WooCommerceAttribute/WooCommerceClient::getAttributes() แทน
      */
-    public function syncWoocommerceAttributes(Request $request): RedirectResponse|JsonResponse
+    public function syncWoocommerceAttributes(Request $request, WooCommerceTaxonomySync $sync): RedirectResponse|JsonResponse
     {
+        // the site picked on the page (?woo_site=), else the primary one
         try {
-            $client = new WooCommerceClient();
+            $count = $sync->attributes(WooCommerceSiteContext::requireSite());
         } catch (RuntimeException $e) {
             return $request->wantsJson() ? response()->json(['message' => $e->getMessage()], 422) : back()->with('error', $e->getMessage());
         }
-
-        $rows = [];
-        $page = 1;
-        do {
-            $fetched = $client->getAttributes($page);
-            foreach ($fetched as $node) {
-                $rows[] = [
-                    'id' => $node['id'],
-                    'name' => $node['name'],
-                    'slug' => $node['slug'] ?? null,
-                    'type' => $node['type'] ?? null,
-                ];
-            }
-            $page++;
-        } while (count($fetched) === 100);
-
-        $now = now();
-        foreach (array_chunk($rows, 500) as $chunk) {
-            WooCommerceAttribute::upsert(
-                array_map(fn ($row) => [...$row, 'created_at' => $now, 'updated_at' => $now], $chunk),
-                ['id'],
-                ['name', 'slug', 'type', 'updated_at']
-            );
-        }
-
-        WooCommerceAttribute::bumpListVersion();
-
         // รองรับทั้ง Inertia POST เดิม และ fetch ธรรมดา (ปุ่ม "Sync Attributes"
         // บน Section 2 ของ woocommerce-products.tsx Object Page — global sync
         // ไม่มี category_id ให้ส่งเหมือน 3 platform อื่น)
         if ($request->wantsJson()) {
-            return response()->json(['count' => count($rows)]);
+            return response()->json(['count' => $count]);
         }
 
-        return back()->with('success', 'Synced '.count($rows).' WooCommerce attributes.');
+        return back()->with('success', 'Synced '.$count.' WooCommerce attributes.');
     }
 }

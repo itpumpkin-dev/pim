@@ -13,6 +13,7 @@ import {
     mappingStyles,
 } from '@/components/catalog/marketplace-mapping-ui';
 import { PimBrandPicker, type PimBrandOption } from '@/components/catalog/pim-brand-picker';
+import { WooSiteSelect, withWooSite, wooSiteParam, type WooSites } from '@/components/catalog/woo-site-select';
 import { downloadFile } from '@/components/file-export-dialog';
 import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListPager } from '@/components/list-report/list-pager';
@@ -50,6 +51,8 @@ interface MappedCategory {
 
 interface WoocommerceRow {
     id: number;
+    /** the category's id on its WooCommerce site */
+    term_id: number;
     name: string;
     path: string;
     leaf: boolean;
@@ -58,6 +61,7 @@ interface WoocommerceRow {
 
 interface WoocommerceBrandRow {
     id: number;
+    term_id: number;
     name: string;
     mapped: { id: number; name: string } | null;
 }
@@ -75,6 +79,8 @@ interface Props {
     stats: { total: number; leaf: number; parent: number; mapped: number };
     lastSyncedAt: string | null;
     filters: { filter: WoocommerceFilter; search: string; per_page: number };
+    /** every WooCommerce site has its own categories / brands / mappings — this page shows `current` */
+    wooSites: WooSites;
 }
 
 /** สิ่งที่การแก้ไขที่ยังไม่บันทึกเตรียมไว้สำหรับ PIM category id หนึ่งตัว: `null` คือล้าง mapping กับ WooCommerce ทิ้ง ส่วนถ้าเป็น object คือชี้ไปที่ WooCommerce node ตัวใหม่ (อาจเป็นคนละตัวกับเดิม) ใช้ PIM category id เป็น key ไม่ใช่ WooCommerce id — เพราะนั่นคือสิ่งที่ bulkMapWoocommerce() บันทึกจริงๆ */
@@ -83,7 +89,8 @@ interface PendingAssignment {
     pimName: string;
 }
 
-export default function WoocommerceCategoryMapping({ categories, stats, lastSyncedAt, filters }: Props) {
+export default function WoocommerceCategoryMapping({ categories, stats, lastSyncedAt, filters, wooSites }: Props) {
+    const site = wooSiteParam(wooSites);
     const { t } = useTranslation('catalog');
     const { t: tNav } = useTranslation('nav');
 
@@ -113,7 +120,11 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
 
     const runCategorySync = () => {
         setSyncingCategories(true);
-        router.post('/catalog/categories/sync-woocommerce', {}, { preserveScroll: true, onFinish: () => setSyncingCategories(false) });
+        router.post(
+            withWooSite('/catalog/categories/sync-woocommerce', wooSites),
+            {},
+            { preserveScroll: true, onFinish: () => setSyncingCategories(false) },
+        );
     };
 
     // ดาวน์โหลด/นำเข้า CSV หมวดหมู่ PIM — คนละกลไกกับ "sync categories" ด้านบน
@@ -123,7 +134,7 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
     // แก้ไข/สร้างหมวดหมู่ PIM จำนวนมากนอก UI แล้วนำเข้ากลับมา)
     const runCategoryImport = () => {
         setImportingCategories(true);
-        router.post('/catalog/categories/import-woocommerce', {}, { onFinish: () => setImportingCategories(false) });
+        router.post(withWooSite('/catalog/categories/import-woocommerce', wooSites), {}, { onFinish: () => setImportingCategories(false) });
     };
 
     // ---- WooCommerce Brands ----
@@ -142,6 +153,7 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
             page: String(opts.page ?? 1),
             per_page: String(opts.perPage ?? woocommerceBrandPerPage),
         });
+        if (site.woo_site) params.set('woo_site', String(site.woo_site));
 
         setLoadingWoocommerceBrands(true);
         fetch(`/catalog/categories/woocommerce-mapping/woocommerce-brands?${params.toString()}`, { headers: { Accept: 'application/json' } })
@@ -183,7 +195,7 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
         setWoocommerceBrandSyncing(true);
         setWoocommerceBrandSyncMessage('');
         router.post(
-            '/catalog/brands/sync-woocommerce',
+            withWooSite('/catalog/brands/sync-woocommerce', wooSites),
             {},
             {
                 preserveScroll: true,
@@ -207,7 +219,7 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
         display: { id: number; name: string } | null,
     ) => {
         setSavingWoocommerceBrandId(woocommerceBrandId);
-        fetch('/catalog/brands/woocommerce-mapping', {
+        fetch(withWooSite('/catalog/brands/woocommerce-mapping', wooSites), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-XSRF-TOKEN': xsrfToken() },
             body: JSON.stringify({ mappings: [{ option_id: optionId, marketplace_brand_id: newWoocommerceId }] }),
@@ -245,7 +257,11 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
         }
 
         const timeout = setTimeout(() => {
-            router.get('/catalog/categories/woocommerce-mapping', { search, filter, per_page: perPage }, { preserveState: true, replace: true });
+            router.get(
+                '/catalog/categories/woocommerce-mapping',
+                { search, filter, per_page: perPage, ...site },
+                { preserveState: true, replace: true },
+            );
         }, 300);
 
         return () => clearTimeout(timeout);
@@ -254,7 +270,7 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
 
     const applyFilter = (value: WoocommerceFilter) => {
         setFilter(value);
-        router.get('/catalog/categories/woocommerce-mapping', { search, filter: value, per_page: perPage }, { preserveState: true });
+        router.get('/catalog/categories/woocommerce-mapping', { search, filter: value, per_page: perPage, ...site }, { preserveState: true });
     };
 
     // search + filter at once (Clear) — one visit instead of the debounced search's plus the filter's
@@ -262,16 +278,20 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
         if (nextSearch !== search) firstRender.current = true;
         setSearch(nextSearch);
         setFilter(nextFilter);
-        router.get('/catalog/categories/woocommerce-mapping', { search: nextSearch, filter: nextFilter, per_page: perPage }, { preserveState: true });
+        router.get(
+            '/catalog/categories/woocommerce-mapping',
+            { search: nextSearch, filter: nextFilter, per_page: perPage, ...site },
+            { preserveState: true },
+        );
     };
 
     const handlePerPageChange = (value: number) => {
         setPerPage(value);
-        router.get('/catalog/categories/woocommerce-mapping', { search, filter, per_page: value }, { preserveState: true });
+        router.get('/catalog/categories/woocommerce-mapping', { search, filter, per_page: value, ...site }, { preserveState: true });
     };
 
     const goToPage = (page: number) => {
-        router.get('/catalog/categories/woocommerce-mapping', { search, filter, per_page: perPage, page }, { preserveState: true });
+        router.get('/catalog/categories/woocommerce-mapping', { search, filter, per_page: perPage, page, ...site }, { preserveState: true });
     };
 
     const currentPage = categories.current_page ?? 1;
@@ -306,7 +326,11 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
         }
 
         setSaving(true);
-        router.post('/catalog/categories/woocommerce-mapping', { mappings }, { preserveScroll: true, onFinish: () => setSaving(false) });
+        router.post(
+            withWooSite('/catalog/categories/woocommerce-mapping', wooSites),
+            { mappings },
+            { preserveScroll: true, onFinish: () => setSaving(false) },
+        );
     };
 
     // แถวหนึ่งจะถูกนับเป็น "pending" (ไฮไลต์ด้วยเส้นประ) ได้ทั้งสองทาง: กำลังจะล้าง/
@@ -322,7 +346,7 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
             priority: 'high',
             align: 'right',
             width: 100,
-            render: (row) => <span className={mappingStyles.mono}>{row.id}</span>,
+            render: (row) => <span className={mappingStyles.mono}>{row.term_id}</span>,
         },
         {
             key: 'name',
@@ -426,7 +450,7 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
             priority: 'high',
             align: 'right',
             width: 120,
-            render: (brand) => <span className={mappingStyles.mono}>{brand.id}</span>,
+            render: (brand) => <span className={mappingStyles.mono}>{brand.term_id}</span>,
         },
         {
             key: 'name',
@@ -479,6 +503,7 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
                 }
                 actions={
                     <>
+                        <WooSiteSelect wooSites={wooSites} />
                         <Button
                             icon={importingCategories ? undefined : 'download-from-cloud'}
                             loading={importingCategories}
@@ -530,7 +555,7 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
                     export={{
                         formats: ['csv'],
                         tooltip: t('exportCategoriesCsv'),
-                        onExport: () => downloadFile('/catalog/categories/export-woocommerce'),
+                        onExport: () => downloadFile(withWooSite('/catalog/categories/export-woocommerce', wooSites)),
                     }}
                     title={t('category')}
                     count={categories.total}

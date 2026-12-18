@@ -73,7 +73,7 @@ class AutoSyncProductToMarketplaceJob implements ShouldQueue
             return;
         }
 
-        if ($action === 'push' && (! $gate->categoryMapped($product, $platform) || ! $gate->brandMapped($product, $platform))) {
+        if ($action === 'push' && (! $gate->categoryMapped($product, $platform, $shop) || ! $gate->brandMapped($product, $platform, $shop))) {
             return;
         }
 

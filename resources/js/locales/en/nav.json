@@ -72,5 +72,6 @@
     "marketplaceProductMaster": "Marketplace Product Master",
     "expandAll": "Expand all",
     "collapseAll": "Collapse all",
-    "pushHistory": "Product Push History"
+    "pushHistory": "Product Push History",
+    "marketplaceExport": "Product Export"
 }

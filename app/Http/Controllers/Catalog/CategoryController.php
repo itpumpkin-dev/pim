@@ -29,7 +29,9 @@ use App\Services\Shopee\ShopeeAccountResolver;
 use App\Services\Shopee\ShopeeClient;
 use App\Services\TikTok\TikTokAccountResolver;
 use App\Services\TikTok\TikTokClient;
-use App\Services\WooCommerce\WooCommerceClient;
+use App\Services\WooCommerce\WooCommerceSiteContext;
+use App\Services\WooCommerce\WooCommerceSiteMappings;
+use App\Services\WooCommerce\WooCommerceTaxonomySync;
 use App\Support\TranslationTracking;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -1025,66 +1027,22 @@ class CategoryController extends Controller
      * จำกัด per_page สูงสุด 100) และจัดเรียงแบบ depth-first ก่อน upsert เหมือน
      * Shopee/TikTok เพราะไม่รับประกันลำดับข้ามหน้าเหมือนกัน
      */
-    public function syncWoocommerceCategories(Request $request): RedirectResponse|JsonResponse
+    public function syncWoocommerceCategories(Request $request, WooCommerceTaxonomySync $sync): RedirectResponse|JsonResponse
     {
+        // the site picked on the page (?woo_site=), else the primary one
         try {
-            $client = new WooCommerceClient();
+            $count = $sync->categories(WooCommerceSiteContext::requireSite());
         } catch (\RuntimeException $e) {
             return $request->wantsJson() ? response()->json(['message' => $e->getMessage()], 422) : back()->with('error', $e->getMessage());
         }
-
-        $raw = [];
-        $page = 1;
-        do {
-            $fetched = $client->getCategories($page);
-            foreach ($fetched as $node) {
-                $parentId = (int) ($node['parent'] ?? 0);
-                $raw[] = [
-                    'id' => $node['id'],
-                    'parent_id' => $parentId > 0 ? $parentId : null,
-                    'name' => $node['name'],
-                    'slug' => $node['slug'] ?? null,
-                    'description' => $node['description'] ?? null,
-                    'thumbnail_url' => $node['image']['src'] ?? null,
-                ];
-            }
-            $page++;
-        } while (count($fetched) === 100);
-
-        $parentIds = collect($raw)->pluck('parent_id')->filter()->unique();
-        $rows = collect($raw)->map(fn ($row) => [...$row, 'is_leaf' => ! $parentIds->contains($row['id'])])->all();
-
-        $byParent = [];
-        foreach ($rows as $row) {
-            $byParent[$row['parent_id'] ?? 0][] = $row;
-        }
-
-        $ordered = [];
-        $walk = function (int $parentId) use (&$walk, &$byParent, &$ordered) {
-            foreach ($byParent[$parentId] ?? [] as $row) {
-                $ordered[] = $row;
-                $walk($row['id']);
-            }
-        };
-        $walk(0);
-
-        $now = now();
-        foreach (array_chunk($ordered, 500) as $chunk) {
-            WooCommerceCategory::upsert(
-                array_map(fn ($row) => [...$row, 'created_at' => $now, 'updated_at' => $now], $chunk),
-                ['id'],
-                ['parent_id', 'name', 'slug', 'description', 'thumbnail_url', 'is_leaf', 'updated_at']
-            );
-        }
-
         // รองรับทั้ง Inertia POST เดิม (หน้า categories/woocommerce-mapping.tsx)
         // และ fetch ธรรมดา (ปุ่ม "Sync Categories" บน Section 1 ของ
         // woocommerce-products.tsx Object Page)
         if ($request->wantsJson()) {
-            return response()->json(['count' => count($ordered)]);
+            return response()->json(['count' => $count]);
         }
 
-        return back()->with('success', 'Synced '.count($ordered).' WooCommerce categories.');
+        return back()->with('success', 'Synced '.$count.' WooCommerce categories.');
     }
 
     /**
@@ -1096,11 +1054,11 @@ class CategoryController extends Controller
      */
     public function exportWoocommerceCategories(): BinaryFileResponse
     {
-        $categories = WooCommerceCategory::orderBy('name')->get(['id', 'parent_id', 'name', 'slug', 'description', 'thumbnail_url', 'is_leaf']);
+        $categories = WooCommerceCategory::orderBy('name')->get(['id', 'term_id', 'parent_id', 'name', 'slug', 'description', 'thumbnail_url', 'is_leaf']);
         $nameById = $categories->pluck('name', 'id');
 
         $rows = $categories->map(fn (WooCommerceCategory $category) => [
-            'ID' => $category->id,
+            'ID' => $category->term_id,
             'Name' => $category->name,
             // ทำให้อ่านง่ายใน CSV ที่คนเปิดดูตรงนี้ — ดู docblock ของ
             // importFromWoocommerce() ว่าทำไม WordPress ถึงเก็บ slug ภาษาไทย
@@ -1160,11 +1118,11 @@ class CategoryController extends Controller
         };
         $walk(0);
 
-        $pimIdByWooId = Category::whereNotNull('woocommerce_category_id')
-            ->get(['id', 'woocommerce_category_id'])
-            ->pluck('id', 'woocommerce_category_id');
-
-        $existingById = Category::whereNotNull('woocommerce_category_id')->get()->keyBy('woocommerce_category_id');
+        // per site (?woo_site=): the PIM categories already mapped to this site's categories
+        $siteId = WooCommerceSiteContext::id();
+        $siteMappings = app(WooCommerceSiteMappings::class);
+        $pimIdByWooId = $siteMappings->categoryMap($siteId)->flip();
+        $existingById = Category::whereIn('id', $pimIdByWooId->values())->get()->keyBy(fn (Category $c) => $pimIdByWooId->search($c->id));
 
         $created = 0;
         $updated = 0;
@@ -1188,7 +1146,6 @@ class CategoryController extends Controller
                 'description' => $wc->description,
                 'thumbnail' => $wc->thumbnail_url,
                 'parent_id' => $parentPimId,
-                'woocommerce_category_id' => $wc->id,
                 'updated_by' => $request->user()?->id,
             ];
 
@@ -1204,6 +1161,7 @@ class CategoryController extends Controller
                     'code' => $code,
                     'created_by' => $request->user()?->id,
                 ]));
+                $siteMappings->setCategory($siteId, $category, $wc->id);
                 $pimIdByWooId[$wc->id] = $category->id;
                 $created++;
             }
@@ -1750,7 +1708,10 @@ class CategoryController extends Controller
             return implode(' > ', $names);
         };
 
-        $mappedWoocommerceIds = Category::query()->whereNotNull('woocommerce_category_id')->pluck('woocommerce_category_id')->unique()->values();
+        // the site picked on the page (?woo_site=), else the primary one
+        $siteId = WooCommerceSiteContext::id();
+        $categoryMap = app(WooCommerceSiteMappings::class)->categoryMap($siteId);
+        $mappedWoocommerceIds = $categoryMap->values()->unique()->values();
 
         $query = WooCommerceCategory::query();
 
@@ -1766,21 +1727,22 @@ class CategoryController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'ilike', "%{$search}%");
                 if (ctype_digit($search)) {
-                    $q->orWhere('id', (int) $search);
+                    $q->orWhere('term_id', (int) $search);
                 }
             });
         }
 
-        $paginated = $query->orderBy('id')->paginate($perPage)->withQueryString();
+        $paginated = $query->orderBy('term_id')->paginate($perPage)->withQueryString();
 
-        $pageIds = $paginated->getCollection()->pluck('id');
-        $mappedByWoocommerceId = Category::query()->without('translations')
-            ->whereIn('woocommerce_category_id', $pageIds)
-            ->get(['id', 'name', 'woocommerce_category_id'])
-            ->groupBy('woocommerce_category_id');
+        $pageIds = $paginated->getCollection()->pluck('id')->all();
+        $pageMap = $categoryMap->filter(fn ($wooId) => in_array($wooId, $pageIds, true));
+        $pimNames = Category::query()->without('translations')->whereIn('id', $pageMap->keys())->get(['id', 'name'])->keyBy('id');
+        $mappedByWoocommerceId = $pageMap->map(fn ($wooId, $categoryId) => $pimNames->get($categoryId))->filter()
+            ->groupBy(fn (Category $c) => $pageMap[$c->id]);
 
         $rows = $paginated->getCollection()->map(fn (WooCommerceCategory $woo) => [
             'id' => $woo->id,
+            'term_id' => $woo->term_id,
             'name' => $woo->name,
             'path' => $pathOf($woo->id),
             'leaf' => (bool) $woo->is_leaf,
@@ -1805,6 +1767,7 @@ class CategoryController extends Controller
             ],
             'lastSyncedAt' => $toIso(WooCommerceCategory::max('updated_at')),
             'filters' => ['filter' => $filter, 'search' => $search, 'per_page' => $perPage],
+            'wooSites' => WooCommerceSiteContext::selectorProps(),
         ]);
     }
 
@@ -1914,7 +1877,40 @@ class CategoryController extends Controller
      */
     public function bulkMapWoocommerce(Request $request): RedirectResponse
     {
-        return $this->bulkMapMarketplaceCategory($request, 'woocommerce_category_id', 'woocommerce_categories', WooCommerceCategory::class, 'woocommerce_category_mapped');
+        // per site (?woo_site=) — the primary site's go to categories.woocommerce_category_id
+        $siteId = WooCommerceSiteContext::id();
+        $validated = $request->validate([
+            'mappings' => ['required', 'array'],
+            'mappings.*.category_id' => ['required', 'integer', 'exists:categories,id'],
+            'mappings.*.woocommerce_category_id' => ['nullable', 'integer'],
+        ]);
+
+        $siteMappings = app(WooCommerceSiteMappings::class);
+        $current = $siteMappings->categoryMap($siteId, collect($validated['mappings'])->pluck('category_id'));
+        // only this site's leaf categories
+        $leafIds = WooCommerceCategory::whereIn('id', collect($validated['mappings'])->pluck('woocommerce_category_id')->filter())->where('is_leaf', true)->pluck('id');
+        $categories = Category::whereIn('id', collect($validated['mappings'])->pluck('category_id'))->get()->keyBy('id');
+
+        $updated = 0;
+        foreach ($validated['mappings'] as $mapping) {
+            $category = $categories->get($mapping['category_id']);
+            $newId = isset($mapping['woocommerce_category_id']) ? (int) $mapping['woocommerce_category_id'] : null;
+            if (! $category || ($newId !== null && ! $leafIds->contains($newId)) || $newId === ($current[$category->id] ?? null)) {
+                continue;
+            }
+
+            $oldId = $siteMappings->setCategory($siteId, $category, $newId);
+            AuditLog::record('woocommerce_category_mapped', $category,
+                ['woocommerce_category_id' => $oldId, 'woocommerce_site_id' => $siteId],
+                ['woocommerce_category_id' => $newId, 'woocommerce_site_id' => $siteId]);
+            $updated++;
+        }
+
+        if ($updated > 0) {
+            Category::bumpTreeCacheVersion();
+        }
+
+        return back()->with('success', "Updated {$updated} category mapping(s).");
     }
 
     public function clearProductLazadaMapping(Request $request): RedirectResponse

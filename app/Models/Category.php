@@ -117,7 +117,7 @@ class Category extends Model
 
     public function woocommerceCategory(): BelongsTo
     {
-        return $this->belongsTo(WooCommerceCategory::class, 'woocommerce_category_id');
+        return $this->belongsTo(WooCommerceCategory::class, 'woocommerce_category_id')->withoutGlobalScope(Scopes\WooCommerceSiteScope::class); // primary-site column — resolves in any site context
     }
 
     /**

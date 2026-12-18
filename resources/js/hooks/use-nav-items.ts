@@ -204,6 +204,12 @@ export function useMainNavItems(): NavItem[] {
                                 permission: 'products.list_products',
                             },
                             {
+                                // a shop's live products as the platform's own export file (MarketplaceExportController)
+                                title: t('marketplaceExport'),
+                                url: '/catalog/marketplace/export',
+                                permission: 'products.list_products',
+                            },
+                            {
                                 // shops and their marketplace connections, every platform (SalesPlatformController::connectionSettings —
                                 // it shows only the platforms the user has marketplace_{platform}.list_marketplace_{platform} for)
                                 title: t('marketplaceConnect'),

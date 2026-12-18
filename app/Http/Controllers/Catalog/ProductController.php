@@ -54,6 +54,7 @@ use App\Services\Marketplace\MarketplaceSyncGate;
 use App\Services\Shopee\ShopeeProductSyncService;
 use App\Services\TikTok\TikTokProductSyncService;
 use App\Services\WooCommerce\WooCommerceProductSyncService;
+use App\Services\WooCommerce\WooCommerceSiteContext;
 use App\Services\WordPress\TranslatePressTranslationSyncService;
 use App\Services\WordPress\WordPressDatabase;
 use App\Services\WordPress\WordPressTunnel;
@@ -3415,7 +3416,7 @@ class ProductController extends Controller
         // {Platform}ProductSyncService::resolve{Platform}CategoryId()
         // method throws the exact same check, but only *after* dispatch.
         // Checked for 'push' only (deactivate/delete never touch category).
-        if ($action === 'push' && ! $this->hasMarketplaceCategoryMapped($product, $platform)) {
+        if ($action === 'push' && ! $this->hasMarketplaceCategoryMapped($product, $platform, $shop)) {
             return response()->json([
                 'message' => "This product has no {$platform} category set — set one under Marketplace Categories before pushing.",
             ], 422);
@@ -3428,7 +3429,7 @@ class ProductController extends Controller
         // ก็ยังขายได้) — เป็นการตัดสินใจของแอปนี้เองให้บังคับต้องเลือกอะไรสักอย่าง
         // ก่อนเสมอ (รวมถึงเลือกแถว "No Brand" ของ platform นั้นเองได้ ถ้ามีอยู่ใน
         // ชุดที่ sync มา) ไม่ใช่ปล่อยว่างเงียบๆ เหมือนที่เคยเป็นมา
-        if ($action === 'push' && ! $this->hasMarketplaceBrandMapped($product, $platform)) {
+        if ($action === 'push' && ! $this->hasMarketplaceBrandMapped($product, $platform, $shop)) {
             return response()->json([
                 'message' => "This product has no {$platform} brand set — set one under Brand before pushing.",
             ], 422);
@@ -3465,18 +3466,18 @@ class ProductController extends Controller
      * แล้ว เพราะ AutoSyncProductToMarketplaceJob (auto-sync path) ต้องเช็ค
      * เงื่อนไขเดียวกันเป๊ะๆ โดยไม่มี HTTP request ให้ return 422
      */
-    private function hasMarketplaceCategoryMapped(Product $product, string $platform): bool
+    private function hasMarketplaceCategoryMapped(Product $product, string $platform, ?SalesPlatformShop $shop = null): bool
     {
-        return (new MarketplaceSyncGate)->categoryMapped($product, $platform);
+        return (new MarketplaceSyncGate)->categoryMapped($product, $platform, $shop);
     }
 
     /**
      * ดูหมายเหตุที่ hasMarketplaceCategoryMapped() ด้านบน — logic ย้ายไปอยู่ที่
      * MarketplaceSyncGate เช่นกัน
      */
-    private function hasMarketplaceBrandMapped(Product $product, string $platform): bool
+    private function hasMarketplaceBrandMapped(Product $product, string $platform, ?SalesPlatformShop $shop = null): bool
     {
-        return (new MarketplaceSyncGate)->brandMapped($product, $platform);
+        return (new MarketplaceSyncGate)->brandMapped($product, $platform, $shop);
     }
 
     /**
@@ -3627,11 +3628,11 @@ class ProductController extends Controller
             'shopee_category_id' => ['nullable', 'integer', 'exists:shopee_categories,id'],
             'lazada_category_id' => ['nullable', 'integer', 'exists:lazada_categories,id'],
             'tiktok_category_id' => ['nullable', 'integer', 'exists:tiktok_categories,id'],
-            'woocommerce_category_id' => ['nullable', 'integer', 'exists:woocommerce_categories,id'],
+            'woocommerce_category_id' => ['nullable', 'integer', Rule::exists('woocommerce_categories', 'id')->where('woocommerce_site_id', WooCommerceSiteContext::current()->primaryId() ?? 0)], // primary site's column
             'shopee_brand_id' => ['nullable', 'integer', 'exists:shopee_brands,id'],
             'lazada_brand_id' => ['nullable', 'integer', 'exists:lazada_brands,id'],
             'tiktok_brand_id' => ['nullable', 'integer', 'exists:tiktok_brands,id'],
-            'woocommerce_brand_id' => ['nullable', 'integer', 'exists:woocommerce_brands,id'],
+            'woocommerce_brand_id' => ['nullable', 'integer', Rule::exists('woocommerce_brands', 'id')->where('woocommerce_site_id', WooCommerceSiteContext::current()->primaryId() ?? 0)], // primary site's column
             'published_shop_ids' => ['nullable', 'array'],
             'published_shop_ids.*' => ['exists:sales_platform_shops,id'],
             'associations' => ['nullable', 'array'],

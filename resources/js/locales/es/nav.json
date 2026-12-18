@@ -68,5 +68,6 @@
     "marketplaceProductMaster": "Marketplace Product Master",
     "expandAll": "Expandir todo",
     "collapseAll": "Contraer todo",
-    "pushHistory": "Historial de publicación de productos"
+    "pushHistory": "Historial de publicación de productos",
+    "marketplaceExport": "Exportar productos"
 }

@@ -20,6 +20,7 @@ use App\Http\Controllers\Catalog\LazadaConnectionController;
 use App\Http\Controllers\Catalog\LazadaMasterProductsController;
 use App\Http\Controllers\Catalog\ListingImportController;
 use App\Http\Controllers\Catalog\MarketplaceAttributeMappingController;
+use App\Http\Controllers\Catalog\MarketplaceExportController;
 use App\Http\Controllers\Catalog\MarketplaceListingSyncController;
 use App\Http\Controllers\Catalog\MarketplaceProductMappingController;
 use App\Http\Controllers\Catalog\MarketplaceProductMasterController;
@@ -256,6 +257,10 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::get('marketplace/listing-sync/history', [MarketplaceListingSyncController::class, 'history'])->name('marketplace.listingSync.history')->middleware('permission:products,list_products');
     // ประวัติการแชร์สินค้า (push / ปิดการขาย / ลบ) ไปมาร์เก็ตเพลส — ProductMarketplaceSyncJob ทุกแถว (อ่านอย่างเดียว)
     Route::get('marketplace/push-history', [MarketplacePushHistoryController::class, 'index'])->name('marketplace.pushHistory')->middleware('permission:products,list_products');
+    // "Export สินค้า" — a shop's live products as the platform's own export file (WooCommerce first)
+    Route::get('marketplace/export', [MarketplaceExportController::class, 'index'])->name('marketplace.export')->middleware('permission:products,list_products');
+    Route::post('marketplace/export/woocommerce', [MarketplaceExportController::class, 'storeWooCommerce'])->name('marketplace.export.woocommerce')->middleware(['permission:products,list_products', 'throttle:10,1']);
+    Route::get('marketplace/export/{jobTracker}/download', [MarketplaceExportController::class, 'download'])->name('marketplace.export.download')->middleware('permission:products,list_products');
     Route::post('marketplace/listing-sync', [MarketplaceListingSyncController::class, 'sync'])->name('marketplace.listingSync.sync')->middleware('permission:products,edit_products');
     // phase 2 — ผูก/ชุดรวม/ยืนยันคำแนะนำ/ยกเลิกการผูก/ซ่อน (แก้แค่ DB ไม่ยิง API
     // marketplace) — ดู ProductMatchingActionsController

@@ -25,6 +25,7 @@ use App\Models\User;
 use App\Models\WooCommerceAttributeMapping;
 use App\Services\Catalog\AttributeAccessPolicy;
 use App\Services\Catalog\EffectiveFamilyAttributeResolver;
+use App\Services\WooCommerce\WooCommerceSiteContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -137,7 +138,12 @@ class ListingImportService
         $groups = self::GROUPS[$platform];
         $detail = $detail?->hasData() ? $detail : null;
 
-        $mappings = $mappingModel::with('attribute')->orderBy('sort_order')->orderBy('id')->get();
+        // WooCommerce mappings are per site: the listing's shop's site (else the current one); its
+        // listing attributes carry the site's own attribute ids (term_id), not our cached row ids
+        $wooSiteId = $platform === 'woocommerce' ? ($listing?->shop?->woocommerce_site_id ?? WooCommerceSiteContext::id()) : null;
+        $mappings = $wooSiteId !== null
+            ? WooCommerceSiteContext::using($wooSiteId, fn () => WooCommerceAttributeMapping::with('attribute', 'wooCommerceAttribute')->orderBy('sort_order')->orderBy('id')->get())
+            : $mappingModel::with('attribute')->orderBy('sort_order')->orderBy('id')->get();
         $context = $this->context($product, $listing);
         $rows = [];
 
@@ -171,7 +177,7 @@ class ListingImportService
 
         // 3) platform attributes — category attributes (+ mandatory flag) ∪ the listing's attributes
         $attributeMappings = $mappings->where('target_field', $attributeTarget)->filter(fn ($m) => $m->attribute)
-            ->keyBy(fn ($m) => (string) $m->{$refColumn});
+            ->keyBy(fn ($m) => (string) ($wooSiteId !== null ? $m->wooCommerceAttribute?->term_id : $m->{$refColumn}));
         $categoryAttributes = $categoryModel && $platformCategoryId
             ? $categoryModel::where('category_id', $platformCategoryId)->get([$categoryRef, 'mandatory'])->keyBy(fn ($c) => (string) $c->{$categoryRef})
             : collect();

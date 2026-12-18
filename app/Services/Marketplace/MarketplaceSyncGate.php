@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\ProductMarketplaceSyncJob;
 use App\Models\ProductValue;
 use App\Models\SalesPlatformShop;
+use App\Services\WooCommerce\WooCommerceSiteMappings;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -33,8 +34,15 @@ class MarketplaceSyncGate
      * (products.{platform}_category_id) ถ้ามี ไม่งั้น fallback ไปดูว่า
      * PIM category ที่สินค้าผูกอยู่ มี mapping ของ platform นี้หรือเปล่า
      */
-    public function categoryMapped(Product $product, string $platform): bool
+    public function categoryMapped(Product $product, string $platform, ?SalesPlatformShop $shop = null): bool
     {
+        if ($siteId = $this->otherWooCommerceSite($platform, $shop)) {
+            $mappings = app(WooCommerceSiteMappings::class);
+
+            return $mappings->productOverride($siteId, $product->id)['category'] !== null
+                || $mappings->categoryMap($siteId, $product->categories()->pluck('categories.id'))->isNotEmpty();
+        }
+
         $column = "{$platform}_category_id";
         if ($product->{$column}) {
             return true;
@@ -68,8 +76,20 @@ class MarketplaceSyncGate
      * LazadaProductSyncService::buildPayload()'s $brandName ที่ยอมรับทั้งสอง
      * เส้นทางแล้ว)
      */
-    public function brandMapped(Product $product, string $platform): bool
+    public function brandMapped(Product $product, string $platform, ?SalesPlatformShop $shop = null): bool
     {
+        if ($siteId = $this->otherWooCommerceSite($platform, $shop)) {
+            $mappings = app(WooCommerceSiteMappings::class);
+            if ($mappings->productOverride($siteId, $product->id)['brand'] !== null) {
+                return true;
+            }
+            $brandCode = ProductValue::where('product_id', $product->id)->where('attribute_id', Attribute::idForCode('pbrand'))
+                ->whereNull('channel_id')->whereNull('locale_id')->value('value');
+            $brandId = $brandCode ? Brand::where('code', $brandCode)->value('id') : null;
+
+            return $brandId !== null && $mappings->brandMap($siteId, [$brandId])->isNotEmpty();
+        }
+
         $column = "{$platform}_brand_id";
         if ($product->{$column}) {
             return true;
@@ -156,5 +176,19 @@ class MarketplaceSyncGate
     public function knownOnShop(Product $product, SalesPlatformShop $shop): bool
     {
         return $this->knownShopIds($product, [$shop]) !== [];
+    }
+
+    /**
+     * A WooCommerce shop on a site other than the primary: its mappings live in the per-site tables
+     * (WooCommerceSiteMappings), not the {platform}_*_id columns checked for everything else.
+     */
+    private function otherWooCommerceSite(string $platform, ?SalesPlatformShop $shop): ?int
+    {
+        $siteId = $shop?->woocommerce_site_id;
+        if ($platform !== 'woocommerce' || ! $siteId) {
+            return null;
+        }
+
+        return app(WooCommerceSiteMappings::class)->isPrimary($siteId) ? null : $siteId;
     }
 }

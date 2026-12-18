@@ -2,14 +2,17 @@
 
 namespace App\Models;
 
+use App\Services\WooCommerce\WooCommerceSiteContext;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One WooCommerce site (store): its URL, REST API key and the WordPress Application Password used
  * for media uploads. WooCommerce shops of PIM point at their site (SalesPlatformShop::woocommerceSite).
- * Exactly one site is the primary: the global WooCommerce masters (category / brand / attribute
- * mappings and TranslatePress) belong to it, so products are pushed only to shops on that site.
+ * Each site has its own synced categories / brands / attributes and mappings (see
+ * WooCommerceSiteContext, WooCommerceSiteMappings). One site is the primary: the default for
+ * WooCommerce pages, TranslatePress, and the one whose category / brand mappings live in the
+ * older single-site columns (categories.woocommerce_category_id, ...).
  */
 class WooCommerceSite extends Model
 {
@@ -32,6 +35,13 @@ class WooCommerceSite extends Model
             'connected_at' => 'datetime',
             'last_test' => 'array',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        $forget = fn () => app(WooCommerceSiteContext::class)->forgetPrimary();
+        static::saved($forget);
+        static::deleted($forget);
     }
 
     public function shops(): HasMany
