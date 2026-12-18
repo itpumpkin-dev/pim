@@ -261,6 +261,8 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::get('marketplace/export', [MarketplaceExportController::class, 'index'])->name('marketplace.export')->middleware('permission:products,list_products');
     Route::post('marketplace/export/woocommerce', [MarketplaceExportController::class, 'storeWooCommerce'])->name('marketplace.export.woocommerce')->middleware(['permission:products,list_products', 'throttle:10,1']);
     Route::post('marketplace/export/shopee', [MarketplaceExportController::class, 'storeShopee'])->name('marketplace.export.shopee')->middleware(['permission:products,list_products', 'throttle:10,1']);
+    Route::post('marketplace/export/lazada/products', [MarketplaceExportController::class, 'storeLazadaList'])->name('marketplace.export.lazada.products')->middleware(['permission:products,list_products', 'throttle:10,1']);
+    Route::post('marketplace/export/lazada', [MarketplaceExportController::class, 'storeLazada'])->name('marketplace.export.lazada')->middleware(['permission:products,list_products', 'throttle:10,1']);
     Route::get('marketplace/export/{jobTracker}/download', [MarketplaceExportController::class, 'download'])->name('marketplace.export.download')->middleware('permission:products,list_products');
     Route::post('marketplace/listing-sync', [MarketplaceListingSyncController::class, 'sync'])->name('marketplace.listingSync.sync')->middleware('permission:products,edit_products');
     // phase 2 — ผูก/ชุดรวม/ยืนยันคำแนะนำ/ยกเลิกการผูก/ซ่อน (แก้แค่ DB ไม่ยิง API

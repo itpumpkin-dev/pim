@@ -3,28 +3,41 @@
 namespace App\Http\Controllers\Catalog;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\ExportLazadaProductsJob;
 use App\Jobs\ExportShopeeProductsJob;
 use App\Jobs\ExportWooCommerceProductsJob;
+use App\Jobs\FillLazadaBulkEditJob;
 use App\Models\JobTracker;
 use App\Models\SalesPlatform;
 use App\Models\SalesPlatformShop;
 use App\Models\ShopeeCategory;
 use App\Models\WooCommerceCategory;
+use App\Services\Lazada\LazadaAccountResolver;
+use App\Services\Lazada\LazadaBulkEditFiller;
+use App\Services\Lazada\LazadaProductListExporter;
 use App\Services\Shopee\ShopeeAccountResolver;
 use App\Services\Shopee\ShopeeMassUpdateExporter;
+use Illuminate\Http\File;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use ZipArchive;
 
 /**
  * "Export สินค้า" — a shop's live products (read-only) as the platform's own export file, built in
  * the background because a large shop takes minutes:
  *  - WooCommerce: the CSV of WordPress's Products → Export (WooCommerceProductCsvExporter)
  *  - Shopee: Seller Center's Mass Update xlsx files (ShopeeMassUpdateExporter)
+ *  - Lazada, to look at: the shop's products as they are on Lazada now, in a plain xlsx
+ *    (LazadaProductListExporter)
+ *  - Lazada, to upload back: Seller Center's own bulk-edit files, uploaded here and filled with
+ *    PIM's data (LazadaBulkEditFiller) — Lazada's files carry a checksum PIM can't make, so they
+ *    can't be built from scratch and still be accepted back
  */
 class MarketplaceExportController extends Controller
 {
@@ -32,7 +45,21 @@ class MarketplaceExportController extends Controller
 
     private const SHOPEE_CONFIG_CODE = 'shopee_product_export';
 
-    private const CONFIG_PLATFORMS = [self::CONFIG_CODE => 'woocommerce', self::SHOPEE_CONFIG_CODE => 'shopee'];
+    private const LAZADA_CONFIG_CODE = 'lazada_bulk_edit_fill';
+
+    private const LAZADA_LIST_CONFIG_CODE = 'lazada_product_export';
+
+    private const CONFIG_PLATFORMS = [
+        self::CONFIG_CODE => 'woocommerce',
+        self::SHOPEE_CONFIG_CODE => 'shopee',
+        self::LAZADA_CONFIG_CODE => 'lazada',
+        self::LAZADA_LIST_CONFIG_CODE => 'lazada',
+    ];
+
+    /** Uploaded Lazada files: at most this many, and a zip may unpack to at most this many bytes. */
+    private const LAZADA_MAX_FILES = 10;
+
+    private const LAZADA_MAX_UNZIPPED_BYTES = 200 * 1024 * 1024;
 
     public function index(Request $request): Response
     {
@@ -50,6 +77,7 @@ class MarketplaceExportController extends Controller
                 'categories' => $this->categoryOptions((int) $shop->woocommerce_site_id),
             ])->all(),
             'shopeeShops' => $this->shopeeShops($user),
+            'lazadaShops' => $this->lazadaShops($user),
             // Shopee's category tree ("Parent > Child", by Shopee category id) — shared by every shop
             'shopeeCategories' => fn () => $this->shopeeCategoryOptions(),
             'exports' => JobTracker::whereIn('config_code', array_keys(self::CONFIG_PLATFORMS))->where('user_id', $user->id)
@@ -59,6 +87,9 @@ class MarketplaceExportController extends Controller
                     'platform' => self::CONFIG_PLATFORMS[$job->config_code] ?? null,
                     'status' => $job->status,
                     'rows' => (int) $job->total_rows_processed,
+                    // Lazada: rows changed / rows PIM couldn't fill (listed on the job's page)
+                    'changed' => $job->config_code === self::LAZADA_CONFIG_CODE ? (int) $job->total_records_created : null,
+                    'warnings' => $job->config_code === self::LAZADA_CONFIG_CODE ? count($job->error_log ?? []) : 0,
                     'file' => $job->result_file_path ? basename($job->result_file_path) : null,
                     'created_at' => $job->created_at?->toIso8601String(),
                     'completed_at' => $job->completed_at?->toIso8601String(),
@@ -81,6 +112,34 @@ class MarketplaceExportController extends Controller
                 'name' => $shop->name,
                 'ready' => $this->shopeeReady($shop),
             ])->values()->all();
+    }
+
+    /** Lazada shops the user may open, and whether PIM holds a usable token for each. */
+    private function lazadaShops($user): array
+    {
+        $platformId = SalesPlatform::where('code', 'lazada')->value('id');
+        if ($platformId === null) {
+            return [];
+        }
+
+        return SalesPlatformShop::where('sales_platform_id', $platformId)->where('is_active', true)->orderBy('name')->get()
+            ->filter(fn (SalesPlatformShop $shop) => $user->canAccessShop($shop))
+            ->map(fn (SalesPlatformShop $shop) => [
+                'id' => $shop->id,
+                'name' => $shop->name,
+                // Seller Center puts the seller id in its file names — the page picks the shop from it
+                'seller_id' => preg_match('/^seller_(\d+)$/', (string) $shop->code, $m) ? $m[1] : null,
+                'ready' => $this->lazadaReady($shop),
+            ])->values()->all();
+    }
+
+    private function lazadaReady(SalesPlatformShop $shop): bool
+    {
+        try {
+            return LazadaAccountResolver::forShop($shop) !== null;
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /** forShop() throws when the shop's own token can no longer be used. */
@@ -199,6 +258,142 @@ class MarketplaceExportController extends Controller
         );
 
         return back()->with('success', __('Preparing your export file — you will be notified (bell icon) when it is ready to download.'));
+    }
+
+    /** Lazada, to look at only: the shop's products as they are on Lazada now, in a plain xlsx. */
+    public function storeLazadaList(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'shop_id' => ['required', 'integer', 'exists:sales_platform_shops,id'],
+            'filter' => ['required', Rule::in(LazadaProductListExporter::FILTERS)],
+            'search' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        $shop = SalesPlatformShop::with('platform:id,code')->findOrFail($validated['shop_id']);
+        abort_unless($shop->platform?->code === 'lazada', 404);
+        abort_unless($request->user()->canAccessShop($shop), 403);
+        if (! $this->lazadaReady($shop)) {
+            return back()->with('error', __("Shop ':shop' has no usable Lazada token — connect it on the Marketplace connection page.", ['shop' => $shop->name]));
+        }
+
+        $tracker = JobTracker::create([
+            'job_type' => 'export',
+            'entity_type' => 'products',
+            'config_code' => self::LAZADA_LIST_CONFIG_CODE,
+            'status' => 'pending',
+            'user_id' => $request->user()->id,
+        ]);
+
+        $search = trim((string) ($validated['search'] ?? ''));
+        ExportLazadaProductsJob::dispatch($tracker->id, $shop->id, $validated['filter'], $search === '' ? null : $search);
+
+        return back()->with('success', __('Preparing your export file — you will be notified (bell icon) when it is ready to download.'));
+    }
+
+    public function storeLazada(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'shop_id' => ['required', 'integer', 'exists:sales_platform_shops,id'],
+            'groups' => ['required', 'array', 'min:1'],
+            'groups.*' => [Rule::in(LazadaBulkEditFiller::GROUPS)],
+            'files' => ['required', 'array', 'min:1', 'max:'.self::LAZADA_MAX_FILES],
+            'files.*' => ['file', 'max:51200', 'extensions:xlsx,zip'],
+        ]);
+
+        $shop = SalesPlatformShop::with('platform:id,code')->findOrFail($validated['shop_id']);
+        abort_unless($shop->platform?->code === 'lazada', 404);
+        abort_unless($request->user()->canAccessShop($shop), 403);
+        if (! $this->lazadaReady($shop)) {
+            return back()->with('error', __("Shop ':shop' has no usable Lazada token — connect it on the Marketplace connection page.", ['shop' => $shop->name]));
+        }
+
+        $tracker = JobTracker::create([
+            'job_type' => 'export',
+            'entity_type' => 'products',
+            'config_code' => self::LAZADA_CONFIG_CODE,
+            'status' => 'pending',
+            'user_id' => $request->user()->id,
+        ]);
+
+        try {
+            $stored = $this->storeLazadaFiles($request->file('files'), "exports/{$tracker->id}/source");
+        } catch (\RuntimeException $e) {
+            Storage::disk('local')->deleteDirectory("exports/{$tracker->id}");
+            $tracker->delete();
+
+            return back()->withErrors(['files' => $e->getMessage()]);
+        }
+        if ($stored === 0) {
+            Storage::disk('local')->deleteDirectory("exports/{$tracker->id}");
+            $tracker->delete();
+
+            return back()->withErrors(['files' => __('No .xlsx file found in the upload.')]);
+        }
+
+        FillLazadaBulkEditJob::dispatch($tracker->id, $shop->id, array_values($validated['groups']));
+
+        return back()->with('success', __('Filling the Lazada files with PIM data — you will be notified (bell icon) when they are ready to download.'));
+    }
+
+    /**
+     * The uploaded xlsx files, and the xlsx files inside an uploaded zip, under $dir by their own
+     * names (base name only — a zip entry's folders are dropped).
+     *
+     * @param  list<UploadedFile>  $files
+     */
+    private function storeLazadaFiles(array $files, string $dir): int
+    {
+        $disk = Storage::disk('local');
+        $disk->makeDirectory($dir);
+        $count = 0;
+        $put = function (string $name, string $fromPath) use ($disk, $dir, &$count) {
+            $name = preg_replace('/[^\w.\-]+/u', '_', basename($name)) ?: 'file.xlsx';
+            if ($disk->exists("{$dir}/{$name}")) {
+                return; // the same file twice (picked on its own and inside a zip)
+            }
+            if ($count >= self::LAZADA_MAX_FILES) {
+                throw new \RuntimeException(__('At most :max files at a time.', ['max' => self::LAZADA_MAX_FILES]));
+            }
+            $disk->putFileAs($dir, new File($fromPath), $name);
+            $count++;
+        };
+
+        foreach ($files as $file) {
+            if (strtolower($file->getClientOriginalExtension()) === 'xlsx') {
+                $put($file->getClientOriginalName(), $file->getRealPath());
+
+                continue;
+            }
+
+            $zip = new ZipArchive;
+            if ($zip->open($file->getRealPath()) !== true) {
+                throw new \RuntimeException(__(':file is not a valid zip file.', ['file' => $file->getClientOriginalName()]));
+            }
+            try {
+                $unzipped = 0;
+                for ($i = 0; $i < $zip->numFiles; $i++) {
+                    $entry = $zip->statIndex($i);
+                    if (! $entry || str_ends_with($entry['name'], '/') || strtolower(pathinfo($entry['name'], PATHINFO_EXTENSION)) !== 'xlsx' || str_starts_with(basename($entry['name']), '.')) {
+                        continue;
+                    }
+                    $unzipped += $entry['size'];
+                    if ($unzipped > self::LAZADA_MAX_UNZIPPED_BYTES) {
+                        throw new \RuntimeException(__(':file is too large once unzipped.', ['file' => $file->getClientOriginalName()]));
+                    }
+                    $temp = tempnam(sys_get_temp_dir(), 'lzd');
+                    file_put_contents($temp, $zip->getFromIndex($i));
+                    try {
+                        $put($entry['name'], $temp);
+                    } finally {
+                        @unlink($temp);
+                    }
+                }
+            } finally {
+                $zip->close();
+            }
+        }
+
+        return $count;
     }
 
     /** Only the user who asked for the export downloads it. */

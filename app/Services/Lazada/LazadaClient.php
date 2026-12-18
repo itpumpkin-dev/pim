@@ -48,9 +48,13 @@ class LazadaClient
      * category has different mandatory fields (e.g. Brand). Same "system
      * tools" class as getCategoryTree(), so also called without access_token.
      */
-    public function getCategoryAttributes(int $categoryId): array
+    public function getCategoryAttributes(int $categoryId, ?string $languageCode = null): array
     {
-        return $this->request('/category/attributes/get', ['primary_category_id' => $categoryId], requiresAccessToken: false);
+        // language_code (e.g. th_TH) gives labels and option names in that language — what Seller
+        // Center's Thai bulk-edit files hold; confirmed live 2026-12-18
+        $params = ['primary_category_id' => $categoryId] + ($languageCode ? ['language_code' => $languageCode] : []);
+
+        return $this->request('/category/attributes/get', $params, requiresAccessToken: false);
     }
 
     /**
@@ -141,9 +145,23 @@ class LazadaClient
         return $this->fetchProducts('all', $offset, $limit);
     }
 
-    private function fetchProducts(string $filter, int $offset, int $limit): array
+    /**
+     * One page of `/products/get` for any of Seller Center's list filters (all, live, inactive,
+     * sold-out, pending, rejected …), optionally narrowed by a search text. READ-ONLY.
+     */
+    public function getProducts(string $filter, int $offset = 0, int $limit = 50, ?string $search = null): array
     {
-        return $this->request('/products/get', ['filter' => $filter, 'offset' => $offset, 'limit' => $limit, 'options' => 1], requiresAccessToken: true);
+        return $this->fetchProducts($filter, $offset, $limit, $search);
+    }
+
+    private function fetchProducts(string $filter, int $offset, int $limit, ?string $search = null): array
+    {
+        $params = ['filter' => $filter, 'offset' => $offset, 'limit' => $limit, 'options' => 1];
+        if ($search !== null && $search !== '') {
+            $params['search'] = $search;
+        }
+
+        return $this->request('/products/get', $params, requiresAccessToken: true);
     }
 
     /**

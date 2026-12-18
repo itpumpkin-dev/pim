@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\ProductValue;
 use App\Services\Catalog\AttributeValueFormatter;
 use App\Services\Catalog\EffectiveFamilyAttributeResolver;
+use Illuminate\Support\Collection;
 
 /**
  * Shared by LazadaProductSyncService and ShopeeProductSyncService — resolving
@@ -19,6 +20,33 @@ use App\Services\Catalog\EffectiveFamilyAttributeResolver;
 trait ResolvesProductAttributeValues
 {
     /**
+     * Off by default: a long read-only run over many products (LazadaBulkEditFiller) turns it on so
+     * attribute / locale / family lookups and each product's stored values are read once per
+     * instance instead of once per mapped attribute (~580 queries a product otherwise). Not for
+     * an instance that writes product values or categories and then reads them back.
+     */
+    private bool $rememberLookups = false;
+
+    /** @var array<string, mixed> */
+    private array $lookupMemo = [];
+
+    public function rememberLookups(): static
+    {
+        $this->rememberLookups = true;
+
+        return $this;
+    }
+
+    private function memo(string $key, callable $resolve): mixed
+    {
+        if (! $this->rememberLookups) {
+            return $resolve();
+        }
+
+        return array_key_exists($key, $this->lookupMemo) ? $this->lookupMemo[$key] : ($this->lookupMemo[$key] = $resolve());
+    }
+
+    /**
      * Shared lookup behind attributeValue()/attributeImageUrls() below —
      * resolves one attribute's stored value for this product/channel/locale
      * and runs it through AttributeValueFormatter, which is what turns a
@@ -27,12 +55,14 @@ trait ResolvesProductAttributeValues
      */
     private function resolveFormattedAttributeValue(Product $product, string $attributeCode, ?int $channelId, ?string $localeCode = null): mixed
     {
-        $attribute = Attribute::where('code', $attributeCode)->first();
-        if (!$attribute) {
+        $attribute = $this->memo("attribute:{$attributeCode}", fn () => Attribute::where('code', $attributeCode)->first());
+        if (! $attribute) {
             return null;
         }
 
-        $localeId = $attribute->is_locale_based && $localeCode ? Locale::where('code', $localeCode)->value('id') : null;
+        $localeId = $attribute->is_locale_based && $localeCode
+            ? $this->memo("locale:{$localeCode}", fn () => Locale::where('code', $localeCode)->value('id'))
+            : null;
 
         // ตั้งแต่ 1 attribute อยู่ได้หลาย attribute_group_id พร้อมกัน (ดู
         // migration 2026_09_23_000001_add_attribute_group_id_to_product_values_table)
@@ -42,9 +72,20 @@ trait ResolvesProductAttributeValues
         // เดียวกับทุกจุดที่ยังไม่ group-aware แทนที่จะปล่อยให้ DB สุ่มคืนแถวไหน
         // มาก่อนก็ได้ — ดู primaryGroupIdFor()
         $resolver = app(EffectiveFamilyAttributeResolver::class);
-        $groupId = $resolver->primaryGroupIdFor($attribute->id, $resolver->effectiveFamilyIds($product));
+        $familyIds = $this->memo("families:{$product->id}", fn () => $resolver->effectiveFamilyIds($product));
+        $groupId = $this->memo('group:'.implode(',', $familyIds).":{$attribute->id}", fn () => $resolver->primaryGroupIdFor($attribute->id, $familyIds));
 
-        $lookup = fn (?int $forChannelId, ?int $forLocaleId) => ProductValue::where('product_id', $product->id)
+        $lookup = $this->rememberLookups
+            ? function (?int $forChannelId, ?int $forLocaleId) use ($product, $attribute, $groupId) {
+                // every stored value of the product, read once
+                $values = $this->memo("values:{$product->id}", fn () => ProductValue::where('product_id', $product->id)
+                    ->get(['attribute_id', 'attribute_group_id', 'channel_id', 'locale_id', 'value'])
+                    ->mapWithKeys(fn ($v) => ["{$v->attribute_id}|{$v->attribute_group_id}|{$v->channel_id}|{$v->locale_id}" => $v->value])
+                    ->all());
+
+                return $values["{$attribute->id}|{$groupId}|{$forChannelId}|{$forLocaleId}"] ?? null;
+            }
+        : fn (?int $forChannelId, ?int $forLocaleId) => ProductValue::where('product_id', $product->id)
             ->where('attribute_id', $attribute->id)
             ->where('attribute_group_id', $groupId)
             ->where('channel_id', $forChannelId)
@@ -110,7 +151,7 @@ trait ResolvesProductAttributeValues
     private function resolveProductImageUrls(Product $product, ?int $channelId): array
     {
         $galleryUrls = $this->attributeImageUrls($product, 'pgallery', $channelId);
-        if (!empty($galleryUrls)) {
+        if (! empty($galleryUrls)) {
             return $galleryUrls;
         }
 
@@ -136,12 +177,12 @@ trait ResolvesProductAttributeValues
      * zero weight/dimension) — explicit null/empty check here instead, so
      * that class of bug can't recur per-copy.
      *
-     * @param \Illuminate\Support\Collection<int, object{target_field: ?string, attribute: ?Attribute}> $mappings
+     * @param  Collection<int, object{target_field: ?string, attribute: ?Attribute}>  $mappings
      */
-    private function resolveMappedField(\Illuminate\Support\Collection $mappings, string $targetField, Product $product, ?int $channelId, ?string $localeCode = null): ?string
+    private function resolveMappedField(Collection $mappings, string $targetField, Product $product, ?int $channelId, ?string $localeCode = null): ?string
     {
         foreach ($mappings->where('target_field', $targetField) as $mapping) {
-            if (!$mapping->attribute) {
+            if (! $mapping->attribute) {
                 continue;
             }
 
@@ -174,7 +215,7 @@ trait ResolvesProductAttributeValues
     private function mappedBrandOptionId(Product $product, string $column): ?int
     {
         $brandCode = $this->attributeValue($product, 'pbrand', null);
-        if (!$brandCode) {
+        if (! $brandCode) {
             return null;
         }
 

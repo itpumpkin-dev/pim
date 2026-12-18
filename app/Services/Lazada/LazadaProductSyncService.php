@@ -11,6 +11,7 @@ use App\Models\LazadaProduct;
 use App\Models\Product;
 use App\Models\SalesPlatformShop;
 use App\Services\Marketplace\ResolvesProductAttributeValues;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -24,14 +25,12 @@ class LazadaProductSyncService
 {
     use ResolvesProductAttributeValues;
 
-    public function __construct(private readonly LazadaClient $client)
-    {
-    }
+    public function __construct(private readonly LazadaClient $client) {}
 
     public static function forShop(SalesPlatformShop $shop): self
     {
         $account = $shop->lazadaCredentials();
-        if (!$account) {
+        if (! $account) {
             throw new RuntimeException("Shop '{$shop->name}' has no linked Lazada account.");
         }
 
@@ -77,7 +76,7 @@ class LazadaProductSyncService
         // reasoning as $imageUrls/uploadImagesToLazada().
         $videoUrl = $this->resolveMappedField($mappings, 'video', $product, $shop->channel_id);
 
-        if (!$name || !$price) {
+        if (! $name || ! $price) {
             throw new RuntimeException("Product '{$product->sku}' is missing a name or price — cannot push to Lazada.");
         }
 
@@ -85,7 +84,7 @@ class LazadaProductSyncService
             'SellerSku' => $product->sku,
             'quantity' => (int) ($qty ?? 0),
             'price' => $price,
-            'images' => !empty($imageUrls) ? $imageUrls : null,
+            'images' => ! empty($imageUrls) ? $imageUrls : null,
             'package_weight' => $this->resolveMappedField($mappings, 'weight', $product, $shop->channel_id),
             'package_length' => $this->resolveMappedField($mappings, 'length', $product, $shop->channel_id),
             'package_width' => $this->resolveMappedField($mappings, 'width', $product, $shop->channel_id),
@@ -127,7 +126,7 @@ class LazadaProductSyncService
             ?? (is_string($genericBrandLabel) && $genericBrandLabel !== '' ? $genericBrandLabel : null)
             ?? $this->resolveGenericBrandName(is_string($genericBrandValue) ? $genericBrandValue : null);
 
-        if (!$brandName) {
+        if (! $brandName) {
             throw new RuntimeException(
                 "Product '{$product->sku}' has no brand mapped to Lazada yet — map it via the Master Brand page, or via this page's 'brand' attribute row."
             );
@@ -179,6 +178,42 @@ class LazadaProductSyncService
     }
 
     /**
+     * Our own values for filling Seller Center's bulk-edit files (LazadaBulkEditFiller) — what
+     * buildPayload() gathers, without its checks or API calls: a value we don't have is null (the
+     * cell is left as Lazada has it) instead of an error.
+     *
+     * @return array{name: ?string, name_en: ?string, price: ?string, qty: ?string, weight: ?string, length: ?string, width: ?string, height: ?string, images: list<string>, brand: ?string, attributes: array<string, array{value: mixed, label: ?string, wire_value: mixed, attribute_type: ?string}>}
+     */
+    public function bulkEditValues(Product $product, SalesPlatformShop $shop): array
+    {
+        $mappings = $this->memo('lazada-mappings', fn () => LazadaAttributeMapping::with(['attribute', 'lazadaAttribute'])->orderBy('sort_order')->get());
+        $channelId = $shop->channel_id;
+        $attributes = $this->resolveMappedAttributes($mappings, $product, $channelId);
+
+        $lazadaBrandId = $this->resolveLazadaBrandId($product);
+        $brandLabel = $attributes['brand']['label'] ?? null;
+        $brandValue = $attributes['brand']['value'] ?? null;
+        $brand = ($lazadaBrandId ? LazadaBrand::find($lazadaBrandId)?->name : null)
+            ?? (is_string($brandLabel) && $brandLabel !== '' ? $brandLabel : null)
+            ?? $this->resolveGenericBrandName(is_string($brandValue) ? $brandValue : null);
+        unset($attributes['brand']);
+
+        return [
+            'name' => $this->resolveMappedField($mappings, 'name', $product, $channelId, localeCode: 'th'),
+            'name_en' => $this->resolveMappedField($mappings, 'name', $product, $channelId, localeCode: 'en'),
+            'price' => $this->resolveMappedField($mappings, 'price', $product, $channelId),
+            'qty' => $this->resolveMappedField($mappings, 'qty', $product, $channelId),
+            'weight' => $this->resolveMappedField($mappings, 'weight', $product, $channelId),
+            'length' => $this->resolveMappedField($mappings, 'length', $product, $channelId),
+            'width' => $this->resolveMappedField($mappings, 'width', $product, $channelId),
+            'height' => $this->resolveMappedField($mappings, 'height', $product, $channelId),
+            'images' => array_slice($this->resolveProductImageUrls($product, $channelId), 0, 8),
+            'brand' => $brand,
+            'attributes' => $attributes,
+        ];
+    }
+
+    /**
      * Lazada's own schema pairs a handful of its category attributes as
      * `_en` variants of a primary one (name/name_en, description/
      * description_en, short_description/short_description_en,
@@ -208,10 +243,10 @@ class LazadaProductSyncService
      * docblock for the full picture) — `date`/`text`/`numeric`/`richText`
      * still just take the plain resolved value, unchanged.
      *
-     * @param \Illuminate\Support\Collection<int, LazadaAttributeMapping> $mappings same collection buildPayload() already fetched
+     * @param  Collection<int, LazadaAttributeMapping>  $mappings  same collection buildPayload() already fetched
      * @return array<string, array{value: mixed, attribute_type: ?string}>
      */
-    private function resolveMappedAttributes(\Illuminate\Support\Collection $mappings, Product $product, ?int $channelId): array
+    private function resolveMappedAttributes(Collection $mappings, Product $product, ?int $channelId): array
     {
         $mappings = $mappings->where('target_field', 'lazada_attribute')->groupBy('lazada_attribute_name');
 
@@ -221,7 +256,7 @@ class LazadaProductSyncService
             $localeCode = $this->localeCodeForLazadaAttribute($lazadaName);
 
             foreach ($group as $mapping) {
-                if (!$mapping->attribute) {
+                if (! $mapping->attribute) {
                     continue;
                 }
 
@@ -267,7 +302,7 @@ class LazadaProductSyncService
                     $isEmpty = $value === null || $value === '';
                 }
 
-                if (!$isEmpty) {
+                if (! $isEmpty) {
                     $resolved[$lazadaName] = [
                         'value' => $value,
                         // เก็บ label ที่แอดมินเลือกไว้ ณ ตอนจับคู่ตัวเลือกด้วย (มีค่า
@@ -315,7 +350,7 @@ class LazadaProductSyncService
         }
 
         $optionId = AttributeOption::where('attribute_id', $mapping->attribute_id)->where('code', $rawCode)->value('id');
-        if (!$optionId) {
+        if (! $optionId) {
             return [null, null];
         }
 
@@ -353,7 +388,7 @@ class LazadaProductSyncService
      */
     private function resolveMultiSelectOptionValues(LazadaAttributeMapping $mapping, Product $product, ?int $channelId): array
     {
-        if (!$mapping->attribute) {
+        if (! $mapping->attribute) {
             return [];
         }
 
@@ -367,7 +402,7 @@ class LazadaProductSyncService
         $raw = $this->resolveFormattedAttributeValue($product, $mapping->attribute->code, $channelId, localeCode: 'th');
         $codes = is_array($raw) ? $raw : (json_decode((string) $raw, true) ?: []);
 
-        if (!is_array($codes) || $codes === []) {
+        if (! is_array($codes) || $codes === []) {
             return [];
         }
 
@@ -468,12 +503,12 @@ class LazadaProductSyncService
             return $uploaded[$localUrl] ??= $this->client->uploadImage($localUrl);
         };
 
-        if (!empty($payload['images'])) {
+        if (! empty($payload['images'])) {
             $payload['images'] = array_map($uploadOnce, $payload['images']);
         }
 
         foreach ($payload['skus'] as &$sku) {
-            if (!empty($sku['images'])) {
+            if (! empty($sku['images'])) {
                 $sku['images'] = array_map($uploadOnce, $sku['images']);
             }
         }
@@ -507,7 +542,7 @@ class LazadaProductSyncService
             ->pluck('name');
 
         foreach ($imgFieldNames as $name) {
-            if (!empty($payload['attributes'][$name])) {
+            if (! empty($payload['attributes'][$name])) {
                 $payload['attributes'][$name] = $this->client->uploadImage($payload['attributes'][$name]);
             }
         }
@@ -530,12 +565,12 @@ class LazadaProductSyncService
     private function uploadVideoToLazada(array $payload): array
     {
         $videoUrl = $payload['attributes']['video'] ?? null;
-        if (!$videoUrl) {
+        if (! $videoUrl) {
             return $payload;
         }
 
         $coverUrl = $payload['images'][0] ?? null;
-        if (!$coverUrl) {
+        if (! $coverUrl) {
             unset($payload['attributes']['video']);
 
             return $payload;
@@ -562,7 +597,7 @@ class LazadaProductSyncService
     {
         $match = $this->findProductMatch($product->sku);
 
-        if (!$match) {
+        if (! $match) {
             throw new RuntimeException("Product '{$product->sku}' has never been pushed to '{$shop->name}' — nothing to deactivate.");
         }
 
@@ -752,7 +787,7 @@ class LazadaProductSyncService
             $rows = [];
             foreach ($products as $liveProduct) {
                 $itemId = $liveProduct['item_id'] ?? null;
-                if (!$itemId) {
+                if (! $itemId) {
                     continue;
                 }
 
@@ -839,7 +874,7 @@ class LazadaProductSyncService
         }
 
         $category = $product->categories()->whereNotNull('lazada_category_id')->first();
-        if (!$category) {
+        if (! $category) {
             throw new RuntimeException("Product '{$product->sku}' has no category mapped to a Lazada category yet.");
         }
 
@@ -948,7 +983,7 @@ class LazadaProductSyncService
             $value = $providedIn[$fieldName] ?? null;
             $isEmpty = $value === null || $value === '' || $value === [];
 
-            if (!empty($field['is_mandatory']) && $isEmpty) {
+            if (! empty($field['is_mandatory']) && $isEmpty) {
                 $missing[] = ($field['label'] ?? $field['name']).' ('.$field['name'].')';
             }
 
@@ -957,7 +992,7 @@ class LazadaProductSyncService
             // `id`: resolveMappedAttributes() sends the option's NAME in the
             // payload (confirmed live 2026-09-15 — see its docblock), so
             // that's what actually needs to match here.
-            if (!$isEmpty && !empty($field['options'])) {
+            if (! $isEmpty && ! empty($field['options'])) {
                 $validNames = [];
                 foreach ($field['options'] as $o) {
                     if (isset($o['name'])) {
@@ -970,7 +1005,7 @@ class LazadaProductSyncService
                 $providedValues = array_map('strval', is_array($value) ? $value : [$value]);
                 $badValues = array_diff($providedValues, $validNames);
 
-                if (!empty($badValues)) {
+                if (! empty($badValues)) {
                     $invalidEnum[] = ($field['label'] ?? $field['name']).' ('.$field['name'].'): '.implode(', ', $badValues);
                 }
             }
@@ -981,10 +1016,10 @@ class LazadaProductSyncService
         }
 
         $parts = [];
-        if (!empty($missing)) {
+        if (! empty($missing)) {
             $parts[] = 'missing mandatory field(s): '.implode(', ', $missing);
         }
-        if (!empty($invalidEnum)) {
+        if (! empty($invalidEnum)) {
             // Points the admin at LazadaAttributeMappingController's
             // per-product "จับคู่ตัวเลือก" option-mapping dialog rather than
             // leaving them to decode Lazada's own error 4115 later.
