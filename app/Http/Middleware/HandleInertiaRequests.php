@@ -67,15 +67,16 @@ class HandleInertiaRequests extends Middleware
             'quote' => ['message' => trim($message), 'author' => trim($author)],
             'auth' => [
                 'user' => $request->user(),
-                // permissions travel as the top-level `permissions` prop below; app.tsx puts them back
+                // permissions travel as the top-level `auth_permissions` prop below; app.tsx puts them back
                 // here (auth.permissions) on the client, where every page reads them
             ],
             // ~1,800 permission codes (~67 KB): sent once and remembered by the client, not with every
             // visit. Keyed by user and permissions_version, so another user or a changed set of grants
             // (which also signs the user out — EnsureFreshPermissions) gets a fresh copy.
-            'permissions' => $request->user()
+            // Not named `permissions`: a page's own prop of that name (user/role/group edit) would replace it.
+            'auth_permissions' => $request->user()
                 ? Inertia::once(fn () => $request->user()->getAllPermissions())
-                    ->as('permissions:'.$request->user()->id.':v'.$request->user()->permissions_version)
+                    ->as('auth_permissions:'.$request->user()->id.':v'.$request->user()->permissions_version)
                 : [],
             'status' => $request->session()->get('status'),
             'success' => $request->session()->get('success'),

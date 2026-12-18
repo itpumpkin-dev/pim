@@ -4,15 +4,16 @@ type Props = Record<string, unknown>;
 type PageLike = { props: Props; onceProps?: Record<string, unknown> };
 
 /**
- * The server sends the signed-in user's permission codes as the top-level `permissions` prop, once
+ * The server sends the signed-in user's permission codes as the top-level `auth_permissions` prop, once
  * (Inertia once prop — see HandleInertiaRequests), and the client carries the remembered copy into
- * every later page. Pages read them as `auth.permissions`, so they're copied in there.
+ * every later page. Pages read them as `auth.permissions`, so they're copied in there. (Not named
+ * `permissions`: the user/role/group edit pages send their own prop of that name, which replaced it.)
  */
 export function liftPermissions(props: Props | undefined): void {
-    if (!props || !Array.isArray(props.permissions)) return;
+    if (!props || !Array.isArray(props.auth_permissions)) return;
     const auth = props.auth;
     if (auth && typeof auth === 'object') {
-        props.auth = { ...(auth as Props), permissions: props.permissions };
+        props.auth = { ...(auth as Props), permissions: props.auth_permissions };
     }
 }
 
@@ -25,7 +26,7 @@ export function forgetPermissionsWhenSignedOut(page: PageLike): void {
     const user = (page.props.auth as { user?: unknown } | undefined)?.user;
     if (user || !page.onceProps) return;
     for (const key of Object.keys(page.onceProps)) {
-        if (key.startsWith('permissions:')) delete page.onceProps[key];
+        if (key.startsWith('auth_permissions:')) delete page.onceProps[key];
     }
 }
 
