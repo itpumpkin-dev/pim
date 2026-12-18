@@ -421,6 +421,31 @@ class ShopeeClient
     }
 
     /**
+     * v2.product.search_item — item ids whose name (item_name) or SKU (item_sku) matches, by
+     * item_status. READ-ONLY. Used by the product export (ShopeeMassUpdateExporter).
+     *
+     * @param  array{item_name?: string, item_sku?: string}  $query
+     */
+    public function searchItem(array $query, string $itemStatus = 'NORMAL', string $offset = '', int $pageSize = 100): array
+    {
+        return $this->request('/api/v2/product/search_item', [
+            ...$query,
+            'item_status' => $itemStatus,
+            'offset' => $offset,
+            'page_size' => $pageSize,
+        ]);
+    }
+
+    /**
+     * v2.product.get_item_limit — a category's limits, among them dts_limit (days to ship:
+     * non_pre_order_days_to_ship and days_to_ship_limit min / max). READ-ONLY.
+     */
+    public function getItemLimit(int $categoryId): array
+    {
+        return $this->request('/api/v2/product/get_item_limit', ['category_id' => $categoryId]);
+    }
+
+    /**
      * v2.product.get_model_list — every model (variant) of one item: model[]
      * with model_id/model_sku/price_info[]/stock_info_v2, plus tier_variation.
      * READ-ONLY. Used by the Product Matching listing fetcher

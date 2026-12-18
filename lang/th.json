@@ -91,5 +91,9 @@
     "WooCommerce product export is ready": "ไฟล์ Export สินค้า WooCommerce พร้อมแล้ว",
     ":count row(s) exported from :shop — click to download.": "Export จากร้าน :shop ได้ :count แถว — คลิกเพื่อดาวน์โหลด",
     "WooCommerce product export failed": "Export สินค้า WooCommerce ไม่สำเร็จ",
-    "Shop ':shop' has no WooCommerce site — choose one on the WooCommerce Connection page.": "ร้าน ':shop' ยังไม่ได้เลือกเว็บไซต์ WooCommerce — เลือกได้ที่หน้าเชื่อมต่อ WooCommerce"
+    "Shop ':shop' has no WooCommerce site — choose one on the WooCommerce Connection page.": "ร้าน ':shop' ยังไม่ได้เลือกเว็บไซต์ WooCommerce — เลือกได้ที่หน้าเชื่อมต่อ WooCommerce",
+    "Shopee product export is ready": "ไฟล์ Export สินค้า Shopee พร้อมแล้ว",
+    ":count product(s) exported from :shop — click to download.": "Export จากร้าน :shop ได้ :count สินค้า — คลิกเพื่อดาวน์โหลด",
+    "Shopee product export failed": "Export สินค้า Shopee ไม่สำเร็จ",
+    "Shop ':shop' has no usable Shopee token — connect it on the Marketplace connection page.": "ร้าน ':shop' ยังไม่มี Token ของ Shopee ที่ใช้งานได้ — เชื่อมต่อร้านที่หน้าเชื่อมต่อมาร์เก็ตเพลส"
 }
