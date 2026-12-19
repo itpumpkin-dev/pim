@@ -197,5 +197,7 @@
     "The simple products import now uses the family most product groups are bound to (:name).": "การนำเข้าสินค้าแบบง่ายกลับไปใช้ตระกูลที่ผูกกับกลุ่มสินค้ามากที่สุด (:name)",
     "Grid ':name' created.": "สร้างตาราง ':name' แล้ว",
     "Grid ':name' saved.": "บันทึกตาราง ':name' แล้ว",
-    "Grid ':name' deleted.": "ลบตาราง ':name' แล้ว"
+    "Grid ':name' deleted.": "ลบตาราง ':name' แล้ว",
+    "Permissions saved.": "บันทึกสิทธิ์แล้ว",
+    "A system role can be View only or No access.": "System role ตั้งได้แค่ View only หรือ No access"
 }

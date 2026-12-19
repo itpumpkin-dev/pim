@@ -154,6 +154,27 @@ class ProductController extends Controller
     ) {}
 
     /**
+     * The product being edited / saved — for "Can add" (a work grids custom role): such a field
+     * opens only while this product has no value in it. Null elsewhere (create, lists).
+     */
+    private ?int $formProductId = null;
+
+    /** @var array<int, true>|null the attributes the form product has a value in, before this save */
+    private ?array $filledAttributeIds = null;
+
+    private function forProduct(Product $product): void
+    {
+        $this->formProductId = $product->id;
+        $this->filledAttributeIds = ProductValue::where('product_id', $product->id)
+            ->whereNotNull('value')
+            ->whereRaw("btrim(value) not in ('', '[]', '{}', 'null')")
+            ->distinct()
+            ->pluck('attribute_id')
+            ->mapWithKeys(fn ($id) => [(int) $id => true])
+            ->all();
+    }
+
+    /**
      * Category id ทั้งหมดในสายหมวดหมู่ "วัตถุดิบ" (RAW_MATERIAL_CATEGORY_CODE
      * เอง บวกลูกหลานทุกระดับ — code ของลูกขึ้นต้นด้วย code ของพ่อเสมอ ดู
      * ProductCategoryLinker) ใช้ทั้งที่ search() ด้านล่าง (ค้นหาตัวเลือกให้
@@ -1931,6 +1952,8 @@ class ProductController extends Controller
      */
     public function edit(Request $request, Product $product): Response
     {
+        $this->forProduct($product);
+
         return Inertia::render(
             'catalog/products/edit',
             $this->buildProductFormProps($product, $request->query('platform')),
@@ -3592,6 +3615,7 @@ class ProductController extends Controller
 
     public function update(Request $request, Product $product): RedirectResponse
     {
+        $this->forProduct($product);
         $this->trimSkuInputs($request);
 
         // ฟิลด์ SKU ถูก disabled ไว้แล้วในหน้าแก้ไข (products/edit.tsx) เลยไม่ควร
@@ -5046,7 +5070,14 @@ class ProductController extends Controller
      */
     private function canUserEditAttribute($user, $attribute): bool
     {
-        return $this->attributeAccess->canEditAttribute($user, $attribute);
+        if ($this->attributeAccess->canEditAttribute($user, $attribute)) {
+            return true;
+        }
+
+        // "Can add" only (work grids custom role): while the product being edited has no value
+        return $this->formProductId !== null
+            && ! isset($this->filledAttributeIds[$attribute->id])
+            && $this->attributeAccess->canAddAttribute($user, $attribute);
     }
 
     /**

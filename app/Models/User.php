@@ -262,7 +262,16 @@ class User extends Authenticatable
                 // miss after permissions_version bumps, e.g. right after a
                 // role/group change). Working with plain arrays here sidesteps
                 // the Eloquent\Collection type entirely, so this can't recur.
-                return array_values(array_unique(array_merge($directPermissions->all(), $groupPermissions->all())));
+                // a member of a work grids custom role (Advanced permissions) opens the work grids and,
+                // by their level there, the product list / edit page — without any role; which grids
+                // and fields: the custom roles (WorkGridService)
+                $permissions = array_merge(
+                    $directPermissions->all(),
+                    $groupPermissions->all(),
+                    \App\Services\Catalog\WorkGridService::customPermissionsFor($this->id),
+                );
+
+                return array_values(array_unique($permissions));
             }
         );
     }

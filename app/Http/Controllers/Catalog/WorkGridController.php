@@ -4,16 +4,23 @@ namespace App\Http\Controllers\Catalog;
 
 use App\Http\Controllers\Controller;
 use App\Models\Attribute;
+use App\Models\AttributeFamily;
+use App\Models\AttributeGroup;
 use App\Models\AttributeOption;
+use App\Models\Category;
 use App\Models\Locale;
 use App\Models\Product;
 use App\Models\ProductValue;
 use App\Models\Role;
+use App\Models\User;
+use App\Models\WorkGridRole;
 use App\Models\WorkGridView;
 use App\Services\Catalog\AttributeAccessPolicy;
 use App\Services\Catalog\AttributeValueFormatter;
 use App\Services\Catalog\LocaleFallback;
 use App\Services\Catalog\WorkGridService;
+use App\Services\SessionInvalidator;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -26,8 +33,8 @@ use Inertia\Response;
 
 /**
  * "ตารางงานแผนก" (/catalog/work-grids): Lark-Base-like grid views over the products — one tab per
- * grid, each showing its own attribute columns (Customize Field), shared with chosen roles,
- * with a work status per product (WorkGridService). Columns a user's role can't view
+ * grid, each showing its own attribute columns (Customize Field), reached by role
+ * (Advanced permissions), with a work status per product (WorkGridService). Columns a user's role can't view
  * (AttributeAccessPolicy) are left out of what they see.
  */
 class WorkGridController extends Controller
@@ -35,6 +42,12 @@ class WorkGridController extends Controller
     private const PER_PAGE = [25, 50, 100];
 
     private const STATUS_FILTERS = ['all', 'not_started', 'in_progress', 'done'];
+
+    /** a grid's columns at most — room for every attribute of a whole catalog (Customize Field "add all") */
+    private const MAX_COLUMNS = 2000;
+
+    /** attribute columns a user sees of a grid until they pick others with the column filter */
+    public const DEFAULT_SHOWN = 20;
 
     public function __construct(private WorkGridService $grids, private AttributeAccessPolicy $access) {}
 
@@ -48,37 +61,42 @@ class WorkGridController extends Controller
         $status = in_array($request->input('status'), self::STATUS_FILTERS, true) ? $request->input('status') : 'all';
         $perPage = in_array($request->integer('per_page'), self::PER_PAGE, true) ? $request->integer('per_page') : 25;
 
-        $canEdit = $user->hasPermission('work_grids', 'edit_work_grids');
+        $access = $current ? $current->getAttribute('access') : 'none';
+        $manages = $access === 'manage';
 
         $props = [
-            'views' => $views->map(fn (WorkGridView $v) => [
-                'id' => $v->id,
-                'name' => $v->name,
-                'roles' => $v->roles->map(fn (Role $r) => ['id' => $r->id, 'label' => $r->label])->values(),
-            ])->values(),
+            'views' => $views->map(fn (WorkGridView $v) => ['id' => $v->id, 'name' => $v->name, 'access' => $v->getAttribute('access')])->values(),
             'current' => null,
             'rows' => null,
             'counts' => null,
             'filters' => ['search' => $search, 'status' => $status, 'per_page' => $perPage],
             'can' => [
                 'create' => $user->hasPermission('work_grids', 'create_work_grids'),
-                'edit' => $canEdit,
+                // Can manage: Customize Field, rename this grid
+                'edit' => $manages,
+                // Advanced permissions: every grid, custom roles
+                'permissions' => $this->grids->managesAll($user),
                 'delete' => $user->hasPermission('work_grids', 'delete_work_grids'),
-                'setStatus' => $user->hasPermission('work_grids', 'edit_work_status'),
+                'setStatus' => $current ? $this->grids->canSetStatus($user, $current) : false,
+                // the SKU opens the product page only for those who may edit products
+                'openProduct' => $user->hasPermission('products', 'list_products') || $user->hasPermission('work_grids', 'view_products'),
             ],
-            // for the Customize Field and sharing dialogs
-            'attributeOptions' => $canEdit ? fn () => Attribute::orderBy('code')->get(['id', 'code', 'name', 'type'])
+            // for the Customize Field dialog
+            'attributeOptions' => $manages ? fn () => Attribute::orderBy('code')->get(['id', 'code', 'name', 'type'])
                 ->map(fn (Attribute $a) => ['id' => $a->id, 'code' => $a->code, 'name' => $a->name ?: $a->code])->values() : [],
-            'roleOptions' => $canEdit || $user->hasPermission('work_grids', 'create_work_grids')
-                ? Role::where('is_active', true)->orderBy('label')->get(['id', 'label'])->map(fn (Role $r) => ['id' => $r->id, 'label' => $r->label])->values()
-                : [],
+            // Customize Field by attribute family: the families, their groups fetched on pick (family())
+            'attributeFamilies' => $manages ? fn () => AttributeFamily::cachedList()
+                ->map(fn (AttributeFamily $f) => ['id' => $f->id, 'code' => $f->code, 'name' => $f->name ?: $f->code])->values() : [],
         ];
 
         if ($current) {
             $columnIds = $current->columnIds();
             $attributes = Attribute::whereIn('id', $columnIds)->get()->keyBy('id');
             $ordered = collect($columnIds)->map(fn ($id) => $attributes->get($id))->filter()->values();
-            $visible = $this->access->filterAttributes($user, $ordered, 'view')->values();
+            // the grid's field permissions for the user's roles, then the roles' Attribute Access
+            $fieldAccess = $this->grids->fieldAccess($user, $current, $ordered->pluck('id')->all());
+            $visible = $this->access->filterAttributes($user, $ordered->filter(fn (Attribute $a) => $fieldAccess[$a->id]['view']), 'view')->values();
+            $editable = $this->access->filterAttributes($user, $visible, 'edit')->pluck('id')->flip();
 
             $query = $this->grids->rows($current, $search);
             if ($status !== 'all') {
@@ -87,7 +105,10 @@ class WorkGridController extends Controller
             $page = $query->orderBy('sku')->paginate($perPage)->withQueryString();
 
             $pageIds = collect($page->items())->pluck('id')->all();
-            $cells = $this->cells($pageIds, $visible);
+            $shownIds = $this->shownColumnIds($user->id, $current, $visible->pluck('id')->all());
+            $shownSet = array_flip($shownIds);
+            // only the columns the user shows: a grid can have hundreds
+            $cells = $this->cells($pageIds, $visible->filter(fn (Attribute $a) => isset($shownSet[$a->id]))->values());
             $history = $this->history($pageIds, $current);
             $page->setCollection(collect($page->items())->map(fn ($row) => [
                 'id' => $row->id,
@@ -105,9 +126,19 @@ class WorkGridController extends Controller
             $props['current'] = [
                 'id' => $current->id,
                 'name' => $current->name,
-                'role_ids' => $current->roles->pluck('id')->values(),
+                'access' => $access,
                 'column_ids' => $ordered->pluck('id')->values(),
-                'columns' => $visible->map(fn (Attribute $a) => ['id' => $a->id, 'code' => $a->code, 'name' => $a->name ?: $a->code, 'type' => $a->type])->values(),
+                'columns' => $visible->map(fn (Attribute $a) => [
+                    'id' => $a->id,
+                    'code' => $a->code,
+                    'name' => $a->name ?: $a->code,
+                    'type' => $a->type,
+                    // for editing in the grid: fill an empty value / change a filled one
+                    'can_add' => $fieldAccess[$a->id]['add'] && $editable->has($a->id),
+                    'can_edit' => $fieldAccess[$a->id]['edit'] && $editable->has($a->id),
+                ])->values(),
+                // the column filter: which of `columns` the page shows (and gets cells for)
+                'shown_ids' => $shownIds,
                 'total_columns' => $ordered->count(),
                 'hidden_columns' => $ordered->count() - $visible->count(),
             ];
@@ -116,6 +147,59 @@ class WorkGridController extends Controller
         }
 
         return Inertia::render('catalog/work-grids/index', $props);
+    }
+
+    /** Customize Field by product group: the product groups bound to attribute families, with those families. */
+    public function productGroups(): JsonResponse
+    {
+        $bindings = DB::table('category_attribute_family')->orderBy('family_id')->get(['category_id', 'family_id'])->groupBy('category_id');
+
+        return response()->json([
+            'groups' => Category::whereIn('id', $bindings->keys())->orderBy('code')->get(['id', 'code', 'name'])
+                ->map(fn (Category $c) => [
+                    'id' => $c->id,
+                    'code' => $c->code,
+                    'name' => $c->name ?: $c->code,
+                    'family_ids' => $bindings->get($c->id)->pluck('family_id')->map(fn ($id) => (int) $id)->unique()->values(),
+                ])->values(),
+        ]);
+    }
+
+    /**
+     * Customize Field: the attribute groups of the families asked for (`ids`, many at once for
+     * Select All), each with its attribute ids in the family's order.
+     */
+    public function familyGroups(Request $request): JsonResponse
+    {
+        $ids = $request->validate([
+            'ids' => ['required', 'array', 'max:2000'],
+            'ids.*' => ['integer'],
+        ])['ids'];
+
+        $rows = DB::table('family_attributes as fa')
+            ->leftJoin('attribute_groups as g', 'g.id', '=', 'fa.attribute_group_id')
+            ->whereIn('fa.family_id', $ids)
+            ->orderBy('fa.family_id')
+            ->orderByRaw('g.id is null')
+            ->orderBy('g.code')
+            ->orderBy('fa.sort_order')
+            ->orderBy('fa.attribute_id')
+            ->get(['fa.family_id', 'fa.attribute_id', 'fa.attribute_group_id']);
+        $groups = AttributeGroup::whereIn('id', $rows->pluck('attribute_group_id')->filter()->unique())->get()->keyBy('id');
+        $byFamily = $rows->groupBy('family_id');
+
+        return response()->json([
+            // every family asked for, an empty list for one with no attributes
+            'families' => (object) collect($ids)->unique()->mapWithKeys(fn ($familyId) => [
+                (int) $familyId => $byFamily->get($familyId, collect())->groupBy(fn ($r) => (int) $r->attribute_group_id)
+                    ->map(fn ($items, $groupId) => [
+                        'id' => $groupId ?: null,
+                        'code' => $groups->get($groupId)?->code,
+                        'name' => $groups->get($groupId)?->name ?: $groups->get($groupId)?->code,
+                        'attribute_ids' => $items->pluck('attribute_id')->map(fn ($id) => (int) $id)->unique()->values(),
+                    ])->values(),
+            ])->all(),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -129,7 +213,6 @@ class WorkGridController extends Controller
                 'created_by' => $request->user()->id,
                 'updated_by' => $request->user()->id,
             ]);
-            $view->roles()->sync($data['role_ids'] ?? []);
 
             return $view;
         });
@@ -140,11 +223,9 @@ class WorkGridController extends Controller
 
     public function update(Request $request, WorkGridView $workGridView): RedirectResponse
     {
+        $this->authorizeLevel($request, $workGridView, 'manage');
         $data = $this->validateView($request);
-        DB::transaction(function () use ($data, $request, $workGridView) {
-            $workGridView->update(['name' => $data['name'], 'updated_by' => $request->user()->id]);
-            $workGridView->roles()->sync($data['role_ids'] ?? []);
-        });
+        $workGridView->update(['name' => $data['name'], 'updated_by' => $request->user()->id]);
 
         return back()->with('success', __("Grid ':name' saved.", ['name' => $workGridView->name]));
     }
@@ -152,8 +233,9 @@ class WorkGridController extends Controller
     /** Customize Field: the grid's attribute columns, in order. */
     public function updateColumns(Request $request, WorkGridView $workGridView): RedirectResponse
     {
+        $this->authorizeLevel($request, $workGridView, 'manage');
         $data = $request->validate([
-            'columns' => ['present', 'array', 'max:300'],
+            'columns' => ['present', 'array', 'max:'.self::MAX_COLUMNS],
             'columns.*' => ['integer', 'distinct', 'exists:attributes,id'],
         ]);
         $workGridView->update(['columns' => array_values(array_map('intval', $data['columns'])), 'updated_by' => $request->user()->id]);
@@ -161,10 +243,57 @@ class WorkGridController extends Controller
         return back()->with('success', __("Grid ':name' saved.", ['name' => $workGridView->name]));
     }
 
+    /** The column filter: the columns this user shows of a grid. */
+    public function updateShownColumns(Request $request, WorkGridView $workGridView): RedirectResponse
+    {
+        $this->authorizeLevel($request, $workGridView, 'view');
+        $data = $request->validate([
+            'columns' => ['present', 'array', 'max:'.self::MAX_COLUMNS],
+            'columns.*' => ['integer', 'distinct'],
+        ]);
+        DB::table('work_grid_user_columns')->updateOrInsert(
+            ['user_id' => $request->user()->id, 'work_grid_view_id' => $workGridView->id],
+            ['attribute_ids' => json_encode(array_values(array_map('intval', $data['columns']))), 'created_at' => now(), 'updated_at' => now()],
+        );
+
+        return back();
+    }
+
+    /**
+     * The columns a user shows of a grid, in the grid's order: what they picked (columns gone
+     * since drop out), or the grid's first DEFAULT_SHOWN.
+     *
+     * @param  list<int>  $visibleIds  the grid's columns the user may see, in order
+     * @return list<int>
+     */
+    private function shownColumnIds(int $userId, WorkGridView $view, array $visibleIds): array
+    {
+        $saved = DB::table('work_grid_user_columns')->where('user_id', $userId)->where('work_grid_view_id', $view->id)->value('attribute_ids');
+        if ($saved === null) {
+            return array_slice($visibleIds, 0, self::DEFAULT_SHOWN);
+        }
+        $picked = array_flip(array_map('intval', json_decode($saved, true) ?: []));
+
+        return array_values(array_filter($visibleIds, fn ($id) => isset($picked[$id])));
+    }
+
     public function destroy(WorkGridView $workGridView): RedirectResponse
     {
         $name = $workGridView->name;
+        // custom role members' menu comes from their levels on the grids (products: view / edit):
+        // whoever it changes for signs in again, as after saving Advanced permissions
+        $members = DB::table('work_grid_role_view as rv')
+            ->join('work_grid_role_user as ru', 'ru.work_grid_role_id', '=', 'rv.work_grid_role_id')
+            ->where('rv.work_grid_view_id', $workGridView->id)
+            ->distinct()
+            ->pluck('ru.user_id')
+            ->map(fn ($id) => (int) $id);
+        $before = $members->mapWithKeys(fn ($id) => [$id => WorkGridService::customPermissionsFor($id)]);
         $workGridView->delete();
+        $changed = $members->filter(fn ($id) => WorkGridService::customPermissionsFor($id) !== $before[$id]);
+        if ($changed->isNotEmpty()) {
+            SessionInvalidator::usersExceptCurrentActor($changed->values());
+        }
 
         return redirect()->route('catalog.workGrids.index')->with('success', __("Grid ':name' deleted.", ['name' => $name]));
     }
@@ -172,7 +301,7 @@ class WorkGridController extends Controller
     /** Sets a product's status by hand, or `auto` to go back to the worked-out one. */
     public function setStatus(Request $request, WorkGridView $workGridView): RedirectResponse
     {
-        abort_unless($this->grids->canSee($request->user(), $workGridView), 403);
+        abort_unless($this->grids->canSetStatus($request->user(), $workGridView), 403);
         $data = $request->validate([
             'product_id' => ['required', 'integer', 'exists:products,id'],
             'status' => ['required', Rule::in(['auto', ...WorkGridView::STATUSES])],
@@ -188,6 +317,144 @@ class WorkGridController extends Controller
         }
 
         return back();
+    }
+
+    /**
+     * Advanced permissions (work_grids.manage_work_grids): every grid with its fields; the
+     * system roles (the PIM's roles) with what the role page gives them — read-only here; the
+     * custom roles with their members and per-grid table level and field permissions; and the
+     * users to put in them.
+     */
+    public function permissions(Request $request): JsonResponse
+    {
+        abort_unless($this->grids->managesAll($request->user()), 403);
+
+        $grids = WorkGridView::orderBy('position')->orderBy('id')->get();
+        $attributes = Attribute::whereIn('id', $grids->flatMap(fn (WorkGridView $v) => $v->columnIds())->unique())->get(['id', 'code', 'name'])->keyBy('id');
+        $customRoles = WorkGridRole::with(['users:id', 'views'])->orderBy('position')->orderBy('id')->get();
+        $ticks = DB::table('work_grid_field_permissions')->get()->groupBy(fn ($r) => $r->work_grid_role_id.'|'.$r->work_grid_view_id);
+        $granted = fn (Role $r, string $action) => $r->hasPermission('work_grids', $action);
+
+        return response()->json([
+            'grids' => $grids->map(fn (WorkGridView $v) => [
+                'id' => $v->id,
+                'name' => $v->name,
+                'columns' => collect($v->columnIds())->map(fn ($id) => $attributes->get($id))->filter()
+                    ->map(fn (Attribute $a) => ['id' => $a->id, 'code' => $a->code, 'name' => $a->name ?: $a->code])->values(),
+            ])->values(),
+            'systemRoles' => Role::where('is_active', true)->orderBy('label')->get(['id', 'label'])->map(fn (Role $r) => [
+                'id' => $r->id,
+                'label' => $r->label,
+                'access' => $granted($r, 'manage_work_grids') ? 'manage' : WorkGridService::systemAccess(
+                    $granted($r, 'list_work_grids'),
+                    $granted($r, 'edit_work_status') || $granted($r, 'edit_work_data'),
+                ),
+                'edit_status' => $granted($r, 'edit_work_status'),
+                'edit_data' => $granted($r, 'edit_work_data'),
+                // the role page's Attribute Access over the grids' fields
+                'limits' => [
+                    'view' => $this->access->filterAttributes($r, $attributes->values(), 'view')->pluck('id')->values(),
+                    'edit' => $this->access->filterAttributes($r, $attributes->values(), 'edit')->pluck('id')->values(),
+                ],
+            ])->values(),
+            'customRoles' => $customRoles->map(fn (WorkGridRole $r) => [
+                'id' => $r->id,
+                'name' => $r->name,
+                'members' => $r->users->pluck('id')->values(),
+                'entries' => (object) $r->views->mapWithKeys(fn (WorkGridView $v) => [$v->id => [
+                    'access' => $v->pivot->access,
+                    'field_mode' => $v->pivot->field_mode,
+                    'fields' => (object) $ticks->get($r->id.'|'.$v->id, collect())
+                        ->mapWithKeys(fn ($f) => [$f->attribute_id => ['view' => (bool) $f->can_view, 'add' => (bool) $f->can_add, 'edit' => (bool) $f->can_edit]])->all(),
+                ]])->all(),
+            ])->values(),
+            'users' => User::where('enabled', true)->orderBy('username')->get(['id', 'username', 'first_name', 'last_name'])
+                ->map(fn (User $u) => ['id' => $u->id, 'name' => trim("{$u->first_name} {$u->last_name}") ?: $u->username, 'username' => $u->username])->values(),
+        ]);
+    }
+
+    /**
+     * Saves the custom roles as the dialog holds them: each one's name, members and every grid's
+     * table level and field permissions (a grid left out = No access); `deleted` ones go.
+     */
+    public function savePermissions(Request $request): RedirectResponse
+    {
+        abort_unless($this->grids->managesAll($request->user()), 403);
+        $data = $request->validate([
+            'roles' => ['present', 'array', 'max:200'],
+            'roles.*.id' => ['nullable', 'integer', 'exists:work_grid_roles,id'],
+            'roles.*.name' => ['required', 'string', 'max:100'],
+            'roles.*.members' => ['present', 'array'],
+            // a user may be in several custom roles — no `distinct` (it would compare across roles)
+            'roles.*.members.*' => ['integer', 'exists:users,id'],
+            'roles.*.entries' => ['present', 'array'],
+            'roles.*.entries.*.grid_id' => ['required', 'integer', 'exists:work_grid_views,id'],
+            'roles.*.entries.*.access' => ['required', Rule::in(WorkGridView::ACCESS)],
+            'roles.*.entries.*.field_mode' => ['required', Rule::in(['all', 'custom'])],
+            'roles.*.entries.*.fields' => ['nullable', 'array'],
+            'roles.*.entries.*.fields.*.attribute_id' => ['required', 'integer'],
+            'roles.*.entries.*.fields.*.view' => ['boolean'],
+            'roles.*.entries.*.fields.*.add' => ['boolean'],
+            'roles.*.entries.*.fields.*.edit' => ['boolean'],
+            'deleted' => ['nullable', 'array'],
+            'deleted.*' => ['integer'],
+        ]);
+        $columns = WorkGridView::whereIn('id', collect($data['roles'])->flatMap(fn ($r) => collect($r['entries'])->pluck('grid_id'))->unique())
+            ->get()->mapWithKeys(fn (WorkGridView $v) => [$v->id => array_flip($v->columnIds())]);
+
+        // what custom roles give on the menu (work grids, product list / edit): whoever it changes
+        // for signs in again, as after a role change; the fields themselves are read live
+        $menus = fn () => DB::table('work_grid_role_user')->distinct()->pluck('user_id')
+            ->mapWithKeys(fn ($id) => [(int) $id => WorkGridService::customPermissionsFor((int) $id)]);
+        $before = $menus();
+
+        DB::transaction(function () use ($data, $columns, $request) {
+            WorkGridRole::whereIn('id', $data['deleted'] ?? [])->delete();
+
+            foreach (array_values($data['roles']) as $position => $input) {
+                $role = ! empty($input['id']) ? WorkGridRole::findOrFail($input['id']) : new WorkGridRole(['created_by' => $request->user()->id]);
+                $role->fill(['name' => trim($input['name']), 'position' => $position])->save();
+                $role->users()->sync(array_values(array_unique(array_map('intval', $input['members']))));
+
+                $entries = collect($input['entries'])->where('access', '!=', 'none')->keyBy('grid_id');
+                $role->views()->sync($entries->map(fn ($e) => [
+                    'access' => $e['access'],
+                    'field_mode' => $e['access'] === 'manage' ? 'all' : $e['field_mode'],
+                ])->all());
+
+                DB::table('work_grid_field_permissions')->where('work_grid_role_id', $role->id)->delete();
+                $rows = $entries->filter(fn ($e) => $e['access'] !== 'manage' && $e['field_mode'] === 'custom')
+                    ->flatMap(fn ($e) => collect($e['fields'] ?? [])
+                        ->filter(fn ($f) => isset($columns[$e['grid_id']][(int) $f['attribute_id']]))
+                        ->unique('attribute_id')
+                        ->map(fn ($f) => [
+                            'work_grid_role_id' => $role->id,
+                            'work_grid_view_id' => (int) $e['grid_id'],
+                            'attribute_id' => (int) $f['attribute_id'],
+                            'can_view' => (bool) ($f['view'] ?? false),
+                            'can_add' => (bool) ($f['add'] ?? false),
+                            'can_edit' => (bool) ($f['edit'] ?? false),
+                        ]))
+                    ->values()->all();
+                foreach (array_chunk($rows, 500) as $chunk) {
+                    DB::table('work_grid_field_permissions')->insert($chunk);
+                }
+            }
+        });
+
+        $after = $menus();
+        $changed = $before->keys()->merge($after->keys())->unique()
+            ->filter(fn ($id) => ($before[$id] ?? []) !== ($after[$id] ?? []));
+        if ($changed->isNotEmpty()) {
+            SessionInvalidator::usersExceptCurrentActor($changed->values());
+        }
+
+        return back()->with('success', __('Permissions saved.'));
+    }
+
+    private function authorizeLevel(Request $request, WorkGridView $view, string $level): void
+    {
+        abort_unless($this->grids->allows($request->user(), $view, $level), 403);
     }
 
     /**
@@ -239,14 +506,12 @@ class WorkGridController extends Controller
         };
     }
 
-    /** @return array{name: string, role_ids?: list<int>, columns?: list<int>} */
+    /** @return array{name: string, columns?: list<int>} */
     private function validateView(Request $request): array
     {
         return $request->validate([
             'name' => ['required', 'string', 'max:150'],
-            'role_ids' => ['nullable', 'array'],
-            'role_ids.*' => ['integer', 'exists:roles,id'],
-            'columns' => ['nullable', 'array', 'max:300'],
+            'columns' => ['nullable', 'array', 'max:'.self::MAX_COLUMNS],
             'columns.*' => ['integer', 'distinct', 'exists:attributes,id'],
         ]);
     }

@@ -20,14 +20,36 @@ use Illuminate\Support\Facades\DB;
  */
 class AttributeAccessPolicy
 {
+    /** @var array<int, array{view: array<int, true>, edit: array<int, true>, add: array<int, true>}|null> */
+    private array $customFields = [];
+
+    /**
+     * A work grids custom role member (Advanced permissions) sees and edits on the product pages
+     * only the fields their custom roles open, on top of everything below.
+     *
+     * @return array{view: array<int, true>, edit: array<int, true>, add: array<int, true>}|null null = not narrowed
+     */
+    private function customFields(User|Role|null $user): ?array
+    {
+        if (! $user instanceof User) {
+            return null;
+        }
+        if (! array_key_exists($user->id, $this->customFields)) {
+            $this->customFields[$user->id] = app(WorkGridService::class)->customFieldsOf($user);
+        }
+
+        return $this->customFields[$user->id];
+    }
+
     /**
      * เช็คว่าจะใช้สิทธิ์ของ role ไหนมากำหนดผล: ของ user คนนั้นเอง หรือ — ถ้าไม่มี
      * user เลย (ผู้เข้าชมแบบไม่ login) — ก็ใช้ role `is_guest` ที่ตั้งไว้ (ถ้ามีการ
      * ตั้งค่าไว้ ดู Role::guest()) ค่า null หมายถึง "ไม่จำกัดสิทธิ์เลย" เพื่อให้
      * พฤติกรรมเดิมของผู้เข้าชมแบบไม่ login ยังทำงานเหมือนเดิมในระบบที่ยังไม่ได้ตั้ง
-     * guest role
+     * guest role — a Role passed in is checked on its own (e.g. the work grids'
+     * Advanced permissions showing what a role's Attribute Access allows)
      */
-    private function actorFor(?User $user): User|Role|null
+    private function actorFor(User|Role|null $user): User|Role|null
     {
         return $user ?? Role::guest();
     }
@@ -38,14 +60,14 @@ class AttributeAccessPolicy
      * สำหรับ resource นี้) จะอนุญาตให้เข้าถึงได้โดย default — เพื่อให้ยังใช้งานได้กับ
      * role เก่าๆ ที่มีมาก่อนจะมี permission ตัวนี้
      */
-    public function canViewGroup(?User $user, AttributeGroup $group): bool
+    public function canViewGroup(User|Role|null $user, AttributeGroup $group): bool
     {
         $actor = $this->actorFor($user);
-        if (!$actor) {
+        if (! $actor) {
             return true;
         }
 
-        if (!$actor->hasAnyPermissionForResource('view_attribute_groups')) {
+        if (! $actor->hasAnyPermissionForResource('view_attribute_groups')) {
             return true;
         }
 
@@ -56,14 +78,19 @@ class AttributeAccessPolicy
      * ใช้รูปแบบ permission: 'view_attributes.view_{attribute_code}' ใช้ fallback
      * แบบเดียวกับ canViewGroup() คือ "ยังไม่เคยตั้งค่า resource นี้เลย = อนุญาตโดย default"
      */
-    public function canViewAttribute(?User $user, Attribute $attribute): bool
+    public function canViewAttribute(User|Role|null $user, Attribute $attribute): bool
     {
+        $custom = $this->customFields($user);
+        if ($custom !== null && ! isset($custom['view'][$attribute->id])) {
+            return false;
+        }
+
         $actor = $this->actorFor($user);
-        if (!$actor) {
+        if (! $actor) {
             return true;
         }
 
-        if (!$actor->hasAnyPermissionForResource('view_attributes')) {
+        if (! $actor->hasAnyPermissionForResource('view_attributes')) {
             return true;
         }
 
@@ -77,18 +104,18 @@ class AttributeAccessPolicy
      * ก็จะไม่มีข้อมูล edit_attribute_groups เหมือนกัน ซึ่งถ้าเช็คแค่ resource นี้เดี่ยวๆ
      * จะ fallback เป็น "แก้ไขได้" ผิดๆ ไปด้วย
      */
-    public function canEditGroup(?User $user, AttributeGroup $group): bool
+    public function canEditGroup(User|Role|null $user, AttributeGroup $group): bool
     {
-        if (!$this->canViewGroup($user, $group)) {
+        if (! $this->canViewGroup($user, $group)) {
             return false;
         }
 
         $actor = $this->actorFor($user);
-        if (!$actor) {
+        if (! $actor) {
             return true;
         }
 
-        if (!$actor->hasAnyPermissionForResource('view_attribute_groups') && !$actor->hasAnyPermissionForResource('edit_attribute_groups')) {
+        if (! $actor->hasAnyPermissionForResource('view_attribute_groups') && ! $actor->hasAnyPermissionForResource('edit_attribute_groups')) {
             return true;
         }
 
@@ -98,18 +125,44 @@ class AttributeAccessPolicy
     /**
      * ใช้ fallback แบบ "ไม่เคยแตะเลยจริงๆ" เหมือนกับ canEditGroup() ด้านบน
      */
-    public function canEditAttribute(?User $user, Attribute $attribute): bool
+    public function canEditAttribute(User|Role|null $user, Attribute $attribute): bool
     {
-        if (!$this->canViewAttribute($user, $attribute)) {
+        $custom = $this->customFields($user);
+        if ($custom !== null && ! isset($custom['edit'][$attribute->id])) {
+            return false;
+        }
+
+        return $this->roleCanEditAttribute($user, $attribute);
+    }
+
+    /**
+     * Fill an empty value only (a work grids custom role's Can add): may edit it, or a custom role
+     * lets it add and the roles let it edit. The product edit page opens such a field while the
+     * product has no value in it.
+     */
+    public function canAddAttribute(User|Role|null $user, Attribute $attribute): bool
+    {
+        if ($this->canEditAttribute($user, $attribute)) {
+            return true;
+        }
+        $custom = $this->customFields($user);
+
+        return $custom !== null && isset($custom['add'][$attribute->id]) && $this->roleCanEditAttribute($user, $attribute);
+    }
+
+    /** canEditAttribute() by the roles alone (the role page's Attribute Access) */
+    private function roleCanEditAttribute(User|Role|null $user, Attribute $attribute): bool
+    {
+        if (! $this->canViewAttribute($user, $attribute)) {
             return false;
         }
 
         $actor = $this->actorFor($user);
-        if (!$actor) {
+        if (! $actor) {
             return true;
         }
 
-        if (!$actor->hasAnyPermissionForResource('view_attributes') && !$actor->hasAnyPermissionForResource('edit_attributes')) {
+        if (! $actor->hasAnyPermissionForResource('view_attributes') && ! $actor->hasAnyPermissionForResource('edit_attributes')) {
             return true;
         }
 
@@ -127,11 +180,11 @@ class AttributeAccessPolicy
      */
     public function hasAnyGroupRestriction(?User $user): bool
     {
-        if (!$this->actorFor($user)) {
+        if (! $this->actorFor($user)) {
             return false;
         }
 
-        return AttributeGroup::all()->contains(fn (AttributeGroup $group) => !$this->canViewGroup($user, $group));
+        return AttributeGroup::all()->contains(fn (AttributeGroup $group) => ! $this->canViewGroup($user, $group));
     }
 
     /**
@@ -149,16 +202,16 @@ class AttributeAccessPolicy
      */
     private function acrossFamilies(?User $user, Attribute $attribute, callable $attributeCheck, callable $groupCheck): bool
     {
-        if (!$attributeCheck($user, $attribute)) {
+        if (! $attributeCheck($user, $attribute)) {
             return false;
         }
 
-        if (!$this->actorFor($user)) {
+        if (! $this->actorFor($user)) {
             return true;
         }
 
         foreach (FamilyAttribute::where('attribute_id', $attribute->id)->with('attributeGroup')->get() as $familyAttribute) {
-            if ($familyAttribute->attributeGroup && !$groupCheck($user, $familyAttribute->attributeGroup)) {
+            if ($familyAttribute->attributeGroup && ! $groupCheck($user, $familyAttribute->attributeGroup)) {
                 return false;
             }
         }
@@ -185,9 +238,9 @@ class AttributeAccessPolicy
      * @param  'view'|'edit'  $mode
      * @return Collection<int, Attribute>
      */
-    public function filterAttributes(?User $user, Collection $attributes, string $mode = 'view'): Collection
+    public function filterAttributes(User|Role|null $user, Collection $attributes, string $mode = 'view'): Collection
     {
-        if ($attributes->isEmpty() || !$this->actorFor($user)) {
+        if ($attributes->isEmpty() || ! $this->actorFor($user)) {
             return $attributes;
         }
 
@@ -200,12 +253,12 @@ class AttributeAccessPolicy
             ->groupBy('attribute_id');
 
         return $attributes->filter(function (Attribute $attribute) use ($user, $attributeCheck, $groupCheck, $groupsByAttributeId) {
-            if (!$attributeCheck($user, $attribute)) {
+            if (! $attributeCheck($user, $attribute)) {
                 return false;
             }
 
             foreach ($groupsByAttributeId->get($attribute->id, collect()) as $familyAttribute) {
-                if ($familyAttribute->attributeGroup && !$groupCheck($user, $familyAttribute->attributeGroup)) {
+                if ($familyAttribute->attributeGroup && ! $groupCheck($user, $familyAttribute->attributeGroup)) {
                     return false;
                 }
             }
@@ -226,7 +279,7 @@ class AttributeAccessPolicy
      */
     public function filterAttributeCodes(?User $user, array $codes, string $mode = 'view'): array
     {
-        if (empty($codes) || !$this->actorFor($user)) {
+        if (empty($codes) || ! $this->actorFor($user)) {
             return $codes;
         }
 

@@ -8,8 +8,8 @@ import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { localizedLabel, type Translation } from '@/lib/localized-label';
 import { isProductStatus, PRODUCT_STATUS_LABEL_KEYS, PRODUCT_STATUS_TONES } from '@/lib/product-status';
-import { type BreadcrumbItem } from '@/types';
-import { Head, router } from '@inertiajs/react';
+import { type BreadcrumbItem, type SharedData } from '@/types';
+import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/action-settings.js';
 import '@ui5/webcomponents-icons/dist/action.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
@@ -350,6 +350,9 @@ export default function ProductShow({
 }: Props) {
     const { locales, locale: currentLocaleCode, setLocale } = useLocale();
     const { t } = useTranslation('catalog');
+    // a work grids View only member opens this page but not the edit page
+    const permissions = usePage<SharedData>().props.auth.permissions || [];
+    const canEdit = permissions.includes('products.edit_products') || permissions.includes('work_grids.edit_products');
     const [localeMenuOpener, setLocaleMenuOpener] = useState<HTMLElement | null>(null);
     // HistoryPanel ดึงข้อมูลทันทีที่ mount — รอให้ผู้ใช้ไปถึง section นั้นก่อนค่อยโหลด
     const [historyRequested, setHistoryRequested] = useState(false);
@@ -463,12 +466,14 @@ export default function ProductShow({
                         }
                         actionsBar={
                             <Toolbar design="Transparent">
-                                <ToolbarButton
-                                    design="Emphasized"
-                                    icon="edit"
-                                    text={t('editAction')}
-                                    onClick={() => router.visit(`/catalog/products/${product.id}/edit`)}
-                                />
+                                {canEdit && (
+                                    <ToolbarButton
+                                        design="Emphasized"
+                                        icon="edit"
+                                        text={t('editAction')}
+                                        onClick={() => router.visit(`/catalog/products/${product.id}/edit`)}
+                                    />
+                                )}
                                 <ToolbarButton
                                     design="Transparent"
                                     icon="action-settings"

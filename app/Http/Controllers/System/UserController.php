@@ -13,6 +13,9 @@ use App\Models\Role;
 use App\Models\RolePermission;
 use App\Models\User;
 use App\Models\UserGroup;
+use App\Models\WorkGridRole;
+use App\Services\Catalog\WorkGridService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -283,8 +286,13 @@ class UserController extends Controller
                 'login_count' => $user->login_count,
                 'group_ids' => $user->groups->pluck('id'),
                 'role_ids' => $user->roles->pluck('id'),
+                'work_grid_role_ids' => DB::table('work_grid_role_user')->where('user_id', $user->id)->pluck('work_grid_role_id'),
             ],
             'groups' => UserGroup::orderBy('name')->get(['id', 'name']),
+            // the work grids' custom roles (Advanced permissions), and what the user gets in each grid
+            'workGridRoles' => WorkGridRole::orderBy('position')->orderBy('id')->get(['id', 'name']),
+            'workGrids' => fn () => app(WorkGridService::class)->summaryFor($user),
+            'canManageWorkGrids' => $request->user()->hasPermission('work_grids', 'manage_work_grids'),
             'roles' => Role::orderBy('label')->get(['id', 'label']),
             // Named apart from the "locales" prop HandleInertiaRequests shares
             // globally (the active-only list the header's language switcher
@@ -515,7 +523,20 @@ class UserController extends Controller
             'groups.*' => ['integer', 'exists:user_groups,id'],
             'roles' => ['array'],
             'roles.*' => ['integer', 'exists:roles,id'],
+            'work_grid_roles' => ['sometimes', 'array'],
+            'work_grid_roles.*' => ['integer', 'exists:work_grid_roles,id'],
         ]);
+
+        // the work grids' custom roles (Advanced permissions) — only Manage Work Grids changes them,
+        // checked before anything is written
+        $workGridRolesChanged = false;
+        $oldWorkGridRoleIds = $newWorkGridRoleIds = [];
+        if (array_key_exists('work_grid_roles', $validated)) {
+            $oldWorkGridRoleIds = DB::table('work_grid_role_user')->where('user_id', $user->id)->pluck('work_grid_role_id')->map(fn ($id) => (int) $id)->all();
+            $newWorkGridRoleIds = array_values(array_unique(array_map('intval', $validated['work_grid_roles'])));
+            $workGridRolesChanged = $this->idsChanged($oldWorkGridRoleIds, $newWorkGridRoleIds);
+            abort_if($workGridRolesChanged && ! $request->user()->hasPermission('work_grids', 'manage_work_grids'), 403);
+        }
 
         $oldGroupIds = $user->groups->pluck('id')->all();
         $newGroupIds = array_map('intval', $validated['groups'] ?? []);
@@ -533,9 +554,17 @@ class UserController extends Controller
             AuditLog::record('roles_updated', $user, ['role_ids' => $oldRoleIds], ['role_ids' => $newRoleIds]);
         }
 
+        if ($workGridRolesChanged) {
+            DB::transaction(function () use ($user, $newWorkGridRoleIds) {
+                DB::table('work_grid_role_user')->where('user_id', $user->id)->delete();
+                DB::table('work_grid_role_user')->insert(array_map(fn ($id) => ['work_grid_role_id' => $id, 'user_id' => $user->id], $newWorkGridRoleIds));
+            });
+            AuditLog::record('work_grid_roles_updated', $user, ['work_grid_role_ids' => $oldWorkGridRoleIds], ['work_grid_role_ids' => $newWorkGridRoleIds]);
+        }
+
         // Same reasoning as update()'s $justDisabled path: a change to what an
         // account can do must not keep applying to sessions already open.
-        if ($groupsChanged || $rolesChanged) {
+        if ($groupsChanged || $rolesChanged || $workGridRolesChanged) {
             SessionInvalidator::usersExceptCurrentActor([$user->id]);
         }
 

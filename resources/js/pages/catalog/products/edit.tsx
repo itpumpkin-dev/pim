@@ -378,7 +378,8 @@ export default function ProductEdit({
     // ปุ่ม "บันทึกสินค้า" หลักบันทึกทั้ง Sales Channels และ Master Categories ไปด้วยอยู่แล้ว
     // (ProductController::update()) — ปุ่ม Save แยกของแต่ละแผงเลยโชว์เฉพาะคนที่แก้แผงนั้น
     // ได้แต่แก้สินค้าไม่ได้ (ปุ่มหลักใช้ไม่ได้) กันผู้ใช้สับสนว่าต้องกดปุ่มไหน
-    const canEditProducts = auth.permissions.includes('products.edit_products');
+    // work_grids.edit_products: a work grids custom role's Can edit (only the fields it opens)
+    const canEditProducts = auth.permissions.includes('products.edit_products') || auth.permissions.includes('work_grids.edit_products');
     const canQueueTranslations = auth.permissions.includes('product_translations.edit_product_translations');
     // สิทธิ์แก้ไข "กลุ่มสินค้า" เอง (resource product_groups) — คนละอย่างกับ
     // canEditMasterCategories (resource master_categories, คุมแค่ว่าจะแก้ไข

@@ -6,12 +6,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
- * A "ตารางงานแผนก" grid view: its attribute columns, and the roles it is shared with
- * (none = everyone who can open the page). See WorkGridService.
+ * A "ตารางงานแผนก" grid view: its attribute columns, and the custom roles of Advanced
+ * permissions that reach it. See WorkGridService.
  */
 class WorkGridView extends Model
 {
     public const STATUSES = ['not_started', 'in_progress', 'done'];
+
+    public const ACCESS = ['manage', 'edit', 'view', 'none'];
 
     protected $fillable = ['name', 'columns', 'position', 'created_by', 'updated_by'];
 
@@ -20,9 +22,9 @@ class WorkGridView extends Model
         'position' => 'integer',
     ];
 
-    public function roles(): BelongsToMany
+    public function customRoles(): BelongsToMany
     {
-        return $this->belongsToMany(Role::class, 'work_grid_view_role');
+        return $this->belongsToMany(WorkGridRole::class, 'work_grid_role_view')->withPivot('access', 'field_mode');
     }
 
     /** @return list<int> */

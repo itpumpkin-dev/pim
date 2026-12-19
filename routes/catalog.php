@@ -60,17 +60,17 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // ของตัวเองอยู่แล้ว หน้ารวมนี้เลยไม่ต้องมี middleware อะไรเพิ่มนอกจาก auth
     // ฝั่ง frontend จะซ่อน tile ที่ user คนนั้นเข้าไม่ได้เองอยู่แล้ว
     Route::get('management', fn () => Inertia::render('catalog/management/index'))->name('management');
-    Route::get('products', [ProductController::class, 'index'])->name('products.index')->middleware('permission:products,list_products');
-    Route::get('products/summary', [ProductController::class, 'summary'])->name('products.summary')->middleware('permission:products,list_products');
-    Route::get('products/search', [ProductController::class, 'search'])->name('products.search')->middleware('permission:products,list_products');
+    Route::get('products', [ProductController::class, 'index'])->name('products.index')->middleware('permission:products,list_products,work_grids,view_products');
+    Route::get('products/summary', [ProductController::class, 'summary'])->name('products.summary')->middleware('permission:products,list_products,work_grids,view_products');
+    Route::get('products/search', [ProductController::class, 'search'])->name('products.search')->middleware('permission:products,list_products,work_grids,view_products');
     Route::get('products/check-sku', [ProductController::class, 'checkSku'])->name('products.checkSku')->middleware('permission:products,create_products');
-    Route::get('products/category-path', [ProductController::class, 'categoryPathBySku'])->name('products.categoryPath')->middleware('permission:products,list_products');
+    Route::get('products/category-path', [ProductController::class, 'categoryPathBySku'])->name('products.categoryPath')->middleware('permission:products,list_products,work_grids,view_products');
     // Cascading lookup for the "Master Categories" panel's หมวดหมู่ย่อย/กลุ่มสินค้า
     // fields (edit.tsx) — fetches just the children of a given parent code
     // on demand instead of shipping all ~1,100 options up front on every
     // Edit Product load. See ProductController::masterCategoryOptions().
-    Route::get('products/master-category-options', [ProductController::class, 'masterCategoryOptions'])->name('products.masterCategoryOptions')->middleware('permission:products,edit_products');
-    Route::get('products/resolve-category-by-code', [ProductController::class, 'resolveCategoryByCode'])->name('products.resolveCategoryByCode')->middleware('permission:products,edit_products');
+    Route::get('products/master-category-options', [ProductController::class, 'masterCategoryOptions'])->name('products.masterCategoryOptions')->middleware('permission:products,edit_products,work_grids,edit_products');
+    Route::get('products/resolve-category-by-code', [ProductController::class, 'resolveCategoryByCode'])->name('products.resolveCategoryByCode')->middleware('permission:products,edit_products,work_grids,edit_products');
     Route::get('products/quick-export', [ProductController::class, 'quickExport'])->name('products.quickExport')->middleware('permission:products,list_products');
     Route::post('products/export-data', [ProductController::class, 'exportData'])->name('products.exportData')->middleware('permission:products,list_products');
     Route::get('products/export-data/{jobTracker}/download', [ProductController::class, 'downloadExportData'])->name('products.exportData.download')->middleware('permission:products,list_products');
@@ -123,14 +123,14 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::post('products/{product}/queue-missing-translations', [ProductController::class, 'queueMissingTranslations'])->name('products.queueMissingTranslations')->middleware('permission:product_translations,edit_product_translations');
     Route::get('products/create', [ProductController::class, 'create'])->name('products.create')->middleware('permission:products,create_products');
     Route::post('products', [ProductController::class, 'store'])->name('products.store')->middleware('permission:products,create_products');
-    Route::get('products/{product}/edit', [ProductController::class, 'edit'])->name('products.edit')->middleware('permission:products,edit_products');
+    Route::get('products/{product}/edit', [ProductController::class, 'edit'])->name('products.edit')->middleware('permission:products,edit_products,work_grids,edit_products');
     // ทางเข้าด้วยรหัสสินค้า (/catalog/products/sku/{sku}) — redirect ไปหน้าที่ใช้ id (URL หลักยังเป็น id
     // เพราะ SKU แก้ไขได้) where('.*') ให้ SKU ที่มี "/" ใช้ได้ด้วย ต้องอยู่ก่อน products/{product}
     // ผลกระทบของการเปลี่ยนหมวดหมู่ต่อแอตทริบิวต์ ก่อนบันทึก (อ่านอย่างเดียว) — ดู masterCategoryImpact()
-    Route::get('products/{product}/master-category-impact', [ProductController::class, 'masterCategoryImpact'])->name('products.masterCategoryImpact')->middleware('permission:products,edit_products');
-    Route::get('products/sku/{sku}', [ProductController::class, 'showBySku'])->where('sku', '.*')->name('products.showBySku')->middleware('permission:products,list_products');
-    Route::get('products/{product}', [ProductController::class, 'show'])->name('products.show')->middleware('permission:products,list_products');
-    Route::put('products/{product}', [ProductController::class, 'update'])->name('products.update')->middleware('permission:products,edit_products');
+    Route::get('products/{product}/master-category-impact', [ProductController::class, 'masterCategoryImpact'])->name('products.masterCategoryImpact')->middleware('permission:products,edit_products,work_grids,edit_products');
+    Route::get('products/sku/{sku}', [ProductController::class, 'showBySku'])->where('sku', '.*')->name('products.showBySku')->middleware('permission:products,list_products,work_grids,view_products');
+    Route::get('products/{product}', [ProductController::class, 'show'])->name('products.show')->middleware('permission:products,list_products,work_grids,view_products');
+    Route::put('products/{product}', [ProductController::class, 'update'])->name('products.update')->middleware('permission:products,edit_products,work_grids,edit_products');
     // Per-panel saves on the edit screen — each persists just its own slice so
     // the user doesn't have to submit the whole product form to save one card.
     // The old Categories/Brand panels here were removed in favor of the
@@ -176,9 +176,9 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::post('products/{product}/assign-category', [ProductController::class, 'assignCategory'])->name('products.assignCategory')->middleware('permission:master_categories,edit_master_categories');
     Route::delete('products/{product}', [ProductController::class, 'destroy'])->name('products.destroy')->middleware('permission:products,delete_products');
     Route::post('products/{product}/duplicate', [ProductController::class, 'duplicate'])->name('products.duplicate')->middleware('permission:products,create_products');
-    Route::get('products/{product}/attribute-values', [ProductController::class, 'attributeValues'])->name('products.attributeValues')->middleware('permission:products,edit_products');
-    Route::post('products/{product}/upload-description-image', [ProductController::class, 'uploadDescriptionImage'])->name('products.uploadDescriptionImage')->middleware('permission:products,edit_products');
-    Route::post('products/{product}/attributes/{attribute}/upload', [ProductController::class, 'uploadAttributeFile'])->name('products.uploadAttributeFile')->middleware('permission:products,edit_products');
+    Route::get('products/{product}/attribute-values', [ProductController::class, 'attributeValues'])->name('products.attributeValues')->middleware('permission:products,edit_products,work_grids,edit_products');
+    Route::post('products/{product}/upload-description-image', [ProductController::class, 'uploadDescriptionImage'])->name('products.uploadDescriptionImage')->middleware('permission:products,edit_products,work_grids,edit_products');
+    Route::post('products/{product}/attributes/{attribute}/upload', [ProductController::class, 'uploadAttributeFile'])->name('products.uploadAttributeFile')->middleware('permission:products,edit_products,work_grids,edit_products');
     Route::get('products/{product}/history', [ProductController::class, 'history'])->name('products.history')->middleware('permission:products,view_history');
     Route::get('products/{product}/timeline', [ProductController::class, 'timeline'])->name('products.timeline')->middleware('permission:products,view_history');
     Route::post('products/{product}/push-lazada/{shop}', [ProductController::class, 'pushToLazada'])->name('products.pushLazada')->middleware('permission:marketplace_lazada,push_products_lazada');
@@ -487,9 +487,15 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // ตารางงานแผนก: Lark-like grid views over the products, with a work status per product
     Route::get('work-grids', [WorkGridController::class, 'index'])->name('workGrids.index')->middleware('permission:work_grids,list_work_grids');
     Route::post('work-grids', [WorkGridController::class, 'store'])->name('workGrids.store')->middleware('permission:work_grids,create_work_grids');
-    Route::put('work-grids/{workGridView}', [WorkGridController::class, 'update'])->name('workGrids.update')->middleware('permission:work_grids,edit_work_grids');
-    Route::put('work-grids/{workGridView}/columns', [WorkGridController::class, 'updateColumns'])->name('workGrids.columns')->middleware('permission:work_grids,edit_work_grids');
-    Route::put('work-grids/{workGridView}/status', [WorkGridController::class, 'setStatus'])->name('workGrids.status')->middleware('permission:work_grids,edit_work_status');
+    // Advanced permissions (per grid: the level it checks is the grid's own Can manage)
+    Route::get('work-grids/product-groups', [WorkGridController::class, 'productGroups'])->name('workGrids.productGroups')->middleware('permission:work_grids,list_work_grids');
+    Route::get('work-grids/family-groups', [WorkGridController::class, 'familyGroups'])->name('workGrids.familyGroups')->middleware('permission:work_grids,list_work_grids');
+    Route::get('work-grids/permissions', [WorkGridController::class, 'permissions'])->name('workGrids.permissions')->middleware('permission:work_grids,list_work_grids');
+    Route::put('work-grids/permissions', [WorkGridController::class, 'savePermissions'])->name('workGrids.savePermissions')->middleware('permission:work_grids,list_work_grids');
+    Route::put('work-grids/{workGridView}', [WorkGridController::class, 'update'])->name('workGrids.update')->middleware('permission:work_grids,list_work_grids');
+    Route::put('work-grids/{workGridView}/columns', [WorkGridController::class, 'updateColumns'])->name('workGrids.columns')->middleware('permission:work_grids,list_work_grids');
+    Route::put('work-grids/{workGridView}/shown-columns', [WorkGridController::class, 'updateShownColumns'])->name('workGrids.shownColumns')->middleware('permission:work_grids,list_work_grids');
+    Route::put('work-grids/{workGridView}/status', [WorkGridController::class, 'setStatus'])->name('workGrids.status')->middleware('permission:work_grids,list_work_grids');
     Route::delete('work-grids/{workGridView}', [WorkGridController::class, 'destroy'])->name('workGrids.destroy')->middleware('permission:work_grids,delete_work_grids');
     Route::get('family-bindings/trace', [ProductCategoryTraceController::class, 'index'])->name('productCategoryTrace.index')->middleware('permission:products,list_products');
     Route::delete('family-bindings/trace/{product}/categories/{category}', [ProductCategoryTraceController::class, 'destroyLink'])->name('productCategoryTrace.destroyLink')->middleware('permission:products,edit_products');

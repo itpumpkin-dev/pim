@@ -44,12 +44,11 @@ return new class extends Migration
             $table->unique(['work_grid_view_id', 'product_id']);
         });
 
-        // the page: whoever can list products; set a status: whoever can edit them; build
+        // the page: whoever can list products; build
         // grids (columns, sharing, delete): whoever can change roles. Only inserts rows —
         // no permissions:sync (it deletes rows).
         $grants = [
             ['products', 'list_products', ['list_work_grids']],
-            ['products', 'edit_products', ['edit_work_status']],
             ['roles', 'edit_roles', ['create_work_grids', 'edit_work_grids', 'delete_work_grids']],
         ];
         $touched = collect();

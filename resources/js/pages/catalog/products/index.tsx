@@ -246,6 +246,9 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
     const permissions = auth.permissions || [];
     const canCreate = permissions.includes('products.create_products');
     const canEdit = permissions.includes('products.edit_products');
+    // a work grids custom role opens the list and the edit page only — no export, no live check
+    const canList = permissions.includes('products.list_products');
+    const canOpenEdit = canEdit || permissions.includes('work_grids.edit_products');
     const canDelete = permissions.includes('products.delete_products');
 
     const [search, setSearch] = useState(filters.search ?? '');
@@ -751,7 +754,7 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
             align: 'right',
             render: (row: ProductRow) => (
                 <div className={styles.rowActions}>
-                    {canEdit && (
+                    {canOpenEdit && (
                         <Button
                             design="Transparent"
                             icon="edit"
@@ -936,15 +939,19 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
                     <SmartTable<ProductRow>
                         animateRows
                         tableId="catalog-products"
-                        export={{
-                            formats: ['xlsx', 'csv'],
-                            tooltip: selectionExport ? t('exportSelectedTooltip', { count: selectionCount }) : t('quickExport'),
-                            // "Export" = the ticked rows (or every one the list shows), else every product group;
-                            // "Export As…" = the dialog (format + what goes in)
-                            onExport: (format) =>
-                                queueFile('/catalog/products/export-data', { format, ...(selectionExport ?? { scope: 'all_groups' }) }),
-                            onExportAs: openExportAs,
-                        }}
+                        export={
+                            canList
+                                ? {
+                                      formats: ['xlsx', 'csv'],
+                                      tooltip: selectionExport ? t('exportSelectedTooltip', { count: selectionCount }) : t('quickExport'),
+                                      // "Export" = the ticked rows (or every one the list shows), else every product group;
+                                      // "Export As…" = the dialog (format + what goes in)
+                                      onExport: (format) =>
+                                          queueFile('/catalog/products/export-data', { format, ...(selectionExport ?? { scope: 'all_groups' }) }),
+                                      onExportAs: openExportAs,
+                                  }
+                                : undefined
+                        }
                         header={selectionStrip}
                         title={t('products')}
                         count={gridData.total}

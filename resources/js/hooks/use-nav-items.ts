@@ -39,7 +39,7 @@ export function useMainNavItems(): NavItem[] {
                             {
                                 title: t('products'),
                                 url: '/catalog/products',
-                                permission: 'products.list_products',
+                                permission: ['products.list_products', 'work_grids.view_products'],
                                 // ไม่ใช่แค่ item เฉยๆ — group นี้มีลูกตัวเดียวชื่อซ้ำกับตัวเอง
                                 // เลยโดน unwrap() ใน app-sidebar.tsx ยุบทิ้ง เหลือแค่ item
                                 // ตัวในนี้ตัวเดียวที่ render จริงที่ depth 0 — icon เลย

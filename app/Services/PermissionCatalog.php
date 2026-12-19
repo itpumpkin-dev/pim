@@ -103,6 +103,10 @@ class PermissionCatalog
      * permission. Declared here so it still appears in the Roles picker and
      * gets granted to Administrator by `permissions:sync`.
      *
+     * `work_grids.manage_work_grids` / `edit_work_status` / `edit_work_data`: Can
+     * manage on every work grid, and the default Can edit (status / field values) on
+     * a grid without Advanced permissions — checked by WorkGridService, not a route.
+     *
      * `{resource}.edit_code`: renaming a record's code rides on that
      * resource's regular update route; the controller only accepts a changed
      * code from users holding this permission (see CodeRenameGuard).
@@ -127,6 +131,8 @@ class PermissionCatalog
                 'sales_platforms' => ['edit_code'],
                 'vendor_payment_types' => ['edit_code'],
                 'vendor_business_types' => ['edit_code'],
+                // the routes only need list_work_grids; WorkGridService checks these
+                'work_grids' => ['manage_work_grids', 'edit_work_status', 'edit_work_data'],
             ],
             'import-export' => [
                 'import_configs' => ['edit_code'],

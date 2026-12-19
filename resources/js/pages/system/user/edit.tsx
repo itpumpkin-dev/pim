@@ -17,6 +17,7 @@ import {
     Dialog,
     Icon,
     Input,
+    Link,
     MultiComboBox,
     MultiComboBoxItem,
     Option,
@@ -39,6 +40,19 @@ interface UserGroupOption {
 interface RoleOption {
     id: number;
     label: string;
+}
+
+/** what the user gets in a work grid ("ตารางงานแผนก") and where it comes from */
+interface WorkGridSummary {
+    id: number;
+    name: string;
+    access: 'manage' | 'edit' | 'view';
+    source: 'manage_all' | 'creator' | 'custom' | 'role';
+    via: string[];
+    set_status: boolean;
+    fields_view: number;
+    fields_edit: number;
+    fields_total: number;
 }
 
 interface PermissionEntry {
@@ -101,8 +115,12 @@ interface EditUserProps {
         login_count: number;
         group_ids: number[];
         role_ids: number[];
+        work_grid_role_ids: number[];
     };
     groups: UserGroupOption[];
+    workGridRoles: { id: number; name: string }[];
+    workGrids: WorkGridSummary[];
+    canManageWorkGrids: boolean;
     roles: RoleOption[];
     localeOptions: LocaleOption[];
     timezones: string[];
@@ -179,6 +197,9 @@ export default function UserEdit({
     managerPermissionsById,
     canManageAccess,
     canEditPassword,
+    workGridRoles,
+    workGrids,
+    canManageWorkGrids,
     permissions,
 }: EditUserProps) {
     const { t } = useTranslation('system');
@@ -320,9 +341,10 @@ export default function UserEdit({
     // The "Groups and Roles" tab saves on its own PUT (system.user.updateAccess),
     // independent of the main profile form above — so its fields live in their
     // own useForm with their own dirty/processing/errors state.
-    const accessForm = useForm<{ groups: number[]; roles: number[] }>({
+    const accessForm = useForm<{ groups: number[]; roles: number[]; work_grid_roles: number[] }>({
         groups: user.group_ids,
         roles: user.role_ids,
+        work_grid_roles: user.work_grid_role_ids,
     });
 
     const skipNavigationGuardRef = useUnsavedChangesGuard(isDirty || accessForm.isDirty);
@@ -371,6 +393,35 @@ export default function UserEdit({
             },
         );
     };
+
+    const workGridColumns: SmartTableColumn<WorkGridSummary>[] = [
+        { key: 'name', header: t('workGridName'), priority: 'always', render: (row) => <Text style={{ fontWeight: 600 }}>{row.name}</Text> },
+        {
+            key: 'access',
+            header: t('workGridAccess'),
+            priority: 'high',
+            render: (row) => (
+                <Tag design="Set2" hideStateIcon colorScheme={row.access === 'view' ? '10' : '8'}>
+                    {t(`workGridAccess_${row.access}`)}
+                </Tag>
+            ),
+        },
+        {
+            key: 'source',
+            header: t('workGridSource'),
+            priority: 'medium',
+            render: (row) => (
+                <Text>{row.source === 'custom' ? t('workGridSource_custom', { names: row.via.join(', ') }) : t(`workGridSource_${row.source}`)}</Text>
+            ),
+        },
+        {
+            key: 'fields',
+            header: t('workGridFields'),
+            priority: 'medium',
+            render: (row) => <Text>{t('workGridFieldsValue', { view: row.fields_view, edit: row.fields_edit, total: row.fields_total })}</Text>,
+        },
+        { key: 'set_status', header: t('workGridSetStatus'), priority: 'low', render: (row) => <Text>{row.set_status ? '✓' : '—'}</Text> },
+    ];
 
     const saveAccess = () => {
         skipNavigationGuardRef.current = true;
@@ -690,71 +741,120 @@ export default function UserEdit({
                     )}
 
                     {tab === 'groupsAndRoles' && canManageAccess && (
-                        <FioriFormGroup title={t('tabGroupsAndRoles')} description={t('groupsOrRolesHint')} style={{ maxWidth: 760 }}>
-                            <FioriField
-                                label={t('userGroups')}
-                                htmlFor="user-groups"
-                                valueState={valueStateOf(accessForm.errors.groups)}
-                                message={accessForm.errors.groups}
-                            >
-                                <MultiComboBox
-                                    showSelectAll
-                                    id="user-groups"
-                                    placeholder={t('userGroups')}
-                                    selectedValues={accessForm.data.groups.map(String)}
-                                    valueState={ui5ValueState(valueStateOf(accessForm.errors.groups))}
-                                    onSelectionChange={(e) => {
-                                        accessForm.setData(
-                                            'groups',
-                                            e.detail.items.map((item) => Number(item.value)).filter((id) => !Number.isNaN(id)),
-                                        );
-                                        accessForm.clearErrors('groups');
-                                    }}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                            <FioriFormGroup title={t('tabGroupsAndRoles')} description={t('groupsOrRolesHint')} style={{ maxWidth: 760 }}>
+                                <FioriField
+                                    label={t('userGroups')}
+                                    htmlFor="user-groups"
+                                    valueState={valueStateOf(accessForm.errors.groups)}
+                                    message={accessForm.errors.groups}
                                 >
-                                    {groups.map((group) => (
-                                        <MultiComboBoxItem key={group.id} value={String(group.id)} text={group.name} />
-                                    ))}
-                                </MultiComboBox>
-                            </FioriField>
+                                    <MultiComboBox
+                                        showSelectAll
+                                        id="user-groups"
+                                        placeholder={t('userGroups')}
+                                        selectedValues={accessForm.data.groups.map(String)}
+                                        valueState={ui5ValueState(valueStateOf(accessForm.errors.groups))}
+                                        onSelectionChange={(e) => {
+                                            accessForm.setData(
+                                                'groups',
+                                                e.detail.items.map((item) => Number(item.value)).filter((id) => !Number.isNaN(id)),
+                                            );
+                                            accessForm.clearErrors('groups');
+                                        }}
+                                    >
+                                        {groups.map((group) => (
+                                            <MultiComboBoxItem key={group.id} value={String(group.id)} text={group.name} />
+                                        ))}
+                                    </MultiComboBox>
+                                </FioriField>
 
-                            <FioriField
-                                label={t('roles')}
-                                htmlFor="user-roles"
-                                valueState={valueStateOf(accessForm.errors.roles)}
-                                message={accessForm.errors.roles}
-                            >
-                                <MultiComboBox
-                                    showSelectAll
-                                    id="user-roles"
-                                    placeholder={t('roles')}
-                                    selectedValues={accessForm.data.roles.map(String)}
-                                    valueState={ui5ValueState(valueStateOf(accessForm.errors.roles))}
-                                    onSelectionChange={(e) => {
-                                        accessForm.setData(
-                                            'roles',
-                                            e.detail.items.map((item) => Number(item.value)).filter((id) => !Number.isNaN(id)),
-                                        );
-                                        accessForm.clearErrors('roles');
-                                    }}
+                                <FioriField
+                                    label={t('roles')}
+                                    htmlFor="user-roles"
+                                    valueState={valueStateOf(accessForm.errors.roles)}
+                                    message={accessForm.errors.roles}
                                 >
-                                    {roles.map((role) => (
-                                        <MultiComboBoxItem key={role.id} value={String(role.id)} text={role.label} />
-                                    ))}
-                                </MultiComboBox>
-                            </FioriField>
+                                    <MultiComboBox
+                                        showSelectAll
+                                        id="user-roles"
+                                        placeholder={t('roles')}
+                                        selectedValues={accessForm.data.roles.map(String)}
+                                        valueState={ui5ValueState(valueStateOf(accessForm.errors.roles))}
+                                        onSelectionChange={(e) => {
+                                            accessForm.setData(
+                                                'roles',
+                                                e.detail.items.map((item) => Number(item.value)).filter((id) => !Number.isNaN(id)),
+                                            );
+                                            accessForm.clearErrors('roles');
+                                        }}
+                                    >
+                                        {roles.map((role) => (
+                                            <MultiComboBoxItem key={role.id} value={String(role.id)} text={role.label} />
+                                        ))}
+                                    </MultiComboBox>
+                                </FioriField>
 
-                            <FioriField label="">
-                                <Button
-                                    design="Emphasized"
-                                    onClick={saveAccess}
-                                    disabled={accessForm.processing || !accessForm.isDirty}
-                                    loading={accessForm.processing}
-                                    style={{ minWidth: '8rem' }}
+                                <FioriField
+                                    label={t('workGridRoles')}
+                                    htmlFor="user-work-grid-roles"
+                                    valueState={valueStateOf(accessForm.errors.work_grid_roles)}
+                                    message={
+                                        accessForm.errors.work_grid_roles ?? t(canManageWorkGrids ? 'workGridRolesHelp' : 'workGridRolesReadOnly')
+                                    }
                                 >
-                                    {accessForm.processing ? t('saving').toUpperCase() : t('saveGroupsAndRoles').toUpperCase()}
-                                </Button>
-                            </FioriField>
-                        </FioriFormGroup>
+                                    <MultiComboBox
+                                        id="user-work-grid-roles"
+                                        placeholder={t('workGridRoles')}
+                                        readonly={!canManageWorkGrids}
+                                        selectedValues={accessForm.data.work_grid_roles.map(String)}
+                                        valueState={ui5ValueState(valueStateOf(accessForm.errors.work_grid_roles))}
+                                        onSelectionChange={(e) => {
+                                            accessForm.setData(
+                                                'work_grid_roles',
+                                                e.detail.items.map((item) => Number(item.value)).filter((id) => !Number.isNaN(id)),
+                                            );
+                                            accessForm.clearErrors('work_grid_roles');
+                                        }}
+                                    >
+                                        {workGridRoles.map((role) => (
+                                            <MultiComboBoxItem key={role.id} value={String(role.id)} text={role.name} />
+                                        ))}
+                                    </MultiComboBox>
+                                </FioriField>
+
+                                <FioriField label="">
+                                    <Button
+                                        design="Emphasized"
+                                        onClick={saveAccess}
+                                        disabled={accessForm.processing || !accessForm.isDirty}
+                                        loading={accessForm.processing}
+                                        style={{ minWidth: '8rem' }}
+                                    >
+                                        {accessForm.processing ? t('saving').toUpperCase() : t('saveGroupsAndRoles').toUpperCase()}
+                                    </Button>
+                                </FioriField>
+                            </FioriFormGroup>
+
+                            <div>
+                                <Title level="H5" size="H5">
+                                    {t('workGridsVisible')}
+                                </Title>
+                                <Text style={{ display: 'block', color: 'var(--sapContent_LabelColor)', margin: '0.25rem 0 0.75rem' }}>
+                                    {t('workGridsVisibleHelp')} {canManageWorkGrids && <Link href="/catalog/work-grids">{t('workGridsOpen')}</Link>}
+                                </Text>
+                                <SmartTable
+                                    tableId="user-work-grids"
+                                    title={t('workGridsVisible')}
+                                    count={workGrids.length}
+                                    columns={workGridColumns}
+                                    rows={workGrids}
+                                    getRowKey={(row: WorkGridSummary) => row.id}
+                                    emptyMessage={t('workGridsNone')}
+                                    fill={false}
+                                />
+                            </div>
+                        </div>
                     )}
 
                     {tab === 'permissions' && (

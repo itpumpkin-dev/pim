@@ -9,7 +9,9 @@ import { Head, Link, router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/action-settings.js';
 import '@ui5/webcomponents-icons/dist/add.js';
 import '@ui5/webcomponents-icons/dist/delete.js';
-import '@ui5/webcomponents-icons/dist/share-2.js';
+import '@ui5/webcomponents-icons/dist/edit.js';
+import '@ui5/webcomponents-icons/dist/filter.js';
+import '@ui5/webcomponents-icons/dist/locked.js';
 import '@ui5/webcomponents-icons/dist/table-view.js';
 import {
     Bar,
@@ -19,8 +21,7 @@ import {
     IllustratedMessage,
     Input,
     Label,
-    MultiComboBox,
-    MultiComboBoxItem,
+    MessageStrip,
     Option,
     SegmentedButton,
     SegmentedButtonItem,
@@ -28,10 +29,12 @@ import {
     Tag,
     Text,
 } from '@ui5/webcomponents-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { MasterListPage, MasterListToolbar, MasterPagination, masterStyles, StrongText } from '../master-crud';
+import { AdvancedPermissionsDialog } from './advanced-permissions-dialog';
+import { ColumnFilterDialog } from './column-filter-dialog';
 import styles from './work-grids.module.css';
 
 const URL = '/catalog/work-grids';
@@ -48,13 +51,15 @@ const STATUS_DESIGN: Record<WorkStatus, 'Neutral' | 'Information' | 'Positive'> 
 interface ViewRef {
     id: number;
     name: string;
-    roles: { id: number; label: string }[];
+    access: 'manage' | 'edit' | 'view' | 'none';
 }
 interface Column {
     id: number;
     code: string;
     name: string;
     type: string;
+    can_add: boolean;
+    can_edit: boolean;
 }
 interface Cell {
     text?: string;
@@ -84,23 +89,28 @@ interface Props {
     current: {
         id: number;
         name: string;
-        role_ids: number[];
+        access: 'manage' | 'edit' | 'view' | 'none';
         column_ids: number[];
         columns: Column[];
+        /** the columns the user shows (column filter); cells come for these only */
+        shown_ids: number[];
         total_columns: number;
         hidden_columns: number;
     } | null;
     rows: { data: Row[]; total: number; current_page: number; last_page: number } | null;
     counts: Record<StatusFilter, number> | null;
     filters: { search: string; status: StatusFilter; per_page: number };
-    can: { create: boolean; edit: boolean; delete: boolean; setStatus: boolean };
+    can: { create: boolean; edit: boolean; delete: boolean; setStatus: boolean; permissions: boolean; openProduct: boolean };
     attributeOptions: { id: number; code: string; name: string }[];
-    roleOptions: { id: number; label: string }[];
+    attributeFamilies: { id: number; code: string; name: string }[];
 }
+
+/** attribute columns a grid shows until the user picks others (WorkGridController::DEFAULT_SHOWN) */
+const DEFAULT_SHOWN = 20;
 
 const isFilter = (v: unknown): v is StatusFilter => typeof v === 'string' && (FILTERS as readonly string[]).includes(v);
 
-export default function WorkGridIndex({ views, current, rows, counts, filters, can, attributeOptions, roleOptions }: Props) {
+export default function WorkGridIndex({ views, current, rows, counts, filters, can, attributeOptions, attributeFamilies }: Props) {
     const { t } = useTranslation('catalog');
     const { t: tGrid } = useTranslation('grid');
     const { t: tNav } = useTranslation('nav');
@@ -113,6 +123,18 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
     const [viewDialog, setViewDialog] = useState<'create' | 'edit' | null>(null);
     const [columnsOpen, setColumnsOpen] = useState(false);
     const [deleteOpen, setDeleteOpen] = useState(false);
+    // a Customize Field save the server refused (the dialog has closed by then)
+    const [columnsError, setColumnsError] = useState<string | null>(null);
+    const [permissionsOpen, setPermissionsOpen] = useState(false);
+
+    // the grid shows a few of its columns (the column filter picks which, kept per user on the
+    // server): the server sends cells for those only, the table draws those only
+    const defaultShown = useMemo(() => (current?.columns ?? []).slice(0, DEFAULT_SHOWN).map((c) => c.id), [current?.columns]);
+    const shownIds = useMemo(() => current?.shown_ids ?? defaultShown, [current?.shown_ids, defaultShown]);
+    const applyShown = (ids: number[]) => {
+        if (current) router.put(`${URL}/${current.id}/shown-columns`, { columns: ids }, { preserveScroll: true, preserveState: true });
+    };
+    const [filterOpen, setFilterOpen] = useState(false);
 
     const load = (params: Record<string, string | number | undefined>) =>
         router.get(
@@ -126,118 +148,132 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
 
     const statusLabel = (s: WorkStatus) => t(`workGrids.status_${s}`);
 
-    const columns: FioriResponsiveColumn<Row>[] = current
-        ? [
-              {
-                  key: 'image',
-                  header: t('workGrids.image'),
-                  priority: 'medium',
-                  width: '4rem',
-                  render: (row) =>
-                      row.image ? (
-                          <img
-                              src={row.image}
-                              alt=""
-                              loading="lazy"
-                              style={{ width: '2.5rem', height: '2.5rem', objectFit: 'contain', display: 'block' }}
-                          />
-                      ) : (
-                          <span className={masterStyles.dash}>-</span>
-                      ),
-              },
-              {
-                  key: 'sku',
-                  header: t('workGrids.sku'),
-                  priority: 'always',
-                  render: (row) => (
-                      <Link href={`/catalog/products/${row.id}/edit`} style={{ fontWeight: 600 }}>
-                          {row.sku}
-                      </Link>
-                  ),
-              },
-              {
-                  key: 'name',
-                  header: t('workGrids.productName'),
-                  priority: 'high',
-                  minWidth: '14rem',
-                  render: (row) => <StrongText>{row.name ?? '-'}</StrongText>,
-              },
-              {
-                  key: 'work_status',
-                  header: t('workGrids.workStatus'),
-                  priority: 'always',
-                  minWidth: '11rem',
-                  render: (row) => (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.125rem', padding: '0.25rem 0' }}>
-                          {can.setStatus ? (
-                              <Select
-                                  style={{ width: '10.5rem' }}
-                                  accessibleName={t('workGrids.workStatus')}
-                                  value={row.manual ? row.work_status : 'auto'}
-                                  onChange={(e) => setStatus(row, e.detail.selectedOption.value ?? 'auto')}
-                              >
-                                  <Option value="auto">{t('workGrids.statusAuto', { status: statusLabel(row.work_status) })}</Option>
-                                  {STATUSES.map((s) => (
-                                      <Option key={s} value={s}>
-                                          {statusLabel(s)}
-                                      </Option>
-                                  ))}
-                              </Select>
-                          ) : (
-                              <Tag design={STATUS_DESIGN[row.work_status]} hideStateIcon>
-                                  {statusLabel(row.work_status)}
-                              </Tag>
-                          )}
-                          {row.manual && (
-                              <span className={masterStyles.secondary} style={{ fontSize: 'var(--sapFontSmallSize)' }}>
-                                  {t('workGrids.statusSetBy', { name: row.status_by ?? '-', at: formatDateTime(row.status_at) })}
-                              </span>
-                          )}
-                      </div>
-                  ),
-              },
-              {
-                  key: 'progress',
-                  header: t('workGrids.progress'),
-                  priority: 'medium',
-                  align: 'right',
-                  render: (row) => <span className={masterStyles.secondary}>{`${row.filled}/${current.total_columns}`}</span>,
-              },
-              {
-                  key: 'created_by',
-                  header: t('workGrids.createdBy'),
-                  priority: 'low',
-                  render: (row) => row.created_by ?? <span className={masterStyles.dash}>-</span>,
-              },
-              {
-                  key: 'created_at',
-                  header: t('workGrids.createdAt'),
-                  priority: 'low',
-                  render: (row) => <span className={masterStyles.secondary}>{formatDateTime(row.created_at)}</span>,
-              },
-              {
-                  key: 'updated_by',
-                  header: t('workGrids.updatedBy'),
-                  priority: 'low',
-                  render: (row) => row.updated_by ?? <span className={masterStyles.dash}>-</span>,
-              },
-              {
-                  key: 'updated_at',
-                  header: t('workGrids.updatedAt'),
-                  priority: 'low',
-                  render: (row) => <span className={masterStyles.secondary}>{formatDateTime(row.updated_at)}</span>,
-              },
-              ...current.columns.map(
-                  (col): FioriResponsiveColumn<Row> => ({
-                      key: `attr_${col.id}`,
-                      header: col.name,
-                      priority: 'low',
-                      minWidth: '10rem',
-                      render: (row) => <CellView cell={row.cells[col.id]} />,
-                  }),
-              ),
-          ]
-        : [];
+    // memoized: a grid can have hundreds of columns, and the table lays them all out again
+    // whenever it gets new column objects (any re-render: busy indicator, a dialog opening)
+    const shownSet = useMemo(() => new Set(shownIds), [shownIds]);
+    const columns: FioriResponsiveColumn<Row>[] = useMemo(
+        () =>
+            current
+                ? [
+                      {
+                          key: 'image',
+                          header: t('workGrids.image'),
+                          priority: 'medium',
+                          width: '4rem',
+                          render: (row) =>
+                              row.image ? (
+                                  <img
+                                      src={row.image}
+                                      alt=""
+                                      loading="lazy"
+                                      style={{ width: '2.5rem', height: '2.5rem', objectFit: 'contain', display: 'block' }}
+                                  />
+                              ) : (
+                                  <span className={masterStyles.dash}>-</span>
+                              ),
+                      },
+                      {
+                          key: 'sku',
+                          header: t('workGrids.sku'),
+                          priority: 'always',
+                          render: (row) =>
+                              can.openProduct ? (
+                                  <Link href={`/catalog/products/${row.id}`} style={{ fontWeight: 600 }}>
+                                      {row.sku}
+                                  </Link>
+                              ) : (
+                                  <Text style={{ fontWeight: 600 }}>{row.sku}</Text>
+                              ),
+                      },
+                      {
+                          key: 'name',
+                          header: t('workGrids.productName'),
+                          priority: 'high',
+                          minWidth: '14rem',
+                          render: (row) => <StrongText>{row.name ?? '-'}</StrongText>,
+                      },
+                      {
+                          key: 'work_status',
+                          header: t('workGrids.workStatus'),
+                          priority: 'always',
+                          minWidth: '11rem',
+                          render: (row) => (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.125rem', padding: '0.25rem 0' }}>
+                                  {can.setStatus ? (
+                                      <Select
+                                          style={{ width: '10.5rem' }}
+                                          accessibleName={t('workGrids.workStatus')}
+                                          value={row.manual ? row.work_status : 'auto'}
+                                          onChange={(e) => setStatus(row, e.detail.selectedOption.value ?? 'auto')}
+                                      >
+                                          <Option value="auto">{t('workGrids.statusAuto', { status: statusLabel(row.work_status) })}</Option>
+                                          {STATUSES.map((s) => (
+                                              <Option key={s} value={s}>
+                                                  {statusLabel(s)}
+                                              </Option>
+                                          ))}
+                                      </Select>
+                                  ) : (
+                                      <Tag design={STATUS_DESIGN[row.work_status]} hideStateIcon>
+                                          {statusLabel(row.work_status)}
+                                      </Tag>
+                                  )}
+                                  {row.manual && (
+                                      <span className={masterStyles.secondary} style={{ fontSize: 'var(--sapFontSmallSize)' }}>
+                                          {t('workGrids.statusSetBy', { name: row.status_by ?? '-', at: formatDateTime(row.status_at) })}
+                                      </span>
+                                  )}
+                              </div>
+                          ),
+                      },
+                      {
+                          key: 'progress',
+                          header: t('workGrids.progress'),
+                          priority: 'medium',
+                          align: 'right',
+                          render: (row) => <span className={masterStyles.secondary}>{`${row.filled}/${current.total_columns}`}</span>,
+                      },
+                      {
+                          key: 'created_by',
+                          header: t('workGrids.createdBy'),
+                          priority: 'low',
+                          render: (row) => row.created_by ?? <span className={masterStyles.dash}>-</span>,
+                      },
+                      {
+                          key: 'created_at',
+                          header: t('workGrids.createdAt'),
+                          priority: 'low',
+                          render: (row) => <span className={masterStyles.secondary}>{formatDateTime(row.created_at)}</span>,
+                      },
+                      {
+                          key: 'updated_by',
+                          header: t('workGrids.updatedBy'),
+                          priority: 'low',
+                          render: (row) => row.updated_by ?? <span className={masterStyles.dash}>-</span>,
+                      },
+                      {
+                          key: 'updated_at',
+                          header: t('workGrids.updatedAt'),
+                          priority: 'low',
+                          render: (row) => <span className={masterStyles.secondary}>{formatDateTime(row.updated_at)}</span>,
+                      },
+                      ...current.columns
+                          .filter((col) => shownSet.has(col.id))
+                          .map(
+                              (col): FioriResponsiveColumn<Row> => ({
+                                  key: `attr_${col.id}`,
+                                  header: col.name,
+                                  priority: 'low',
+                                  minWidth: '10rem',
+                                  render: (row) => <CellView cell={row.cells[col.id]} />,
+                              }),
+                          ),
+                  ]
+                : [],
+        // setStatus / statusLabel only read current and t
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [current, can.openProduct, can.setStatus, t, shownSet],
+    );
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -247,6 +283,13 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                 intro={t('workGrids.intro')}
                 addLabel={t('workGrids.create')}
                 onAdd={can.create ? () => setViewDialog('create') : undefined}
+                actions={
+                    can.permissions ? (
+                        <Button icon="locked" onClick={() => setPermissionsOpen(true)}>
+                            {t('workGrids.advancedPermissions')}
+                        </Button>
+                    ) : undefined
+                }
                 before={
                     views.length > 0 ? (
                         // Lark-style compact tabs: icon + name on one line, a thin bar between them
@@ -293,6 +336,11 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                     />
                 ) : (
                     <>
+                        {columnsError && (
+                            <MessageStrip design="Negative" onClose={() => setColumnsError(null)} style={{ marginBottom: '0.5rem' }}>
+                                {columnsError}
+                            </MessageStrip>
+                        )}
                         {current.total_columns === 0 && (
                             <Text style={{ display: 'block', marginBottom: '0.5rem', color: 'var(--sapCriticalTextColor)' }}>
                                 {t(can.edit ? 'workGrids.noColumnsEdit' : 'workGrids.noColumns')}
@@ -328,14 +376,23 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                             }
                             toolbarEnd={
                                 <>
+                                    {current.columns.length > 0 && (
+                                        <Button icon="filter" onClick={() => setFilterOpen(true)}>
+                                            {t('workGrids.columnFilter', { shown: shownIds.length, total: current.columns.length })}
+                                        </Button>
+                                    )}
                                     {can.edit && (
                                         <>
                                             <Button icon="action-settings" onClick={() => setColumnsOpen(true)}>
                                                 {t('workGrids.customizeField')}
                                             </Button>
-                                            <Button icon="share-2" onClick={() => setViewDialog('edit')}>
-                                                {t('workGrids.shareAndRename')}
-                                            </Button>
+                                            <Button
+                                                design="Transparent"
+                                                icon="edit"
+                                                tooltip={t('workGrids.rename')}
+                                                accessibleName={t('workGrids.rename')}
+                                                onClick={() => setViewDialog('edit')}
+                                            />
                                         </>
                                     )}
                                     {can.delete && (
@@ -376,8 +433,7 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
             {viewDialog && (
                 <ViewDialog
                     mode={viewDialog}
-                    initial={viewDialog === 'edit' && current ? { name: current.name, role_ids: current.role_ids } : { name: '', role_ids: [] }}
-                    roleOptions={roleOptions}
+                    initial={{ name: viewDialog === 'edit' && current ? current.name : '' }}
                     onClose={() => setViewDialog(null)}
                     onSave={(data, done) => {
                         const options = { preserveScroll: true, onSuccess: () => setViewDialog(null), onFinish: done };
@@ -393,9 +449,63 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                     size="large"
                     onClose={() => setColumnsOpen(false)}
                     columns={attributeOptions.map((a) => ({ key: String(a.id), label: a.name === a.code ? a.code : `${a.name} (${a.code})` }))}
+                    families={attributeFamilies}
+                    loadProductGroups={() =>
+                        fetch(`${URL}/product-groups`, { headers: { Accept: 'application/json' } })
+                            .then((res) => res.json() as Promise<{ groups: { id: number; code: string; name: string; family_ids: number[] }[] }>)
+                            .then((body) => body.groups.map((g) => ({ id: g.id, code: g.code, name: g.name, familyIds: g.family_ids })))
+                    }
+                    loadFamilyGroups={(familyIds) =>
+                        fetch(`${URL}/family-groups?${familyIds.map((id) => `ids[]=${id}`).join('&')}`, { headers: { Accept: 'application/json' } })
+                            .then(
+                                (res) =>
+                                    res.json() as Promise<{
+                                        families: Record<
+                                            string,
+                                            { id: number | null; code: string | null; name: string | null; attribute_ids: number[] }[]
+                                        >;
+                                    }>,
+                            )
+                            .then((body) =>
+                                Object.fromEntries(
+                                    Object.entries(body.families).map(([familyId, groups]) => [
+                                        Number(familyId),
+                                        groups.map((g) => ({
+                                            key: String(g.id ?? 'none'),
+                                            label: g.code ? (g.name && g.name !== g.code ? `${g.name} (${g.code})` : g.code) : '',
+                                            columnKeys: g.attribute_ids.map(String),
+                                        })),
+                                    ]),
+                                ),
+                            )
+                    }
                     selected={current.column_ids.map(String)}
-                    onApply={(selected) => router.put(`${URL}/${current.id}/columns`, { columns: selected.map(Number) }, { preserveScroll: true })}
+                    onApply={(selected) => {
+                        setColumnsError(null);
+                        router.put(
+                            `${URL}/${current.id}/columns`,
+                            { columns: selected.map(Number) },
+                            {
+                                preserveScroll: true,
+                                onError: (errors) => setColumnsError(Object.values(errors)[0] ?? t('workGrids.columnsSaveFailed')),
+                            },
+                        );
+                    }}
                 />
+            )}
+
+            {current && (
+                <ColumnFilterDialog
+                    open={filterOpen}
+                    columns={current.columns}
+                    shownIds={shownIds}
+                    defaultIds={defaultShown}
+                    onClose={() => setFilterOpen(false)}
+                    onApply={applyShown}
+                />
+            )}
+            {can.permissions && (
+                <AdvancedPermissionsDialog open={permissionsOpen} onClose={() => setPermissionsOpen(false)} initialGridId={current?.id} />
             )}
 
             <FioriMessageBox
@@ -434,32 +544,29 @@ function CellView({ cell }: { cell?: Cell }) {
 function ViewDialog({
     mode,
     initial,
-    roleOptions,
     onClose,
     onSave,
 }: {
     mode: 'create' | 'edit';
-    initial: { name: string; role_ids: number[] };
-    roleOptions: { id: number; label: string }[];
+    initial: { name: string };
     onClose: () => void;
-    onSave: (data: { name: string; role_ids: number[] }, done: () => void) => void;
+    onSave: (data: { name: string }, done: () => void) => void;
 }) {
     const { t } = useTranslation('catalog');
     const { t: tGrid } = useTranslation('grid');
     const [name, setName] = useState(initial.name);
-    const [roleIds, setRoleIds] = useState<number[]>(initial.role_ids);
     const [saving, setSaving] = useState(false);
 
     const save = () => {
         if (name.trim() === '') return;
         setSaving(true);
-        onSave({ name: name.trim(), role_ids: roleIds }, () => setSaving(false));
+        onSave({ name: name.trim() }, () => setSaving(false));
     };
 
     return (
         <Dialog
             open
-            headerText={t(mode === 'create' ? 'workGrids.create' : 'workGrids.shareAndRename')}
+            headerText={t(mode === 'create' ? 'workGrids.create' : 'workGrids.rename')}
             onClose={onClose}
             style={{ width: '32rem' }}
             footer={
@@ -468,7 +575,7 @@ function ViewDialog({
                     endContent={
                         <>
                             <Button design="Emphasized" onClick={save} disabled={saving || name.trim() === ''}>
-                                {tGrid('save')}
+                                {t('save')}
                             </Button>
                             <Button design="Transparent" onClick={onClose}>
                                 {tGrid('cancel')}
@@ -492,26 +599,7 @@ function ViewDialog({
                         style={{ width: '100%' }}
                     />
                 </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                    <Label for="work-grid-roles">{t('workGrids.visibleTo')}</Label>
-                    <MultiComboBox
-                        id="work-grid-roles"
-                        style={{ width: '100%' }}
-                        placeholder={t('workGrids.everyone')}
-                        onSelectionChange={(e) =>
-                            setRoleIds(
-                                e.detail.items
-                                    .map((item) => Number((item as unknown as { dataset: { id?: string } }).dataset.id))
-                                    .filter((id) => !Number.isNaN(id)),
-                            )
-                        }
-                    >
-                        {roleOptions.map((r) => (
-                            <MultiComboBoxItem key={r.id} data-id={r.id} text={r.label} selected={roleIds.includes(r.id)} />
-                        ))}
-                    </MultiComboBox>
-                    <Text style={{ color: 'var(--sapContent_LabelColor)', fontSize: 'var(--sapFontSmallSize)' }}>{t('workGrids.visibleToHelp')}</Text>
-                </div>
+                <Text style={{ color: 'var(--sapContent_LabelColor)', fontSize: 'var(--sapFontSmallSize)' }}>{t('workGrids.createHelp')}</Text>
             </div>
         </Dialog>
     );

@@ -1,10 +1,16 @@
 <?php
 
+use App\Http\Controllers\Catalog\ProductController;
 use App\Models\Attribute;
+use App\Models\AttributeFamily;
+use App\Models\AttributeGroup;
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\Role;
 use App\Models\User;
+use App\Models\WorkGridRole;
 use App\Models\WorkGridView;
+use App\Services\Catalog\AttributeAccessPolicy;
 use App\Services\Catalog\WorkGridService;
 use Illuminate\Support\Facades\DB;
 
@@ -21,6 +27,15 @@ function workGridUser(array $actions, ?Role &$role = null): User
     $user->forceFill(['enabled' => true])->save();
 
     return $user->fresh();
+}
+
+function workGridCustomRole(string $name, array $userIds, array $grids): WorkGridRole
+{
+    $role = WorkGridRole::create(['name' => $name]);
+    $role->users()->sync($userIds);
+    $role->views()->sync($grids);
+
+    return $role;
 }
 
 function workGridValue(Product $product, Attribute $attribute, string $value): void
@@ -52,21 +67,27 @@ it('works the status out from the filled columns, unless it was set by hand', fu
         ->and($service->counts($this->grid, 'WG-'))->toBe(['all' => 3, 'not_started' => 0, 'in_progress' => 1, 'done' => 2]);
 });
 
-it('shows a grid to the roles it is shared with, and every grid to its builders', function () {
-    $online = workGridUser(['list_work_grids'], $onlineRole);
+it('shows every grid by the role page, and only what custom roles open to their members', function () {
     $sale = workGridUser(['list_work_grids']);
-    $builder = workGridUser(['list_work_grids', 'edit_work_grids']);
-    $this->grid->roles()->sync([$onlineRole->id]);
+    $online = workGridUser(['list_work_grids']);
+    $builder = workGridUser(['list_work_grids', 'manage_work_grids']);
     $open = WorkGridView::create(['name' => 'Everyone', 'columns' => []]);
+    workGridCustomRole('Online', [$online->id, $builder->id], [$this->grid->id => ['access' => 'edit', 'field_mode' => 'all']]);
     $service = app(WorkGridService::class);
 
-    expect($service->visibleTo($online)->pluck('id')->all())->toBe([$this->grid->id, $open->id])
-        ->and($service->visibleTo($sale)->pluck('id')->all())->toBe([$open->id])
-        ->and($service->visibleTo($builder)->pluck('id')->all())->toBe([$this->grid->id, $open->id]);
+    expect($service->visibleTo($sale)->pluck('access', 'id')->all())->toBe([$this->grid->id => 'view', $open->id => 'view'])
+        // a custom role replaces the role page: only its grid
+        ->and($service->visibleTo($online)->pluck('access', 'id')->all())->toBe([$this->grid->id => 'edit'])
+        // admins manage everything, custom role or not
+        ->and($service->visibleTo($builder)->pluck('access', 'id')->all())->toBe([$this->grid->id => 'manage', $open->id => 'manage']);
+
+    $this->actingAs($online)->withSession(['permissions_version' => $online->permissions_version]);
+    $this->get('/catalog/work-grids?view='.$open->id)->assertOk()
+        ->assertInertia(fn ($page) => $page->where('current.id', $this->grid->id)->where('views', fn ($views) => count($views) === 1)
+            ->where('can.setStatus', true)->where('can.permissions', false));
+    $this->put("/catalog/work-grids/{$this->grid->id}/status", ['product_id' => $this->none->id, 'status' => 'done'])->assertRedirect();
 
     $this->actingAs($sale)->withSession(['permissions_version' => $sale->permissions_version]);
-    $this->get('/catalog/work-grids?view='.$this->grid->id)->assertOk()
-        ->assertInertia(fn ($page) => $page->where('current.id', $open->id)->where('views', fn ($views) => count($views) === 1));
     $this->put("/catalog/work-grids/{$this->grid->id}/status", ['product_id' => $this->none->id, 'status' => 'done'])->assertForbidden();
 });
 
@@ -76,20 +97,20 @@ it('leaves out the columns the role cannot view', function () {
 
     $this->get('/catalog/work-grids?search=WG-3')->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('current.columns', [['id' => $this->video->id, 'code' => 'wg_video', 'name' => 'wg_video', 'type' => 'text']])
+            ->where('current.columns', [['id' => $this->video->id, 'code' => 'wg_video', 'name' => 'wg_video', 'type' => 'text', 'can_add' => false, 'can_edit' => false]])
             ->where('current.hidden_columns', 1)
             ->where('rows.data.0.sku', 'WG-3')
             ->where('rows.data.0.work_status', 'done')
             ->where('rows.data.0.cells', [(string) $this->video->id => ['text' => 'https://v/2']]));
 });
 
-it('builds, shares, sets statuses and deletes grids with the matching permissions', function () {
-    $user = workGridUser(['list_work_grids', 'create_work_grids', 'edit_work_grids', 'delete_work_grids', 'edit_work_status'], $role);
+it('builds, sets statuses and deletes grids with the matching permissions', function () {
+    $user = workGridUser(['list_work_grids', 'create_work_grids', 'manage_work_grids', 'delete_work_grids'], $role);
     $this->actingAs($user)->withSession(['permissions_version' => $user->permissions_version]);
 
-    $this->post('/catalog/work-grids', ['name' => 'RD', 'role_ids' => [$role->id]])->assertRedirect();
+    $this->post('/catalog/work-grids', ['name' => 'RD'])->assertRedirect();
     $grid = WorkGridView::where('name', 'RD')->firstOrFail();
-    expect($grid->roles->pluck('id')->all())->toBe([$role->id]);
+    expect($grid->created_by)->toBe($user->id);
 
     $this->put("/catalog/work-grids/{$grid->id}/columns", ['columns' => [$this->caption->id]])->assertRedirect();
     expect($grid->fresh()->columnIds())->toBe([$this->caption->id]);
@@ -109,7 +130,7 @@ it('builds, shares, sets statuses and deletes grids with the matching permission
 });
 
 it('shows who made and last changed each product, and who set its status', function () {
-    $user = workGridUser(['list_work_grids', 'edit_work_status']);
+    $user = workGridUser(['list_work_grids', 'manage_work_grids']);
     $user->forceFill(['first_name' => 'Nok', 'last_name' => 'Online'])->save();
     $this->actingAs($user)->withSession(['permissions_version' => $user->permissions_version]);
     $log = fn (string $event, string $at) => DB::table('audit_logs')->insert([
@@ -129,4 +150,291 @@ it('shows who made and last changed each product, and who set its status', funct
             ->where('rows.data.0.created_at', fn ($at) => $at !== null)
             ->where('rows.data.0.status_by', 'Nok Online')
             ->where('rows.data.0.manual', true));
+});
+
+it('saves custom roles with their members, table levels and field permissions (Advanced permissions)', function () {
+    $manager = workGridUser(['list_work_grids', 'manage_work_grids']);
+    $both = workGridUser(['list_work_grids']);
+    $saleOnly = workGridUser(['list_work_grids']);
+    $this->actingAs($manager)->withSession(['permissions_version' => $manager->permissions_version]);
+
+    $this->put('/catalog/work-grids/permissions', ['deleted' => [], 'roles' => [
+        ['id' => null, 'name' => 'Online', 'members' => [$both->id], 'entries' => [
+            ['grid_id' => $this->grid->id, 'access' => 'edit', 'field_mode' => 'custom', 'fields' => [
+                ['attribute_id' => $this->video->id, 'view' => true, 'add' => true, 'edit' => false],
+            ]],
+        ]],
+        ['id' => null, 'name' => 'Sale', 'members' => [$both->id, $saleOnly->id], 'entries' => [
+            ['grid_id' => $this->grid->id, 'access' => 'view', 'field_mode' => 'all'],
+        ]],
+    ]])->assertSessionHasNoErrors();
+
+    $service = app(WorkGridService::class);
+    $ids = [$this->video->id, $this->caption->id];
+    // several custom roles: everything they give together
+    expect($service->accessFor($both, $this->grid))->toBe('edit')
+        ->and($service->fieldAccess($both, $this->grid, $ids))->toBe([
+            $this->video->id => ['view' => true, 'add' => true, 'edit' => false],
+            $this->caption->id => ['view' => true, 'add' => false, 'edit' => false],
+        ])
+        ->and($service->accessFor($saleOnly, $this->grid))->toBe('view')
+        ->and($service->canSetStatus($saleOnly, $this->grid))->toBeFalse();
+
+    $body = $this->getJson('/catalog/work-grids/permissions')->assertOk()->json();
+    $online = collect($body['customRoles'])->firstWhere('name', 'Online');
+    $sale = collect($body['customRoles'])->firstWhere('name', 'Sale');
+    expect($online['members'])->toBe([$both->id])
+        ->and($online['entries'][$this->grid->id]['fields'][$this->video->id])->toBe(['view' => true, 'add' => true, 'edit' => false])
+        ->and(collect($body['grids'])->pluck('id')->all())->toContain($this->grid->id);
+
+    // rename one, delete the other
+    $this->put('/catalog/work-grids/permissions', ['deleted' => [$sale['id']], 'roles' => [
+        ['id' => $online['id'], 'name' => 'Online team', 'members' => [$both->id], 'entries' => []],
+    ]])->assertSessionHasNoErrors();
+    expect(WorkGridRole::pluck('name')->all())->toBe(['Online team'])
+        ->and(app(WorkGridService::class)->accessFor($both, $this->grid))->toBe('none')
+        // out of every custom role: back to the role page
+        ->and(app(WorkGridService::class)->accessFor($saleOnly, $this->grid))->toBe('view');
+
+    // only Manage Work Grids opens the dialog
+    $this->actingAs($saleOnly)->withSession(['permissions_version' => $saleOnly->permissions_version]);
+    $this->getJson('/catalog/work-grids/permissions')->assertForbidden();
+    $this->put('/catalog/work-grids/permissions', ['roles' => []])->assertForbidden();
+});
+
+it('lets a grid\'s creator manage it', function () {
+    $creator = workGridUser(['list_work_grids', 'create_work_grids']);
+    $this->actingAs($creator)->withSession(['permissions_version' => $creator->permissions_version]);
+    $this->post('/catalog/work-grids', ['name' => 'Mine'])->assertRedirect();
+    $grid = WorkGridView::where('name', 'Mine')->firstOrFail();
+
+    $this->put("/catalog/work-grids/{$grid->id}/columns", ['columns' => [$this->video->id]])->assertRedirect();
+    $this->put("/catalog/work-grids/{$this->grid->id}/columns", ['columns' => []])->assertForbidden();
+});
+
+it('goes by the role page for users in no custom role', function () {
+    $statusOnly = workGridUser(['list_work_grids', 'edit_work_status']);
+    $dataOnly = workGridUser(['list_work_grids', 'edit_work_data']);
+    $reader = workGridUser(['list_work_grids']);
+    $service = app(WorkGridService::class);
+    $ids = [$this->video->id];
+
+    expect($service->accessFor($statusOnly, $this->grid))->toBe('edit')
+        ->and($service->canSetStatus($statusOnly, $this->grid))->toBeTrue()
+        ->and($service->fieldAccess($statusOnly, $this->grid, $ids)[$this->video->id])->toBe(['view' => true, 'add' => false, 'edit' => false])
+        ->and($service->canSetStatus($dataOnly, $this->grid))->toBeFalse()
+        ->and($service->fieldAccess($dataOnly, $this->grid, $ids)[$this->video->id])->toBe(['view' => true, 'add' => true, 'edit' => true])
+        ->and($service->accessFor($reader, $this->grid))->toBe('view')
+        ->and($service->canSetStatus($reader, $this->grid))->toBeFalse();
+
+    $this->actingAs($statusOnly)->withSession(['permissions_version' => $statusOnly->permissions_version]);
+    $this->put("/catalog/work-grids/{$this->grid->id}/status", ['product_id' => $this->none->id, 'status' => 'done'])->assertRedirect();
+    $this->actingAs($dataOnly)->withSession(['permissions_version' => $dataOnly->permissions_version]);
+    $this->put("/catalog/work-grids/{$this->grid->id}/status", ['product_id' => $this->none->id, 'status' => 'done'])->assertForbidden();
+});
+
+it('shows each system role what the role page gives it in Advanced permissions', function () {
+    $manager = workGridUser(['list_work_grids', 'manage_work_grids']);
+    // views the video only, edits nothing
+    workGridUser(['list_work_grids', 'edit_work_status', 'view_attributes.view_wg_video'], $limited);
+    workGridUser(['list_work_grids'], $open);
+
+    $this->actingAs($manager)->withSession(['permissions_version' => $manager->permissions_version]);
+    $roles = collect($this->getJson('/catalog/work-grids/permissions')->assertOk()->json('systemRoles'))->keyBy('id');
+
+    expect($roles[$limited->id]['access'])->toBe('edit')
+        ->and($roles[$limited->id]['edit_status'])->toBeTrue()
+        ->and($roles[$limited->id]['limits'])->toBe(['view' => [$this->video->id], 'edit' => []])
+        ->and($roles[$open->id]['access'])->toBe('view')
+        ->and(count($roles[$open->id]['limits']['view']))->toBe(2);
+});
+
+it('opens the work grids page to a custom role member with no role at all', function () {
+    $member = User::factory()->create();
+    $member->forceFill(['enabled' => true])->save();
+    $manager = workGridUser(['list_work_grids', 'manage_work_grids']);
+
+    $this->actingAs($manager)->withSession(['permissions_version' => $manager->permissions_version]);
+    $this->put('/catalog/work-grids/permissions', ['deleted' => [], 'roles' => [
+        ['id' => null, 'name' => 'SR', 'members' => [$member->id], 'entries' => [
+            ['grid_id' => $this->grid->id, 'access' => 'edit', 'field_mode' => 'custom', 'fields' => [
+                ['attribute_id' => $this->video->id, 'view' => true, 'add' => true, 'edit' => true],
+            ]],
+        ]],
+    ]])->assertSessionHasNoErrors();
+
+    $member = $member->fresh();
+    expect($member->hasPermission('work_grids', 'list_work_grids'))->toBeTrue()
+        ->and($member->hasPermission('work_grids', 'view_products'))->toBeTrue()
+        ->and($member->hasPermission('work_grids', 'edit_products'))->toBeTrue()
+        ->and($member->hasPermission('products', 'list_products'))->toBeFalse();
+
+    $this->actingAs($member)->withSession(['permissions_version' => $member->permissions_version]);
+    $this->get('/catalog/work-grids')->assertOk()
+        ->assertInertia(fn ($page) => $page->where('current.id', $this->grid->id)
+            ->where('current.columns', [['id' => $this->video->id, 'code' => 'wg_video', 'name' => 'wg_video', 'type' => 'text', 'can_add' => true, 'can_edit' => true]])
+            ->where('can.openProduct', true)
+            ->where('can.setStatus', true));
+    $this->get('/catalog/products')->assertOk();
+    $this->get("/catalog/products/{$this->all->id}/edit")->assertOk();
+    $this->get('/catalog/marketplace/product-master')->assertForbidden();
+});
+
+it('shows and changes a user\'s work grid custom roles on the user edit page', function () {
+    $member = workGridUser([]);
+    $admin = workGridUser(['manage_work_grids', 'users.edit_users', 'users.list_users']);
+    $hr = workGridUser(['users.edit_users', 'users.list_users']);
+    $sr = workGridCustomRole('SR', [], [$this->grid->id => ['access' => 'edit', 'field_mode' => 'all']]);
+
+    $this->actingAs($admin)->withSession(['permissions_version' => $admin->permissions_version]);
+    $this->get("/system/user/{$member->id}/edit")->assertOk()
+        ->assertInertia(fn ($page) => $page->where('user.work_grid_role_ids', [])->where('workGrids', [])->where('canManageWorkGrids', true));
+
+    $this->put("/system/user/{$member->id}/access", ['groups' => [], 'roles' => [], 'work_grid_roles' => [$sr->id]])->assertSessionHasNoErrors();
+    $this->get("/system/user/{$member->id}/edit")->assertOk()
+        ->assertInertia(fn ($page) => $page->where('user.work_grid_role_ids', [$sr->id])
+            ->where('workGrids.0.id', $this->grid->id)
+            ->where('workGrids.0.access', 'edit')
+            ->where('workGrids.0.source', 'custom')
+            ->where('workGrids.0.via', ['SR'])
+            ->where('workGrids.0.fields_view', 2)
+            ->where('workGrids.0.set_status', true));
+
+    // without Manage Work Grids: groups and roles yes, custom roles no
+    $this->actingAs($hr)->withSession(['permissions_version' => $hr->permissions_version]);
+    $this->put("/system/user/{$member->id}/access", ['groups' => [], 'roles' => [], 'work_grid_roles' => []])->assertForbidden();
+    $this->put("/system/user/{$member->id}/access", ['groups' => [], 'roles' => [], 'work_grid_roles' => [$sr->id]])->assertSessionHasNoErrors();
+    expect(DB::table('work_grid_role_user')->where('user_id', $member->id)->pluck('work_grid_role_id')->all())->toBe([$sr->id]);
+});
+
+it('lists an attribute family\'s groups for Customize Field', function () {
+    $family = AttributeFamily::create(['code' => 'wg_family', 'name' => 'WG family']);
+    $group = AttributeGroup::create(['code' => 'wg_media', 'name' => 'Media']);
+    DB::table('family_attributes')->insert([
+        ['family_id' => $family->id, 'attribute_id' => $this->caption->id, 'attribute_group_id' => $group->id, 'sort_order' => 2],
+        ['family_id' => $family->id, 'attribute_id' => $this->video->id, 'attribute_group_id' => $group->id, 'sort_order' => 1],
+    ]);
+    $user = workGridUser(['list_work_grids', 'manage_work_grids']);
+    $this->actingAs($user)->withSession(['permissions_version' => $user->permissions_version]);
+
+    $empty = AttributeFamily::create(['code' => 'wg_empty', 'name' => 'Empty']);
+    $this->getJson('/catalog/work-grids/family-groups?'.http_build_query(['ids' => [$family->id, $empty->id]]))->assertOk()
+        ->assertExactJson(['families' => [
+            (string) $family->id => [['id' => $group->id, 'code' => 'wg_media', 'name' => 'Media', 'attribute_ids' => [$this->video->id, $this->caption->id]]],
+            (string) $empty->id => [],
+        ]]);
+    $this->get('/catalog/work-grids')->assertOk()
+        ->assertInertia(fn ($page) => $page->where('attributeFamilies', fn ($families) => collect($families)->contains('code', 'wg_family')));
+});
+
+it('lists the product groups bound to attribute families for Customize Field', function () {
+    $family = AttributeFamily::create(['code' => 'wg_pg_family', 'name' => 'PG family']);
+    $other = AttributeFamily::create(['code' => 'wg_pg_other', 'name' => 'Other']);
+    $group = Category::create(['code' => 'wg_pg', 'name' => 'Pumps']);
+    Category::create(['code' => 'wg_pg_unbound', 'name' => 'Unbound']);
+    DB::table('category_attribute_family')->insert([
+        ['category_id' => $group->id, 'family_id' => $family->id],
+        ['category_id' => $group->id, 'family_id' => $other->id],
+    ]);
+    $user = workGridUser(['list_work_grids', 'manage_work_grids']);
+    $this->actingAs($user)->withSession(['permissions_version' => $user->permissions_version]);
+
+    $groups = collect($this->getJson('/catalog/work-grids/product-groups')->assertOk()->json('groups'))->keyBy('code');
+    expect($groups->has('wg_pg_unbound'))->toBeFalse()
+        ->and($groups['wg_pg']['name'])->toBe('Pumps')
+        ->and($groups['wg_pg']['family_ids'])->toEqualCanonicalizing([$family->id, $other->id]);
+});
+
+it('takes more than 300 columns at once (Customize Field "add all")', function () {
+    $ids = collect(range(1, 320))->map(fn ($i) => Attribute::create(['code' => "wg_many_{$i}", 'type' => 'text'])->id)->all();
+    $user = workGridUser(['list_work_grids', 'manage_work_grids']);
+    $this->actingAs($user)->withSession(['permissions_version' => $user->permissions_version]);
+
+    $this->put("/catalog/work-grids/{$this->grid->id}/columns", ['columns' => $ids])->assertSessionHasNoErrors();
+    expect($this->grid->fresh()->columnIds())->toHaveCount(320);
+    $this->get('/catalog/work-grids')->assertOk()->assertInertia(fn ($page) => $page->where('current.total_columns', 320));
+});
+
+it('opens the products to custom role members, narrowed to their fields', function () {
+    $other = Attribute::create(['code' => 'wg_other', 'type' => 'text']);
+    $member = workGridUser([]);
+    $viewer = workGridUser([]);
+    $editRole = workGridCustomRole('SR', [$member->id], [$this->grid->id => ['access' => 'edit', 'field_mode' => 'custom']]);
+    DB::table('work_grid_field_permissions')->insert([
+        ['work_grid_role_id' => $editRole->id, 'work_grid_view_id' => $this->grid->id, 'attribute_id' => $this->video->id, 'can_view' => true, 'can_add' => true, 'can_edit' => true],
+        ['work_grid_role_id' => $editRole->id, 'work_grid_view_id' => $this->grid->id, 'attribute_id' => $this->caption->id, 'can_view' => false, 'can_add' => true, 'can_edit' => false],
+    ]);
+    workGridCustomRole('Look', [$viewer->id], [$this->grid->id => ['access' => 'view', 'field_mode' => 'all']]);
+
+    $member = $member->fresh();
+    $viewer = $viewer->fresh();
+    // their own permissions, not the role page's products.* (which open the marketplace too)
+    expect($member->hasPermission('work_grids', 'view_products'))->toBeTrue()
+        ->and($member->hasPermission('work_grids', 'edit_products'))->toBeTrue()
+        ->and($member->hasPermission('products', 'list_products'))->toBeFalse()
+        ->and($member->hasPermission('products', 'edit_products'))->toBeFalse()
+        ->and($viewer->hasPermission('work_grids', 'view_products'))->toBeTrue()
+        ->and($viewer->hasPermission('work_grids', 'edit_products'))->toBeFalse();
+
+    $policy = app(AttributeAccessPolicy::class);
+    expect($policy->canViewAttribute($member, $this->video))->toBeTrue()
+        ->and($policy->canViewAttribute($member, $other))->toBeFalse()
+        // Can add without Can view: filling a field means seeing it
+        ->and($policy->canViewAttribute($member, $this->caption))->toBeTrue()
+        ->and($policy->canEditAttribute($member, $this->video))->toBeTrue()
+        ->and($policy->canEditAttribute($member, $this->caption))->toBeFalse()
+        ->and($policy->canAddAttribute($member, $this->caption))->toBeTrue()
+        ->and($policy->canEditAttribute($viewer, $this->video))->toBeFalse();
+
+    // Can add: open on a product without a value in it, shut once it has one
+    $controller = app(ProductController::class);
+    $forProduct = new ReflectionMethod($controller, 'forProduct');
+    $canEdit = new ReflectionMethod($controller, 'canUserEditAttribute');
+    $forProduct->invoke($controller, $this->some);
+    expect($canEdit->invoke($controller, $member, $this->caption))->toBeTrue();
+    $forProduct->invoke($controller, $this->all);
+    expect($canEdit->invoke($controller, $member, $this->caption))->toBeFalse()
+        ->and($canEdit->invoke($controller, $member, $this->video))->toBeTrue();
+
+    $this->actingAs($viewer)->withSession(['permissions_version' => $viewer->permissions_version]);
+    $this->get('/catalog/products')->assertOk();
+    $this->get("/catalog/products/{$this->all->id}")->assertOk();
+    $this->get("/catalog/products/{$this->all->id}/edit")->assertForbidden();
+    $this->get('/catalog/marketplace/product-master')->assertForbidden();
+    $this->get('/catalog/products/quick-export')->assertForbidden();
+    $this->get('/catalog/work-grids')->assertInertia(fn ($page) => $page->where('can.openProduct', true));
+});
+
+it('sends the cells of the columns the user shows only', function () {
+    $user = workGridUser(['list_work_grids']);
+    $this->grid->update(['columns' => [$this->video->id, $this->caption->id]]);
+    $this->actingAs($user)->withSession(['permissions_version' => $user->permissions_version]);
+
+    // nothing picked yet: the first ones
+    $this->get('/catalog/work-grids')->assertInertia(fn ($page) => $page->where('current.shown_ids', [$this->video->id, $this->caption->id]));
+
+    $this->put("/catalog/work-grids/{$this->grid->id}/shown-columns", ['columns' => [$this->caption->id, 999999]])->assertSessionHasNoErrors();
+    $this->get('/catalog/work-grids')->assertInertia(fn ($page) => $page
+        ->where('current.shown_ids', [$this->caption->id])
+        ->has('current.columns', 2)
+        ->where('rows.data', fn ($rows) => collect($rows)->every(fn ($r) => ! array_key_exists($this->video->id, (array) $r['cells']))));
+
+    // someone who can't see the grid can't pick its columns
+    $other = workGridUser([]);
+    $this->actingAs($other)->withSession(['permissions_version' => $other->permissions_version]);
+    $this->put("/catalog/work-grids/{$this->grid->id}/shown-columns", ['columns' => []])->assertForbidden();
+});
+
+it('signs custom role members in again when a grid they reach through is deleted', function () {
+    $member = workGridUser([]);
+    workGridCustomRole('SR', [$member->id], [$this->grid->id => ['access' => 'edit', 'field_mode' => 'all']]);
+    $version = $member->fresh()->permissions_version;
+    $admin = workGridUser(['list_work_grids', 'delete_work_grids']);
+
+    $this->actingAs($admin)->withSession(['permissions_version' => $admin->permissions_version]);
+    $this->delete("/catalog/work-grids/{$this->grid->id}")->assertRedirect();
+
+    $member = $member->fresh();
+    expect($member->permissions_version)->not->toBe($version)
+        ->and($member->hasPermission('work_grids', 'view_products'))->toBeFalse();
 });

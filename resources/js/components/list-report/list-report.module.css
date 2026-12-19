@@ -154,6 +154,9 @@
     /* the grid's first paint usually lands within a frame or two: wait before showing the
        indicator, so a fast one doesn't flash it (backwards = invisible during the delay) */
     animation: tableBusyIn 0.15s ease-out 0.2s backwards;
+    /* opaque: a very wide grid (hundreds of columns) can show its cells half laid out, piled up
+       on the left, before it counts as painted — cover them */
+    background: var(--sapGroup_ContentBackground, #fff);
 }
 .tableBusyDim {
     background: color-mix(in srgb, var(--sapGroup_ContentBackground, #fff) 70%, transparent);

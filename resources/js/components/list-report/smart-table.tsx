@@ -261,13 +261,18 @@ export function SmartTable<Row>({
         writeStorage(typeKey, type);
     };
 
-    const byKey = new Map(columns.map((c) => [c.key, c]));
-    const visibleColumns = prefs.order
-        .map((k) => byKey.get(k))
-        .filter(
-            (c): c is SmartTableColumn<Row> =>
-                Boolean(c) && (isRequired(c as SmartTableColumn<Row>) || !prefs.hidden.includes((c as SmartTableColumn<Row>).key)),
-        );
+    const byKey = useMemo(() => new Map(columns.map((c) => [c.key, c])), [columns]);
+    // memoized (with gridColumns below): a page that memoizes its columns doesn't make the grid
+    // lay out every column again on each re-render — it shows with grids of hundreds of columns
+    const visibleColumns = useMemo(() => {
+        const hidden = new Set(prefs.hidden);
+        return prefs.order
+            .map((k) => byKey.get(k))
+            .filter(
+                (c): c is SmartTableColumn<Row> =>
+                    Boolean(c) && (isRequired(c as SmartTableColumn<Row>) || !hidden.has((c as SmartTableColumn<Row>).key)),
+            );
+    }, [prefs, byKey]);
 
     const navigating = useInertiaNavigating();
     const busy = useFioriBusy(loading ?? navigating, 150);
@@ -343,42 +348,46 @@ export function SmartTable<Row>({
     }, []);
     const sortedColumn = visibleColumns.find((c) => c.sort?.active);
     const sortBy = sortedColumn?.sort ? [{ id: sortedColumn.key, desc: sortedColumn.sort.direction === 'desc' }] : [];
-    const gridColumns: AnalyticalTableColumnDefinition[] = visibleColumns.map((c) => {
-        // A row-action column without its own width is sized to its buttons: AnalyticalTable's
-        // "Smart" width only measures text, so it sized the column to the header and clipped the
-        // last button (Delete). Each cell reports its content width; the widest one wins.
-        const autoFit = c.key === 'actions' && typeof c.width !== 'number';
-        const userWidth = c.key === 'actions' ? undefined : gridWidths[c.key];
-        const width = userWidth ?? (typeof c.width === 'number' ? c.width : autoFit && actionsWidth ? actionsWidth : undefined);
-        return {
-            id: c.key,
-            accessor: () => null,
-            Header: typeof c.header === 'string' ? c.header : () => c.header,
-            headerLabel: columnLabel(c),
-            Cell: ({ row }: AnalyticalTableCellInstance) => (
-                // data-column-id-cell-text: the table's double-click auto-fit measures every visible row by it
-                <span className={styles.gridCell} data-column-id-cell-text={c.key}>
-                    {autoFit ? (
-                        <span ref={measureActions} style={{ display: 'inline-flex', width: 'max-content' }}>
-                            {c.render(row.original as Row)}
+    const gridColumns: AnalyticalTableColumnDefinition[] = useMemo(
+        () =>
+            visibleColumns.map((c) => {
+                // A row-action column without its own width is sized to its buttons: AnalyticalTable's
+                // "Smart" width only measures text, so it sized the column to the header and clipped the
+                // last button (Delete). Each cell reports its content width; the widest one wins.
+                const autoFit = c.key === 'actions' && typeof c.width !== 'number';
+                const userWidth = c.key === 'actions' ? undefined : gridWidths[c.key];
+                const width = userWidth ?? (typeof c.width === 'number' ? c.width : autoFit && actionsWidth ? actionsWidth : undefined);
+                return {
+                    id: c.key,
+                    accessor: () => null,
+                    Header: typeof c.header === 'string' ? c.header : () => c.header,
+                    headerLabel: columnLabel(c),
+                    Cell: ({ row }: AnalyticalTableCellInstance) => (
+                        // data-column-id-cell-text: the table's double-click auto-fit measures every visible row by it
+                        <span className={styles.gridCell} data-column-id-cell-text={c.key}>
+                            {autoFit ? (
+                                <span ref={measureActions} style={{ display: 'inline-flex', width: 'max-content' }}>
+                                    {c.render(row.original as Row)}
+                                </span>
+                            ) : (
+                                (c.renderGrid ?? c.render)(row.original as Row)
+                            )}
                         </span>
-                    ) : (
-                        (c.renderGrid ?? c.render)(row.original as Row)
-                    )}
-                </span>
-            ),
-            // a user-set width may go below the column's own min width — down to the drag minimum
-            minWidth: userWidth !== undefined ? 48 : typeof c.minWidth === 'number' ? c.minWidth : width,
-            width,
-            hAlign: c.align === 'right' ? 'End' : c.align === 'center' ? 'Center' : 'Begin',
-            vAlign: 'Middle',
-            disableSortBy: !c.sort,
-            disableResizing: c.key === 'actions' || c.resizable === false,
-            // double-click the resizer: fit the column to its content
-            autoResizable: c.key !== 'actions' && c.resizable !== false,
-            disableDragAndDrop: c.key === 'actions',
-        };
-    });
+                    ),
+                    // a user-set width may go below the column's own min width — down to the drag minimum
+                    minWidth: userWidth !== undefined ? 48 : typeof c.minWidth === 'number' ? c.minWidth : width,
+                    width,
+                    hAlign: c.align === 'right' ? 'End' : c.align === 'center' ? 'Center' : 'Begin',
+                    vAlign: 'Middle',
+                    disableSortBy: !c.sort,
+                    disableResizing: c.key === 'actions' || c.resizable === false,
+                    // double-click the resizer: fit the column to its content
+                    autoResizable: c.key !== 'actions' && c.resizable !== false,
+                    disableDragAndDrop: c.key === 'actions',
+                };
+            }),
+        [visibleColumns, gridWidths, actionsWidth, measureActions],
+    );
     // the grid's empty state: the same illustration as the Responsive Table's (EmptyIllustration)
     const gridNoData = useMemo(() => {
         const NoData = ({ className }: { className: string }) => (
