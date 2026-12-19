@@ -9,6 +9,7 @@
     "rolesCount": "{{count}} roles",
     "createRole": "CREATE ROLE",
     "searchByName": "Search by Name",
+    "searchByNameOrCode": "Search by name or code",
     "deleteRoleTitle": "Delete role?",
     "confirmDeleteRoleMessage": "Are you sure you want to delete the role \"{{label}}\"? This will remove it from every user it is assigned to and cannot be undone.",
 
@@ -56,6 +57,7 @@
     "roleFormPlatformAttributesTitle": "Platform Attributes",
     "roleFormAttributeGroupColumn": "Attribute Group",
     "roleFormAttributeColumn": "Attribute",
+    "roleFormCodeColumn": "Code",
     "roleFormProductsPermissionRequired": "Set the \"Products\" permission first to configure Attribute Access.",
     "noResultsFound": "No results found.",
 

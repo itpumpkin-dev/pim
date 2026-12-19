@@ -194,5 +194,8 @@
     "One option, its code or name": "ตัวเลือก 1 ค่า ใส่รหัสหรือชื่อตัวเลือกก็ได้",
     "One or more options, their codes or names, separated by ; (option1;option2)": "เลือกได้หลายค่า ใส่รหัสหรือชื่อตัวเลือก คั่นด้วย ; เช่น ตัวเลือก1;ตัวเลือก2",
     "':name' is now the family of the simple products import.": "ตั้ง ':name' เป็นตระกูลพื้นฐานสำหรับการนำเข้าสินค้าแบบง่ายแล้ว",
-    "The simple products import now uses the family most product groups are bound to (:name).": "การนำเข้าสินค้าแบบง่ายกลับไปใช้ตระกูลที่ผูกกับกลุ่มสินค้ามากที่สุด (:name)"
+    "The simple products import now uses the family most product groups are bound to (:name).": "การนำเข้าสินค้าแบบง่ายกลับไปใช้ตระกูลที่ผูกกับกลุ่มสินค้ามากที่สุด (:name)",
+    "Grid ':name' created.": "สร้างตาราง ':name' แล้ว",
+    "Grid ':name' saved.": "บันทึกตาราง ':name' แล้ว",
+    "Grid ':name' deleted.": "ลบตาราง ':name' แล้ว"
 }

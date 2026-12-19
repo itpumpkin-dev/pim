@@ -18,9 +18,14 @@ interface ManageColumnsDialogProps {
     columns: ManageColumnOption[];
     selected: string[];
     onApply: (selected: string[]) => void;
+    /** `large`: a wide, tall dialog for long lists (hundreds of attributes) */
+    size?: 'default' | 'large';
 }
 
-export function ManageColumnsDialog({ open, onClose, columns, selected, onApply }: ManageColumnsDialogProps) {
+export function ManageColumnsDialog({ open, onClose, columns, selected, onApply, size = 'default' }: ManageColumnsDialogProps) {
+    const large = size === 'large';
+    // the lists fill a large dialog: the viewport less the header, titles, search box and footer
+    const listHeight = (extra: number) => (large ? `calc(min(85vh, 900px) - ${extra}rem)` : undefined);
     const { t } = useTranslation('catalog');
     const [search, setSearch] = useState('');
     const [localSelected, setLocalSelected] = useState<string[]>(selected);
@@ -92,7 +97,7 @@ export function ManageColumnsDialog({ open, onClose, columns, selected, onApply 
         <Dialog
             open={open}
             onClose={onClose}
-            style={{ width: 'min(600px, calc(100vw - 2rem))' }}
+            style={large ? { width: 'min(1100px, calc(100vw - 2rem))', height: 'min(85vh, 900px)' } : { width: 'min(600px, calc(100vw - 2rem))' }}
             header={
                 <Bar
                     startContent={
@@ -129,7 +134,7 @@ export function ManageColumnsDialog({ open, onClose, columns, selected, onApply 
                     />
                     <div
                         className={styles.list}
-                        style={{ maxHeight: 340 }}
+                        style={{ maxHeight: listHeight(13.5) ?? 340, overflowX: 'hidden' }}
                         onDragOver={(e) => e.preventDefault()}
                         onDrop={() => {
                             if (dragKey) removeColumn(dragKey);
@@ -144,9 +149,9 @@ export function ManageColumnsDialog({ open, onClose, columns, selected, onApply 
                 {/* Selected */}
                 <div className={styles.pane}>
                     <Title level="H6" size="H6" className={styles.paneTitle}>
-                        {t('selectedColumns')}
+                        {`${t('selectedColumns')} (${selectedColumns.length})`}
                     </Title>
-                    <div className={styles.list} style={{ maxHeight: 380, marginTop: '2.75rem' }}>
+                    <div className={styles.list} style={{ maxHeight: listHeight(11) ?? 380, marginTop: '2.75rem', overflowX: 'hidden' }}>
                         {selectedColumns.map((col) =>
                             renderItem(col, () => removeColumn(col.key), {
                                 onDrop: () => {

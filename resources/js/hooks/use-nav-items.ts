@@ -49,6 +49,18 @@ export function useMainNavItems(): NavItem[] {
                         ],
                     },
                     {
+                        title: t('workGrids'),
+                        items: [
+                            {
+                                title: t('workGrids'),
+                                url: '/catalog/work-grids',
+                                permission: 'work_grids.list_work_grids',
+                                // a one-child group like the one above: unwrapped, so the icon sits here
+                                icon: 'task',
+                            },
+                        ],
+                    },
+                    {
                         title: t('master'),
                         // group นี้มีลูกหลายตัว (ไม่ได้โดน unwrap()) เลยยัง render เป็น
                         // node ของตัวเองที่ depth 0 จริงๆ — icon ใส่ตรงนี้ได้เลย

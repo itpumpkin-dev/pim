@@ -9,6 +9,7 @@
     "rolesCount": "{{count}} roles",
     "createRole": "CREAR ROL",
     "searchByName": "Buscar por Nombre",
+    "searchByNameOrCode": "Buscar por nombre o código",
     "deleteRoleTitle": "¿Eliminar rol?",
     "confirmDeleteRoleMessage": "¿Estás seguro de que deseas eliminar el rol \"{{label}}\"? Esto lo eliminará de todos los usuarios a los que se le haya asignado y no se puede deshacer.",
 
@@ -56,6 +57,7 @@
     "roleFormPlatformAttributesTitle": "Atributos de Plataforma",
     "roleFormAttributeGroupColumn": "Grupo de Atributos",
     "roleFormAttributeColumn": "Atributo",
+    "roleFormCodeColumn": "Código",
     "roleFormProductsPermissionRequired": "Primero configura el permiso \"Productos\" para configurar el Acceso a Atributos.",
     "noResultsFound": "No se encontraron resultados.",
 

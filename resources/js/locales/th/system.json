@@ -8,6 +8,7 @@
     "rolesCount": "{{count}} บทบาท",
     "createRole": "สร้างบทบาท",
     "searchByName": "ค้นหาด้วยชื่อ",
+    "searchByNameOrCode": "ค้นหาด้วยชื่อหรือโค้ด",
     "deleteRoleTitle": "ลบบทบาท?",
     "confirmDeleteRoleMessage": "คุณแน่ใจหรือไม่ว่าต้องการลบบทบาท \"{{label}}\"? การดำเนินการนี้จะลบออกจากผู้ใช้งานทุกคนที่ได้รับสิทธิ์นี้ และไม่สามารถย้อนกลับได้",
 
@@ -55,6 +56,7 @@
     "roleFormPlatformAttributesTitle": "แอตทริบิวต์รายตัวของ Platform",
     "roleFormAttributeGroupColumn": "กลุ่มแอตทริบิวต์",
     "roleFormAttributeColumn": "แอตทริบิวต์",
+    "roleFormCodeColumn": "โค้ด",
     "roleFormProductsPermissionRequired": "กำหนดสิทธิ์ \"Products\" ก่อนจึงจะสามารถกำหนดสิทธิ์ Attribute Access ได้",
     "noResultsFound": "ไม่พบผลลัพธ์",
 

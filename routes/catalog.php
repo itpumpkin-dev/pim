@@ -50,6 +50,7 @@ use App\Http\Controllers\Catalog\VendorController;
 use App\Http\Controllers\Catalog\VendorPaymentTypeController;
 use App\Http\Controllers\Catalog\WooCommerceAttributeMappingController;
 use App\Http\Controllers\Catalog\WooCommerceConnectionController;
+use App\Http\Controllers\Catalog\WorkGridController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -483,6 +484,13 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // ตั้งค่าผูกตระกูลแอตทริบิวต์ตามกลุ่มสินค้า — สิทธิ์เดียวกับแท็บ "จัดการ" ของหน้าตระกูลแอตทริบิวต์
     Route::get('product-group-families', [ProductGroupFamilyController::class, 'index'])->name('productGroupFamilies.index')->middleware('permission:attribute_families,list_attribute_families');
     Route::get('product-group-families/create', [ProductGroupFamilyController::class, 'create'])->name('productGroupFamilies.create')->middleware('permission:attribute_families,create_attribute_families');
+    // ตารางงานแผนก: Lark-like grid views over the products, with a work status per product
+    Route::get('work-grids', [WorkGridController::class, 'index'])->name('workGrids.index')->middleware('permission:work_grids,list_work_grids');
+    Route::post('work-grids', [WorkGridController::class, 'store'])->name('workGrids.store')->middleware('permission:work_grids,create_work_grids');
+    Route::put('work-grids/{workGridView}', [WorkGridController::class, 'update'])->name('workGrids.update')->middleware('permission:work_grids,edit_work_grids');
+    Route::put('work-grids/{workGridView}/columns', [WorkGridController::class, 'updateColumns'])->name('workGrids.columns')->middleware('permission:work_grids,edit_work_grids');
+    Route::put('work-grids/{workGridView}/status', [WorkGridController::class, 'setStatus'])->name('workGrids.status')->middleware('permission:work_grids,edit_work_status');
+    Route::delete('work-grids/{workGridView}', [WorkGridController::class, 'destroy'])->name('workGrids.destroy')->middleware('permission:work_grids,delete_work_grids');
     Route::get('family-bindings/trace', [ProductCategoryTraceController::class, 'index'])->name('productCategoryTrace.index')->middleware('permission:products,list_products');
     Route::delete('family-bindings/trace/{product}/categories/{category}', [ProductCategoryTraceController::class, 'destroyLink'])->name('productCategoryTrace.destroyLink')->middleware('permission:products,edit_products');
     Route::get('family-bindings', [FamilyBindingController::class, 'index'])->name('familyBindings.index')->middleware('permission:attribute_families,list_attribute_families');

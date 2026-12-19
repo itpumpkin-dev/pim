@@ -652,6 +652,14 @@ export default function RoleFormPage({
             render: (group) => group.name,
         },
         {
+            key: 'code',
+            header: t('roleFormCodeColumn'),
+            priority: 'always',
+            render: (group) => (
+                <span style={{ fontFamily: 'var(--sapFontFamily_Monospace, monospace)', color: 'var(--sapContent_LabelColor)' }}>{group.code}</span>
+            ),
+        },
+        {
             key: 'read',
             header: (
                 <CheckBox
@@ -723,6 +731,14 @@ export default function RoleFormPage({
             header: t('roleFormAttributeColumn'),
             priority: 'always',
             render: (attr) => attr.name,
+        },
+        {
+            key: 'code',
+            header: t('roleFormCodeColumn'),
+            priority: 'always',
+            render: (attr) => (
+                <span style={{ fontFamily: 'var(--sapFontFamily_Monospace, monospace)', color: 'var(--sapContent_LabelColor)' }}>{attr.code}</span>
+            ),
         },
         {
             key: 'read',
@@ -807,25 +823,25 @@ export default function RoleFormPage({
     const filteredAttributeGroups = useMemo(() => {
         const term = attrGroupSearch.trim().toLowerCase();
         if (!term) return attributeGroups;
-        return attributeGroups.filter((g) => g.name.toLowerCase().includes(term));
+        return attributeGroups.filter((g) => g.name.toLowerCase().includes(term) || g.code.toLowerCase().includes(term));
     }, [attributeGroups, attrGroupSearch]);
 
     const filteredAttributes = useMemo(() => {
         const term = attributeSearch.trim().toLowerCase();
         if (!term) return attributes;
-        return attributes.filter((a) => a.name.toLowerCase().includes(term));
+        return attributes.filter((a) => a.name.toLowerCase().includes(term) || a.code.toLowerCase().includes(term));
     }, [attributes, attributeSearch]);
 
     const filteredPlatformAttributeGroups = useMemo(() => {
         const term = platformGroupSearch.trim().toLowerCase();
         if (!term) return platformAttributeGroups;
-        return platformAttributeGroups.filter((g) => g.name.toLowerCase().includes(term));
+        return platformAttributeGroups.filter((g) => g.name.toLowerCase().includes(term) || g.code.toLowerCase().includes(term));
     }, [platformAttributeGroups, platformGroupSearch]);
 
     const filteredPlatformAttributes = useMemo(() => {
         const term = platformAttributeSearch.trim().toLowerCase();
         if (!term) return platformAttributes;
-        return platformAttributes.filter((a) => a.name.toLowerCase().includes(term));
+        return platformAttributes.filter((a) => a.name.toLowerCase().includes(term) || a.code.toLowerCase().includes(term));
     }, [platformAttributes, platformAttributeSearch]);
 
     // "select all" in the header now checks/toggles only the rows the table
@@ -1060,7 +1076,7 @@ export default function RoleFormPage({
                                                         <SearchInput
                                                             value={platformGroupSearch}
                                                             onChange={setPlatformGroupSearch}
-                                                            placeholder={t('searchByName')}
+                                                            placeholder={t('searchByNameOrCode')}
                                                         />
                                                     }
                                                 />
@@ -1081,7 +1097,7 @@ export default function RoleFormPage({
                                                         <SearchInput
                                                             value={platformAttributeSearch}
                                                             onChange={setPlatformAttributeSearch}
-                                                            placeholder={t('searchByName')}
+                                                            placeholder={t('searchByNameOrCode')}
                                                         />
                                                     }
                                                 />
@@ -1104,7 +1120,7 @@ export default function RoleFormPage({
                                                         <SearchInput
                                                             value={attrGroupSearch}
                                                             onChange={setAttrGroupSearch}
-                                                            placeholder={t('searchByName')}
+                                                            placeholder={t('searchByNameOrCode')}
                                                         />
                                                     }
                                                 />
@@ -1125,7 +1141,7 @@ export default function RoleFormPage({
                                                         <SearchInput
                                                             value={attributeSearch}
                                                             onChange={setAttributeSearch}
-                                                            placeholder={t('searchByName')}
+                                                            placeholder={t('searchByNameOrCode')}
                                                         />
                                                     }
                                                 />
