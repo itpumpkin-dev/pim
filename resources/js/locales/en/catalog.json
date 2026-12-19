@@ -1516,5 +1516,9 @@
     "importBasicCurrentAuto": "No basic family is set: the simple import uses \"{{name}}\" (the family most product groups are bound to)",
     "importBasicNone": "No family for the simple import yet",
     "importBasicMark": "Use for the simple product import",
-    "importBasicUnmark": "Stop using as the basic family"
+    "importBasicUnmark": "Stop using as the basic family",
+    "importBasicColumn": "Info",
+    "importBasicBadge": "Basic family for simple import",
+    "importBasicBadgeAuto": "Basic family for simple import (automatic)",
+    "importBasicAutoHint": "No basic family is set, so the family bound to the most product groups is used. Set one on the family edit page > Options"
 }

@@ -18,7 +18,7 @@ import '@ui5/webcomponents-icons/dist/slim-arrow-left.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
-import { Button, FlexBox, Tab, TabContainer, Text } from '@ui5/webcomponents-react';
+import { Button, FlexBox, Tab, TabContainer, Tag, Text } from '@ui5/webcomponents-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ManageDefaultsFilterBar, ManageDefaultsTab } from './manage-defaults-tab';
@@ -61,9 +61,11 @@ interface Props {
     gridData: GridData;
     filters: { search?: string; sort?: string; dir?: string; filters?: Record<string, FilterValue> };
     otherFamilies: OtherFamily[];
+    /** the family the simple products import uses now; marked = set on its edit page, else picked automatically */
+    importBasic: { id: number; marked: boolean } | null;
 }
 
-export default function AttributeFamilyIndex({ gridConfig, gridData, filters, otherFamilies }: Props) {
+export default function AttributeFamilyIndex({ gridConfig, gridData, filters, otherFamilies, importBasic }: Props) {
     const { t } = useTranslation('grid');
     const { t: tCatalog } = useTranslation('catalog');
     const { t: tNav } = useTranslation('nav');
@@ -160,6 +162,21 @@ export default function AttributeFamilyIndex({ gridConfig, gridData, filters, ot
         { key: 'id', header: t('fields.id'), priority: 'low', render: (row) => row.id },
         { key: 'code', header: t('fields.code'), priority: 'always', render: (row) => <Text style={{ fontWeight: 'bold' }}>{row.code}</Text> },
         { key: 'name', header: t('fields.name'), priority: 'high', render: (row) => row.name || ucfirst(row.code) },
+        {
+            key: 'info',
+            header: tCatalog('importBasicColumn'),
+            priority: 'medium',
+            render: (row) =>
+                importBasic?.id === row.id ? (
+                    <Tag
+                        design="Information"
+                        hideStateIcon
+                        title={importBasic.marked ? tCatalog('importBasicMarked') : tCatalog('importBasicAutoHint')}
+                    >
+                        {importBasic.marked ? tCatalog('importBasicBadge') : tCatalog('importBasicBadgeAuto')}
+                    </Tag>
+                ) : null,
+        },
         {
             key: 'actions',
             header: t('actionsHeader'),

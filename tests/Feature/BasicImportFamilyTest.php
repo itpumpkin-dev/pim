@@ -83,3 +83,32 @@ it('marks and unmarks the basic family from the family page, with the default-fa
     $this->actingAs($nobody)->withSession(['permissions_version' => $nobody->permissions_version]);
     $this->post("/catalog/attributeFamilies/{$this->other->id}/import-basic")->assertForbidden();
 });
+
+it('tells the family list which family the simple import uses', function () {
+    $user = basicFamilyUser([['attribute_families', 'list_attribute_families']]);
+    $this->actingAs($user)->withSession(['permissions_version' => $user->permissions_version]);
+
+    $this->get('/catalog/attributeFamilies')->assertOk()
+        ->assertInertia(fn ($page) => $page->where('importBasic', ['id' => $this->wide->id, 'marked' => false]));
+
+    BasicImportFamily::mark($this->other);
+    $this->get('/catalog/attributeFamilies')->assertOk()
+        ->assertInertia(fn ($page) => $page->where('importBasic', ['id' => $this->other->id, 'marked' => true]));
+});
+
+it('lists the picked product groups not bound to the basic family, which block the detailed import', function () {
+    $user = basicFamilyUser([['import_configs', 'list_import_configs']]);
+    $this->actingAs($user)->withSession(['permissions_version' => $user->permissions_version]);
+    $root = Category::where('code', 'bfr')->first();
+    $loose = Category::create(['code' => 'bfr03', 'name' => 'Loose', 'parent_id' => $root->id]);
+    DB::table('category_attribute_family')->insert(['category_id' => $loose->id, 'family_id' => $this->other->id]);
+    $bound = Category::where('code', 'bfr01')->first();
+
+    $this->postJson('/import-export/imports/category-families', ['ids' => [$bound->id, $loose->id]])->assertOk()
+        ->assertJsonPath('basic.code', 'bf_wide')
+        ->assertJsonPath('missing_basic', [['id' => $loose->id, 'code' => 'bfr03', 'name' => 'Loose']])
+        ->assertJsonCount(2, 'families');
+
+    $this->postJson('/import-export/imports/category-families', ['ids' => [$bound->id]])->assertOk()
+        ->assertJsonPath('missing_basic', []);
+});

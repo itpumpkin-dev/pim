@@ -74,6 +74,8 @@ interface Props {
 
 type SchemaResponse = PreflightSchema & { sample: { columns: string[]; rows: Record<string, string>[] } };
 type ResolvedFamily = { code: string; name: string };
+type MissingBasicGroup = { id: number; code: string; name: string };
+type CategoryFamiliesResponse = { families: ResolvedFamily[]; basic: { code: string; name: string } | null; missing_basic: MissingBasicGroup[] };
 // How a products import picks its columns: "simple" — the basic family every
 // product shares, no category to pick; "detailed" — the families bound to the
 // product groups picked on the family step. Neither sets the imported
@@ -316,6 +318,16 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
     const [groupIds, setGroupIds] = useState<number[]>([]);
     const [resolvedFamilies, setResolvedFamilies] = useState<ResolvedFamily[]>([]);
     const [familiesLoading, setFamiliesLoading] = useState(false);
+    // picked groups not bound to the basic family — "แบบละเอียด" can't go on until they are
+    const [missingBasic, setMissingBasic] = useState<MissingBasicGroup[]>([]);
+    // bumped when the tab regains focus while groups are missing, so binding them in the other tab re-checks
+    const [familiesCheck, setFamiliesCheck] = useState(0);
+    useEffect(() => {
+        if (missingBasic.length === 0) return;
+        const recheck = () => setFamiliesCheck((n) => n + 1);
+        window.addEventListener('focus', recheck);
+        return () => window.removeEventListener('focus', recheck);
+    }, [missingBasic.length]);
 
     const [advancedOpen, setAdvancedOpen] = useState(false);
 
@@ -382,6 +394,7 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
     useEffect(() => {
         if (groupIds.length === 0) {
             setResolvedFamilies([]);
+            setMissingBasic([]);
             // "simple" keeps the basic family (set by the effect below)
             if (productMode === 'detailed') setData('family_code', '');
             return;
@@ -394,10 +407,12 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
             headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': xsrfToken() },
             body: JSON.stringify({ ids: groupIds }),
         })
-            .then((res) => (res.ok ? (res.json() as Promise<ResolvedFamily[]>) : []))
-            .then((union) => {
+            .then((res) => (res.ok ? (res.json() as Promise<CategoryFamiliesResponse>) : null))
+            .then((body) => {
                 if (!active) return;
+                const union = body?.families ?? [];
                 setResolvedFamilies(union);
+                setMissingBasic(body?.missing_basic ?? []);
                 // Past ~100 families the union already covers nearly every
                 // attribute, and the comma list (going into the schema/sample
                 // URLs) gets too long for a GET — so leave the columns
@@ -411,7 +426,7 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
             active = false;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [groupIdsKey]);
+    }, [groupIdsKey, familiesCheck]);
 
     // "simple": the basic family's columns; "detailed": the picked groups' (the effect above)
     useEffect(() => {
@@ -520,7 +535,9 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
     // the import runs) — and, on the family step, until the chosen mode has
     // what it needs: a Product Group ("group") or at least one Attribute
     // Family ("family"). "all" deliberately narrows nothing, so it never blocks.
-    const nextDisabled = (currentKey === 'review' && schemaLoading) || (currentKey === 'family' && isDetailed && groupIds.length === 0);
+    const nextDisabled =
+        (currentKey === 'review' && schemaLoading) ||
+        (currentKey === 'family' && isDetailed && (groupIds.length === 0 || familiesLoading || missingBasic.length > 0));
 
     const changeProductMode = (mode: ProductMode) => {
         if (mode === productMode) return;
@@ -702,6 +719,26 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
                                     )}
                                     <span className={styles.hint}>{t('wizardFamilyHelp')}</span>
                                 </div>
+
+                                {!familiesLoading && missingBasic.length > 0 && (
+                                    <FioriMessageStrip severity="error">
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                                            <span>{t('missingBasicFamily', { name: basicFamily?.name ?? '', count: missingBasic.length })}</span>
+                                            <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
+                                                {missingBasic.slice(0, 20).map((g) => (
+                                                    <li key={g.id}>
+                                                        {`${g.name} (${g.code}) — `}
+                                                        <a href={`/catalog/family-bindings/${g.id}/edit`} target="_blank" rel="noreferrer">
+                                                            {t('missingBasicFamilyBind')}
+                                                        </a>
+                                                    </li>
+                                                ))}
+                                            </ul>
+                                            {missingBasic.length > 20 && <span>+{missingBasic.length - 20}</span>}
+                                            <span>{t('missingBasicFamilyAfter')}</span>
+                                        </div>
+                                    </FioriMessageStrip>
+                                )}
                             </div>
                         )}
 

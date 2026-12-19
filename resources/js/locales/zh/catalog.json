@@ -1516,5 +1516,9 @@
     "importBasicCurrentAuto": "尚未设置基础属性族：简单导入使用“{{name}}”（绑定商品组最多的属性族）",
     "importBasicNone": "简单导入尚无属性族",
     "importBasicMark": "用作简单导入的基础属性族",
-    "importBasicUnmark": "取消基础属性族"
+    "importBasicUnmark": "取消基础属性族",
+    "importBasicColumn": "信息",
+    "importBasicBadge": "简易导入的基础属性族",
+    "importBasicBadgeAuto": "简易导入的基础属性族（自动）",
+    "importBasicAutoHint": "尚未设置基础属性族，系统使用绑定产品组最多的属性族。可在属性族编辑页 > 选项中设置"
 }

@@ -116,6 +116,10 @@ class AttributeFamilyController extends Controller
             // ตัวเลือก "เริ่มจากเทมเพลต" ของไดอะล็อก "สร้างตามกลุ่มสินค้า" —
             // เหมือน otherFamilies ของ create()/edit() ทุกประการ
             'otherFamilies' => $this->familyOptions(),
+            // the "ข้อมูล" column: which family the simple products import uses now (BasicImportFamily)
+            'importBasic' => ($basic = BasicImportFamily::current())
+                ? ['id' => $basic->id, 'marked' => (bool) $basic->is_import_basic]
+                : null,
         ]);
     }
 

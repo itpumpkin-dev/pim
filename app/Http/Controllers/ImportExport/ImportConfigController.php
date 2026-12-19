@@ -177,7 +177,26 @@ class ImportConfigController extends Controller
             ->orderBy('name')
             ->get(['code', 'name']);
 
-        return response()->json($families->map(fn (AttributeFamily $f) => ['code' => $f->code, 'name' => $f->name])->values());
+        // "แบบละเอียด" needs the basic family's fields on every picked group: the groups that
+        // aren't bound to it block the wizard until they're bound (family bindings page)
+        $basic = BasicImportFamily::current();
+        $missingBasic = $basic
+            ? Category::whereIn('id', $ids)
+                ->whereDoesntHave('children')
+                ->whereNotExists(fn ($q) => $q->from('category_attribute_family as caf')
+                    ->whereColumn('caf.category_id', 'categories.id')
+                    ->where('caf.family_id', $basic->id))
+                ->orderBy('code')
+                ->get(['id', 'code', 'name'])
+                ->map(fn (Category $c) => ['id' => $c->id, 'code' => $c->code, 'name' => $c->name])
+                ->values()
+            : [];
+
+        return response()->json([
+            'families' => $families->map(fn (AttributeFamily $f) => ['code' => $f->code, 'name' => $f->name])->values(),
+            'basic' => $basic ? ['code' => $basic->code, 'name' => $basic->name ?: $basic->code] : null,
+            'missing_basic' => $missingBasic,
+        ]);
     }
 
     /**
