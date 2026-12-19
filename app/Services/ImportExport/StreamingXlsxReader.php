@@ -173,6 +173,14 @@ class StreamingXlsxReader
             $wb = simplexml_load_string($workbook);
             $active = (int) ($wb?->bookViews->workbookView['activeTab'] ?? 0);
             $sheet = $wb?->sheets->sheet[$active] ?? $wb?->sheets->sheet[0] ?? null;
+            // PIM's products template: its sheet to fill in, whichever sheet (the instructions, the
+            // example products) the file was saved on
+            foreach ($wb?->sheets->sheet ?? [] as $candidate) {
+                if (in_array((string) $candidate['name'], ProductImportTemplate::DATA_SHEETS, true)) {
+                    $sheet = $candidate;
+                    break;
+                }
+            }
             $rid = $sheet ? (string) ($sheet->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships')['id'] ?? '') : '';
             foreach (simplexml_load_string($rels)?->Relationship ?? [] as $rel) {
                 if ((string) $rel['Id'] === $rid) {

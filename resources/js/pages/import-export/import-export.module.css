@@ -432,3 +432,22 @@
     font-size: var(--sapFontSize);
     font-family: var(--sapFontFamily);
 }
+
+/* the product import wizard with its "เคล็ดลับ" beside it (below it on narrow screens) */
+.withTips {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    gap: 1rem;
+    align-items: start;
+}
+
+@media (max-width: 1100px) {
+    .withTips {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.tips {
+    composes: cardPadded;
+    background: var(--sapList_HeaderBackground, var(--sapGroup_ContentBackground));
+}

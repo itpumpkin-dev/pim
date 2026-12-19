@@ -8,6 +8,9 @@ import { ColumnResizer, useColumnWidths } from '@/components/table-column-resize
 import { useTranslation } from 'react-i18next';
 import * as XLSX from 'xlsx';
 
+/** the sheet to fill in of PIM's products template — ProductImportTemplate::DATA_SHEETS */
+const DATA_SHEETS = ['ข้อมูลนำเข้า', 'Import data', '导入数据'];
+
 // Validation scans the whole file, but caps the row count it walks so a
 // pathologically large upload can't lock the tab up. The preview table only
 // ever shows the first handful of rows.
@@ -68,7 +71,9 @@ export default function ImportPreflight({ file, fileFormat, fieldSeparator, sche
                         ? XLSX.read(await file.text(), { type: 'string', FS: fieldSeparator || ',' })
                         : XLSX.read(await file.arrayBuffer(), { type: 'array' });
 
-                const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                // PIM's products template: its sheet to fill in, whichever sheet it was saved on (ProductImportTemplate::DATA_SHEETS)
+                const sheetName = workbook.SheetNames.find((name) => DATA_SHEETS.includes(name)) ?? workbook.SheetNames[0];
+                const sheet = workbook.Sheets[sheetName];
                 const data = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, blankrows: false, defval: '' });
                 const capped = data.slice(0, MAX_SCAN_ROWS + 1);
                 const parsed = capped.map((row) => (row as unknown[]).map((cell) => (cell === undefined || cell === null ? '' : String(cell))));

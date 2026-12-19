@@ -445,6 +445,9 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // ให้แยกสิทธิ์ทำ mass-overwrite นี้ออกจากสิทธิ์แก้ไขทั่วไปได้ (ดู migration
     // backfill_attribute_family_assign_default_permission ที่ copy สิทธิ์นี้ไป
     // ให้ทุก role ที่มี edit_attribute_families อยู่แล้วตอน deploy)
+    // the products import's "แบบง่าย" (simple) mode family — one for the whole system, like the default-family buttons
+    Route::post('attributeFamilies/{attributeFamily}/import-basic', [AttributeFamilyController::class, 'markImportBasic'])->name('attributeFamilies.markImportBasic')->middleware('permission:attribute_families,assign_default_family');
+    Route::delete('attributeFamilies/{attributeFamily}/import-basic', [AttributeFamilyController::class, 'unmarkImportBasic'])->name('attributeFamilies.unmarkImportBasic')->middleware('permission:attribute_families,assign_default_family');
     Route::post('attributeFamilies/{attributeFamily}/set-default-for-all-groups', [AttributeFamilyController::class, 'setDefaultForAllGroups'])->name('attributeFamilies.setDefaultForAllGroups')->middleware('permission:attribute_families,assign_default_family');
     Route::post('attributeFamilies/{attributeFamily}/set-default-for-groups', [AttributeFamilyController::class, 'setDefaultForSelectedGroups'])->name('attributeFamilies.setDefaultForSelectedGroups')->middleware('permission:attribute_families,assign_default_family');
     Route::get('attributeFamilies/{attributeFamily}/product-groups-for-default-picker', [AttributeFamilyController::class, 'productGroupsForDefaultPicker'])->name('attributeFamilies.productGroupsForDefaultPicker')->middleware('permission:attribute_families,assign_default_family');

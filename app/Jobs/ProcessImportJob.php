@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\ImportConfig;
 use App\Models\JobTracker;
 use App\Models\Locale;
+use App\Services\ImportExport\BasicImportFamily;
 use App\Services\ImportExport\ErpCategoryConverter;
 use App\Services\ImportExport\ImportExportRegistry;
 use App\Services\ImportExport\RowHeaderNormalizer;
@@ -47,19 +48,21 @@ class ProcessImportJob implements ShouldQueue
     public function handle(): void
     {
         $tracker = JobTracker::find($this->jobTrackerId);
-        if (!$tracker || !$tracker->import_config_id) {
+        if (! $tracker || ! $tracker->import_config_id) {
             return;
         }
 
         $config = ImportConfig::find($tracker->import_config_id);
-        if (!$config || !$config->source_file_path) {
+        if (! $config || ! $config->source_file_path) {
             $this->markFailed($tracker, 0, 'No source file uploaded for this import configuration.');
+
             return;
         }
 
         $absolutePath = Storage::disk('local')->path($config->source_file_path);
-        if (!is_file($absolutePath)) {
+        if (! is_file($absolutePath)) {
             $this->markFailed($tracker, 0, "Source file not found: {$config->source_file_path}");
+
             return;
         }
 
@@ -78,7 +81,7 @@ class ProcessImportJob implements ShouldQueue
         $tracker->update($resuming ? ['status' => 'processing'] : ['status' => 'processing', 'started_at' => now()]);
         $sliceEndsAt = microtime(true) + static::$sliceSeconds;
 
-        $importer = ImportExportRegistry::importer($config->type, $tracker->user, $tracker->id, $config->family_code);
+        $importer = ImportExportRegistry::importer($config->type, $tracker->user, $tracker->id, BasicImportFamily::familyCodeFor($config));
         // หัวคอลัมน์ในไฟล์อาจเป็นภาษาไหนก็ได้ที่ผู้ใช้ดาวน์โหลด template มา
         // (เช่น "รหัสสินค้า (SKU)") — job นี้รันใต้ APP_LOCALE ของ worker เลย
         // ต้องรู้จัก label ของทุกภาษา ไม่ใช่แค่ภาษาเดียว
@@ -233,7 +236,7 @@ class ProcessImportJob implements ShouldQueue
      */
     private function convertErpCategories(string $path, ImportConfig $config, string $separator): array
     {
-        $converter = new ErpCategoryConverter();
+        $converter = new ErpCategoryConverter;
         $analysis = $converter->analyzeRows(SpreadsheetReader::read($path, $config->file_format, $separator), $config->source_locale ?: 'th');
         // through the import page the file is the instruction: apply every
         // consistent rename / move
@@ -253,7 +256,7 @@ class ProcessImportJob implements ShouldQueue
     public function failed(\Throwable $exception): void
     {
         $tracker = JobTracker::find($this->jobTrackerId);
-        if (!$tracker) {
+        if (! $tracker) {
             return;
         }
 

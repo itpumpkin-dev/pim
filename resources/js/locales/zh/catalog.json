@@ -1123,6 +1123,7 @@
         "search": "搜索产品组或属性族",
         "productGroup": "产品组",
         "families": "已绑定的属性族（按顺序）",
+        "familyCodes": "属性族代码",
         "allFamilies": "全部属性族",
         "empty": "尚无产品组绑定属性族",
         "confirmDelete": "从产品组“{{name}}”移除所有属性族？产品组和产品数据不会被删除，但该组的产品编辑页将不再显示这些属性族的字段。",
@@ -1508,5 +1509,12 @@
     "mxShopeeStatus_REVIEWING": "审核中",
     "mxShopeeCategoryHint": "Shopee 分类（含子分类）— 留空 = 全部（获取后筛选，大店铺耗时更长）。",
     "mxShopeeSearchHint": "商品名称中的词或父 SKU（由 Shopee 搜索）",
-    "mxCategoryType": "全部 — 输入以搜索"
+    "mxCategoryType": "全部 — 输入以搜索",
+    "importBasicTitle": "简单导入商品所用属性族",
+    "importBasicMarked": "此属性族为基础属性族：简单导入商品（包括已保存的导入）使用其字段",
+    "importBasicCurrentMarked": "简单导入目前使用已设置的“{{name}}”；点击按钮改用此属性族",
+    "importBasicCurrentAuto": "尚未设置基础属性族：简单导入使用“{{name}}”（绑定商品组最多的属性族）",
+    "importBasicNone": "简单导入尚无属性族",
+    "importBasicMark": "用作简单导入的基础属性族",
+    "importBasicUnmark": "取消基础属性族"
 }

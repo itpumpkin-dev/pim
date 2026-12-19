@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ImportExport\ExportConfigController;
 use App\Http\Controllers\ImportExport\ImportConfigController;
+use App\Http\Controllers\ImportExport\ImportReferenceController;
 use App\Http\Controllers\ImportExport\JobTrackerController;
 use Illuminate\Support\Facades\Route;
 
@@ -17,6 +18,10 @@ Route::middleware(['auth'])->prefix('import-export')->name('importExport.')->gro
     Route::get('imports/attribute-families', [ImportConfigController::class, 'attributeFamilies'])->name('imports.attributeFamilies')->middleware('permission:import_configs,list_import_configs');
     Route::post('imports/category-families', [ImportConfigController::class, 'categoryAttributeFamiliesBulk'])->name('imports.categoryFamiliesBulk')->middleware('permission:import_configs,list_import_configs');
     Route::get('imports/category-families/{category}', [ImportConfigController::class, 'categoryAttributeFamilies'])->name('imports.categoryFamilies')->middleware('permission:import_configs,list_import_configs');
+    // the product import's tips: the codes a product file is filled with
+    Route::get('imports/reference/categories', [ImportReferenceController::class, 'categories'])->name('imports.reference.categories')->middleware('permission:import_configs,list_import_configs');
+    Route::get('imports/reference/brands', [ImportReferenceController::class, 'brands'])->name('imports.reference.brands')->middleware('permission:import_configs,list_import_configs');
+    Route::get('imports/reference/options', [ImportReferenceController::class, 'options'])->name('imports.reference.options')->middleware('permission:import_configs,list_import_configs');
     Route::get('imports/{importConfig}/edit', [ImportConfigController::class, 'edit'])->name('imports.edit')->middleware('permission:import_configs,edit_import_configs');
     Route::put('imports/{importConfig}', [ImportConfigController::class, 'update'])->name('imports.update')->middleware('permission:import_configs,edit_import_configs');
     Route::put('imports/{importConfig}/edit', [ImportConfigController::class, 'update'])->middleware('permission:import_configs,edit_import_configs');

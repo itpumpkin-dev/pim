@@ -18,6 +18,7 @@ use App\Services\Catalog\WooCommerceAttributeFamilyGenerator;
 use App\Services\CodeGenerator;
 use App\Services\CodeRenameGuard;
 use App\Services\GridManager;
+use App\Services\ImportExport\BasicImportFamily;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -196,7 +197,29 @@ class AttributeFamilyController extends Controller
             'canAssignDefaultFamily' => auth()->user()?->hasPermission('attribute_families', 'assign_default_family') ?? false,
             'canEditCode' => CodeRenameGuard::canEdit('attribute_families', $attributeFamily->code, self::LOCKED_CODES),
             'codeLocked' => CodeRenameGuard::isLocked($attributeFamily->code, self::LOCKED_CODES),
+            // the products import's "แบบง่าย" mode: whether it uses this family, and which it uses now
+            'importBasic' => [
+                'marked' => (bool) $attributeFamily->is_import_basic,
+                'current' => BasicImportFamily::summary(),
+            ],
         ]);
+    }
+
+    /** Makes this the family of the products import's "แบบง่าย" (simple) mode — the only one. */
+    public function markImportBasic(AttributeFamily $attributeFamily): RedirectResponse
+    {
+        BasicImportFamily::mark($attributeFamily);
+
+        return back()->with('success', __("':name' is now the family of the simple products import.", ['name' => $attributeFamily->name ?: $attributeFamily->code]));
+    }
+
+    /** The simple products import goes back to the family most product groups are bound to. */
+    public function unmarkImportBasic(AttributeFamily $attributeFamily): RedirectResponse
+    {
+        BasicImportFamily::unmark($attributeFamily);
+        $current = BasicImportFamily::summary();
+
+        return back()->with('success', __('The simple products import now uses the family most product groups are bound to (:name).', ['name' => $current['name'] ?? '—']));
     }
 
     /**

@@ -5,6 +5,7 @@ namespace App\Services\ImportExport\Importers;
 use App\Jobs\AutoTranslateProductValueJob;
 use App\Models\Attribute;
 use App\Models\AttributeFamily;
+use App\Models\AttributeOption;
 use App\Models\FamilyAttribute;
 use App\Models\ImportConfig;
 use App\Models\JobTracker;
@@ -47,6 +48,9 @@ class ProductRowImporter implements RowImporterInterface
 
     /** @var array<string, int|null> "family ids|attribute id" => primaryGroupIdFor() — read once per import */
     private array $primaryGroupIds = [];
+
+    /** @var array<int, array<string, string>> attribute id => [lowercased code / label => option code] */
+    private array $optionCodes = [];
 
     /** user_id of this import's JobTracker (false = not read yet) */
     private int|false|null $trackerUserId = false;
@@ -164,6 +168,53 @@ class ProductRowImporter implements RowImporterInterface
      * file can carry attributes outside the chosen families, e.g. a product
      * group's own family, and those still import).
      */
+    /**
+     * A select / multiselect cell as it is stored: option codes — each part may be the option's code
+     * or its name (any language). A multiselect cell lists them "code1;code2" (Shopee's way) or as
+     * the JSON array PIM itself exports ["code1","code2"]; it is stored as that JSON array. A part
+     * matching no option is kept as written and listed in $unknown.
+     *
+     * @param  list<string>  $unknown
+     */
+    private function optionValue(Attribute $attribute, string $value, array &$unknown): string
+    {
+        if (! isset($this->optionCodes[$attribute->id])) {
+            $map = [];
+            $options = AttributeOption::where('attribute_id', $attribute->id)->with('translations')->get();
+            foreach ($options as $option) {
+                foreach ([$option->getRawOriginal('admin_label'), ...$option->translations->pluck('label')->all()] as $label) {
+                    if (trim((string) $label) !== '') {
+                        $map[mb_strtolower(trim((string) $label))] ??= $option->code;
+                    }
+                }
+            }
+            foreach ($options as $option) {
+                $map[mb_strtolower($option->code)] = $option->code; // a code wins over a name
+            }
+            $this->optionCodes[$attribute->id] = $map;
+        }
+        $map = $this->optionCodes[$attribute->id];
+        $resolve = function (string $part) use ($map, $attribute, &$unknown): string {
+            $code = $map[mb_strtolower($part)] ?? null;
+            if ($code === null && $map !== []) {
+                $unknown[] = "{$attribute->code} \"{$part}\"";
+            }
+
+            return $code ?? $part;
+        };
+
+        $value = trim($value);
+        if ($attribute->type === 'select') {
+            return $value === '' ? '' : $resolve($value);
+        }
+
+        $decoded = str_starts_with($value, '[') ? json_decode($value, true) : null;
+        $parts = is_array($decoded) ? array_map(fn ($v) => trim((string) $v), $decoded) : array_map('trim', explode(';', $value));
+        $codes = array_values(array_unique(array_map($resolve, array_filter($parts, fn ($p) => $p !== ''))));
+
+        return $codes === [] ? '' : json_encode($codes, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    }
+
     private function editableAttributeCodes(): array
     {
         return $this->editableAttributeCodesCache ??= app(AttributeAccessPolicy::class)
@@ -389,6 +440,7 @@ class ProductRowImporter implements RowImporterInterface
         $unknownColumns = [];
         $restrictedColumns = [];
         $duplicateUniqueValues = [];
+        $unknownOptions = [];
         // ตั้งแต่ 1 attribute อยู่ได้หลาย attribute_group_id พร้อมกัน (ดู
         // migration 2026_09_23_000001_add_attribute_group_id_to_product_values_table)
         // updateOrCreate() ด้านล่างต้องระบุ attribute_group_id ที่แน่นอนด้วย ไม่งั้น
@@ -438,6 +490,15 @@ class ProductRowImporter implements RowImporterInterface
                 $restrictedColumns[] = $key;
 
                 continue;
+            }
+
+            // ตัวเลือก: รับทั้งรหัสและชื่อตัวเลือก (เก็บเป็นรหัส) — เลือกได้หลายค่าเขียนแบบ
+            // "ตัวเลือก1;ตัวเลือก2" เหมือนไฟล์ของ Shopee (เก็บเป็น JSON array แบบที่หน้าแก้ไขเก็บ)
+            if (in_array($attribute->type, ['select', 'multiselect'], true)) {
+                $value = $this->optionValue($attribute, (string) $value, $unknownOptions);
+                if ($value === '') {
+                    continue;
+                }
             }
 
             // is_unique (pid, barcode_*) ต้องไม่ซ้ำกับสินค้าอื่น — เช็ค scope
@@ -518,6 +579,10 @@ class ProductRowImporter implements RowImporterInterface
 
         if (! empty($restrictedColumns)) {
             $warnings[] = "Column(s) skipped, your role doesn't have edit access to: ".implode(', ', $restrictedColumns);
+        }
+
+        if (! empty($unknownOptions)) {
+            $warnings[] = 'Option(s) not found, saved as written: '.implode(', ', array_unique($unknownOptions));
         }
 
         if (! empty($duplicateUniqueValues)) {

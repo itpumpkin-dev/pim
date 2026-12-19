@@ -62,9 +62,10 @@ class SampleTemplateBuilder
 
         if ($type === 'products' && $products !== null && (clone $products)->exists()) {
             $exporter = new ProductRowExporter($user);
-            $rows = (function () use ($exporter, $products, $toRow) {
+            $multiselect = ProductImportTemplate::multiselectCodes();
+            $rows = (function () use ($exporter, $products, $toRow, $multiselect) {
                 foreach ($exporter->rowsFor($products) as $values) {
-                    yield $toRow($values);
+                    yield $toRow(ProductImportTemplate::forFile($values, $multiselect)); // multiselect as "a;b"
                 }
             })();
 
@@ -79,7 +80,7 @@ class SampleTemplateBuilder
         }
 
         if ($withExisting && $type !== 'products') {
-            $existing = ImportExportRegistry::exporter($type)->rows(new ExportConfig());
+            $existing = ImportExportRegistry::exporter($type)->rows(new ExportConfig);
             $existing->rewind();
             if ($existing->valid()) {
                 $rows = (function () use ($existing, $toRow) {
@@ -96,7 +97,7 @@ class SampleTemplateBuilder
             // a few real records as the example (like the categories sample),
             // so the file shows what this system's data actually looks like
             $examples = [];
-            foreach (ImportExportRegistry::exporter($type)->rows(new ExportConfig()) as $values) {
+            foreach (ImportExportRegistry::exporter($type)->rows(new ExportConfig) as $values) {
                 $examples[] = $toRow($values);
                 if (count($examples) >= self::EXAMPLE_ROWS) {
                     break;

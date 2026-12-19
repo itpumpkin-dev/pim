@@ -1,11 +1,12 @@
 import { type CategoryNode } from '@/components/category-cascade-select';
 import { downloadFile, queueFile } from '@/components/file-export-dialog';
 import { FioriFileUploader } from '@/components/fiori-file-uploader';
-import { ColumnResizer, useColumnWidths } from '@/components/table-column-resize';
 import { FioriField, FioriFormErrorSummary, FioriMessageStrip, ui5ValueState, valueStateOf } from '@/components/fiori-form';
 import ImportPreflight, { type PreflightSchema } from '@/components/import-export/import-preflight';
 import WizardSteps, { type WizardStep } from '@/components/import-export/wizard-steps';
+import { ImportTips } from '@/components/import-tips';
 import { ProductGroupMultiPicker, allLeafIds } from '@/components/product-group-multi-picker';
+import { ColumnResizer, useColumnWidths } from '@/components/table-column-resize';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import AppLayout from '@/layouts/app-layout';
 import { xsrfToken } from '@/lib/csrf';
@@ -18,6 +19,8 @@ import '@ui5/webcomponents-icons/dist/commission-check.js';
 import '@ui5/webcomponents-icons/dist/competitor.js';
 import '@ui5/webcomponents-icons/dist/currency.js';
 import '@ui5/webcomponents-icons/dist/database.js';
+import '@ui5/webcomponents-icons/dist/detail-view.js';
+import '@ui5/webcomponents-icons/dist/document.js';
 import '@ui5/webcomponents-icons/dist/download.js';
 import '@ui5/webcomponents-icons/dist/favorite.js';
 import '@ui5/webcomponents-icons/dist/folder-blank.js';
@@ -45,11 +48,8 @@ import {
     Menu,
     MenuItem,
     MenuSeparator,
-    MultiComboBox,
-    MultiComboBoxItem,
     Option,
     Panel,
-    RadioButton,
     Select,
     Table,
     TableCell,
@@ -60,7 +60,7 @@ import {
     Text,
     Title,
 } from '@ui5/webcomponents-react';
-import { FormEvent, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from '../import-export.module.css';
 
@@ -68,53 +68,19 @@ interface Props {
     types: string[];
     requiredColumnsByType: Record<string, string[]>;
     columnLabelsByType: Record<string, Record<string, string>>;
+    /** "แบบง่าย": the Attribute Family most product groups share ("พื้นฐาน") — its columns, no category to pick */
+    basicFamily: { code: string; name: string; attributes: number } | null;
 }
 
 type SchemaResponse = PreflightSchema & { sample: { columns: string[]; rows: Record<string, string>[] } };
 type ResolvedFamily = { code: string; name: string };
-type FamilyOption = ResolvedFamily & { groups_count: number };
-// How the family step narrows the columns — by one Product Group (its bound
-// families), by Attribute Families picked directly (a file spanning many
-// groups that share one family), or not at all (a file mixing groups and
-// families). None of these sets the imported products' family: that always
-// comes from each row's own category columns.
-type ScopeMode = 'group' | 'family' | 'all';
+// How a products import picks its columns: "simple" — the basic family every
+// product shares, no category to pick; "detailed" — the families bound to the
+// product groups picked on the family step. Neither sets the imported
+// products' family: that always comes from each row's own category columns.
+type ProductMode = 'simple' | 'detailed';
 
 const cx = (...names: Array<string | false | null | undefined>) => names.filter(Boolean).join(' ');
-
-/** Selectable card with a radio button — the wizard's single-choice tiles. */
-function ChoiceCard({
-    name,
-    selected,
-    title,
-    description,
-    onSelect,
-    style,
-}: {
-    name: string;
-    selected: boolean;
-    title: ReactNode;
-    description?: ReactNode;
-    onSelect: () => void;
-    style?: CSSProperties;
-}) {
-    return (
-        <div className={cx(styles.choiceCard, selected && styles.choiceCardSelected)} onClick={onSelect} style={style}>
-            <RadioButton
-                name={name}
-                checked={selected}
-                accessibleName={typeof title === 'string' ? title : undefined}
-                onChange={(e) => {
-                    if (e.target.checked) onSelect();
-                }}
-            />
-            <div style={{ minWidth: 0 }}>
-                <span className={styles.choiceTitle}>{title}</span>
-                {description && <span className={styles.choiceDescription}>{description}</span>}
-            </div>
-        </div>
-    );
-}
 
 /** UI5 icon per import type (fallback: database). */
 const TYPE_ICONS: Record<string, string> = {
@@ -246,7 +212,7 @@ function StepHeading({ title, subtitle }: { title: ReactNode; subtitle: ReactNod
 /** Above this many resolved families the import isn't narrowed by family at all (see the families effect). */
 const FAMILY_FILTER_LIMIT = 100;
 
-export default function ImportCreate({ types, requiredColumnsByType, columnLabelsByType }: Props) {
+export default function ImportCreate({ types, requiredColumnsByType, columnLabelsByType, basicFamily }: Props) {
     const { t } = useTranslation('import_export');
     const { t: tCatalog } = useTranslation('catalog');
     const { t: tNav } = useTranslation('nav');
@@ -267,7 +233,10 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
         validation_strategy: 'skip_errors',
         ai_translate: Boolean(false),
         source_locale: locales.find((l) => l.code === 'th')?.code ?? locales[0]?.code ?? 'th',
-        family_code: '',
+        // starts as "simple" (the basic family) for a products import
+        family_code: (types[0] ?? 'products') === 'products' ? (basicFamily?.code ?? '') : '',
+        // a "simple" products import follows the basic family whenever it runs (BasicImportFamily)
+        use_basic_family: (types[0] ?? 'products') === 'products' && basicFamily !== null,
         allowed_errors: 10,
         image_directory_path: '',
         file: null as File | null,
@@ -305,7 +274,17 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
     }, [types]);
     const hasProductType = types.includes('products');
     const [importKind, setImportKind] = useState<'master' | 'product'>(isProducts ? 'product' : 'master');
-    const stepKeys = useMemo(() => (isProducts ? ['type', 'language', 'family', 'review', 'upload'] : ['type', 'review', 'upload']), [isProducts]);
+    const [productMode, setProductMode] = useState<ProductMode>(basicFamily ? 'simple' : 'detailed');
+    const isDetailed = isProducts && productMode === 'detailed';
+    const stepKeys = useMemo(
+        () =>
+            !isProducts
+                ? ['type', 'review', 'upload']
+                : isDetailed
+                  ? ['type', 'language', 'family', 'review', 'upload']
+                  : ['type', 'language', 'review', 'upload'],
+        [isProducts, isDetailed],
+    );
     const steps: WizardStep[] = stepKeys.map((key) => ({
         key,
         label: t('wizardStep' + key.charAt(0).toUpperCase() + key.slice(1)),
@@ -338,13 +317,6 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
     const [resolvedFamilies, setResolvedFamilies] = useState<ResolvedFamily[]>([]);
     const [familiesLoading, setFamiliesLoading] = useState(false);
 
-    const [scopeMode, setScopeMode] = useState<ScopeMode>('group');
-    const [familyOptions, setFamilyOptions] = useState<FamilyOption[]>([]);
-    const [familyOptionsLoading, setFamilyOptionsLoading] = useState(false);
-    const [familyOptionsError, setFamilyOptionsError] = useState(false);
-    // Same one-time-fetch-via-ref pattern as categoryTreeFetchStarted below.
-    const familyOptionsFetchStarted = useRef(false);
-    const [selectedFamilies, setSelectedFamilies] = useState<FamilyOption[]>([]);
     const [advancedOpen, setAdvancedOpen] = useState(false);
 
     const currentKey = stepKeys[Math.min(activeStep, stepKeys.length - 1)];
@@ -385,7 +357,7 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
     // import type flipping, or a dev hot reload. Setting state after unmount is
     // a no-op in React 18+, so there's nothing to guard against here.
     useEffect(() => {
-        if (!isProducts || categoryTreeFetchStarted.current) return;
+        if (!isDetailed || categoryTreeFetchStarted.current) return;
         categoryTreeFetchStarted.current = true;
         setCategoryTreeLoading(true);
         fetch('/import-export/imports/category-tree', { headers: { Accept: 'application/json' } })
@@ -401,27 +373,7 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
                 categoryTreeFetchStarted.current = false;
             })
             .finally(() => setCategoryTreeLoading(false));
-    }, [isProducts]);
-
-    // Fetched once, lazily — only the "by Attribute Family" mode needs it.
-    // Same always-land rule as the category tree above.
-    useEffect(() => {
-        if (!isProducts || scopeMode !== 'family' || familyOptionsFetchStarted.current) return;
-        familyOptionsFetchStarted.current = true;
-        setFamilyOptionsLoading(true);
-        fetch('/import-export/imports/attribute-families', { headers: { Accept: 'application/json' } })
-            .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`attribute-families fetch failed: ${res.status}`))))
-            .then((list: FamilyOption[]) => {
-                setFamilyOptions(list);
-                setFamilyOptionsError(false);
-            })
-            .catch((err) => {
-                console.error(err);
-                setFamilyOptionsError(true);
-                familyOptionsFetchStarted.current = false;
-            })
-            .finally(() => setFamilyOptionsLoading(false));
-    }, [isProducts, scopeMode]);
+    }, [isDetailed]);
 
     // Resolves the Attribute Families bound to the ticked Product Groups
     // (leaf categories) — each group can bind more than one, so family_code
@@ -430,7 +382,8 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
     useEffect(() => {
         if (groupIds.length === 0) {
             setResolvedFamilies([]);
-            setData('family_code', '');
+            // "simple" keeps the basic family (set by the effect below)
+            if (productMode === 'detailed') setData('family_code', '');
             return;
         }
         let active = true;
@@ -460,23 +413,21 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [groupIdsKey]);
 
-    const selectFamilies = (families: FamilyOption[]) => {
-        setSelectedFamilies(families);
-        setData('family_code', families.map((f) => f.code).join(','));
-    };
-    // Each mode starts from a clean slate — a Product Group picked under
-    // "group" mode must not keep narrowing the columns after switching away.
-    const resetScope = () => {
-        setGroupIds([]);
-        setResolvedFamilies([]);
-        setSelectedFamilies([]);
-        setData('family_code', '');
-    };
-    const changeScopeMode = (mode: ScopeMode) => {
-        if (mode === scopeMode) return;
-        setScopeMode(mode);
-        resetScope();
-    };
+    // "simple": the basic family's columns; "detailed": the picked groups' (the effect above)
+    useEffect(() => {
+        const simple = isProducts && productMode === 'simple';
+        if (data.use_basic_family !== simple) setData('use_basic_family', simple);
+        if (!isProducts) return;
+        if (productMode === 'simple') {
+            setGroupIds([]);
+            setResolvedFamilies([]);
+            if (data.family_code !== (basicFamily?.code ?? '')) setData('family_code', basicFamily?.code ?? '');
+        } else if (groupIds.length === 0 && data.family_code !== '') {
+            setData('family_code', '');
+        }
+        // runs when the mode (or the import type) changes, not on every keystroke
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [productMode, isProducts]);
 
     const goNext = () => {
         setActiveStep((step) => {
@@ -495,8 +446,9 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
         // Downstream choices no longer apply to the new type.
         setFurthest(0);
         setSchema(null);
-        setScopeMode('group');
-        resetScope();
+        setGroupIds([]);
+        setResolvedFamilies([]);
+        setData('family_code', type === 'products' && productMode === 'simple' ? (basicFamily?.code ?? '') : '');
     };
 
     const changeKind = (kind: 'master' | 'product') => {
@@ -517,8 +469,7 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
     }, [categoryTree, groupIds]);
     // master types: every existing record (small tables — direct download);
     // products: the chosen groups / families (queued, see queueSampleWithData)
-    const canSampleWithData =
-        !isProducts || (scopeMode === 'group' && groupIds.length > 0) || (scopeMode === 'family' && selectedFamilies.length > 0);
+    const canSampleWithData = !isDetailed || groupIds.length > 0;
     const sampleWithDataLabel = isProducts ? t('sampleWithGroupData') : t('sampleWithExistingData');
     const [sampleMenuOpen, setSampleMenuOpen] = useState(false);
 
@@ -533,12 +484,8 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
     // be ~all products) — queue it, the server flashes "you'll be notified"
     // and the bell gets the download link when the file is ready.
     const queueSampleWithData = (format: 'csv' | 'xlsx') => {
-        const scope =
-            scopeMode === 'family'
-                ? { scope: 'families', scope_families: selectedFamilies.map((f) => f.code) }
-                : allGroupsSelected
-                  ? { scope: 'all_groups' }
-                  : { scope: 'groups', categories: groupIds };
+        // "simple": every product, in the basic family's columns
+        const scope = !isDetailed || allGroupsSelected ? { scope: 'all_groups' } : { scope: 'groups', categories: groupIds };
         queueFile('/import-export/imports/sample-data', { format, family: data.family_code, ...scope });
     };
 
@@ -573,14 +520,14 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
     // the import runs) — and, on the family step, until the chosen mode has
     // what it needs: a Product Group ("group") or at least one Attribute
     // Family ("family"). "all" deliberately narrows nothing, so it never blocks.
-    const scopeIncomplete = (scopeMode === 'group' && groupIds.length === 0) || (scopeMode === 'family' && selectedFamilies.length === 0);
-    const nextDisabled = (currentKey === 'review' && schemaLoading) || (currentKey === 'family' && isProducts && scopeIncomplete);
+    const nextDisabled = (currentKey === 'review' && schemaLoading) || (currentKey === 'family' && isDetailed && groupIds.length === 0);
 
-    const scopeModes: { value: ScopeMode; title: string; description: string }[] = [
-        { value: 'group', title: t('scopeModeGroup'), description: t('scopeModeGroupDescription') },
-        { value: 'family', title: t('scopeModeFamily'), description: t('scopeModeFamilyDescription') },
-        { value: 'all', title: t('wizardFamilyAll'), description: t('scopeModeAllDescription') },
-    ];
+    const changeProductMode = (mode: ProductMode) => {
+        if (mode === productMode) return;
+        setProductMode(mode);
+        setFurthest(0);
+        setSchema(null);
+    };
 
     const errorFor = (field: keyof typeof errors) => errors[field];
 
@@ -601,481 +548,459 @@ export default function ImportCreate({ types, requiredColumnsByType, columnLabel
                     <WizardSteps steps={steps} active={activeStep} furthest={furthest} onStepClick={goToStep} />
                 </div>
 
-                <div className={styles.cardPadded}>
-                    {currentKey === 'type' && (
-                        <div className={styles.stack} style={{ gap: '1.5rem' }}>
-                            <div className={styles.stack}>
-                                <StepHeading title={t('wizardTypeKindHeading')} subtitle={t('wizardTypeKindSubtitle')} />
-                                <TileGroup label={t('wizardTypeKindHeading')} kind="kind">
-                                    {masterTypes.length > 0 && (
-                                        <TypeTile
-                                            large
-                                            icon="database"
-                                            selected={importKind === 'master'}
-                                            title={t('importKindMaster')}
-                                            description={t('importKindMasterDescription')}
-                                            onSelect={() => changeKind('master')}
-                                        />
-                                    )}
-                                    {hasProductType && (
-                                        <TypeTile
-                                            large
-                                            icon="product"
-                                            selected={importKind === 'product'}
-                                            title={t('importKindProduct')}
-                                            description={t('importKindProductDescription')}
-                                            onSelect={() => changeKind('product')}
-                                        />
-                                    )}
-                                </TileGroup>
-                            </div>
-
-                            {importKind === 'master' && masterTypes.length > 0 && (
+                <div className={importKind === 'product' ? styles.withTips : undefined}>
+                    <div className={styles.cardPadded}>
+                        {currentKey === 'type' && (
+                            <div className={styles.stack} style={{ gap: '1.5rem' }}>
                                 <div className={styles.stack}>
-                                    <StepHeading title={t('wizardMasterTypeHeading')} subtitle={t('wizardMasterTypeSubtitle')} />
-                                    {masterSections.map((section) => (
-                                        <section key={section.key} className={styles.tileSection}>
-                                            <Title level="H5" size="H6" wrappingType="Normal" className={styles.tileSectionTitle}>
-                                                {t('masterGroup' + section.key)}
-                                            </Title>
-                                            <TileGroup label={t('masterGroup' + section.key)}>
-                                                {section.types.map((type) => (
-                                                    <TypeTile
-                                                        key={type}
-                                                        icon={TYPE_ICONS[type] ?? 'database'}
-                                                        selected={data.type === type}
-                                                        title={typeLabel(type)}
-                                                        description={typeDescription(type)}
-                                                        onSelect={() => changeType(type)}
-                                                    />
-                                                ))}
-                                            </TileGroup>
-                                        </section>
-                                    ))}
+                                    <StepHeading title={t('wizardTypeKindHeading')} subtitle={t('wizardTypeKindSubtitle')} />
+                                    <TileGroup label={t('wizardTypeKindHeading')} kind="kind">
+                                        {masterTypes.length > 0 && (
+                                            <TypeTile
+                                                large
+                                                icon="database"
+                                                selected={importKind === 'master'}
+                                                title={t('importKindMaster')}
+                                                description={t('importKindMasterDescription')}
+                                                onSelect={() => changeKind('master')}
+                                            />
+                                        )}
+                                        {hasProductType && (
+                                            <TypeTile
+                                                large
+                                                icon="product"
+                                                selected={importKind === 'product'}
+                                                title={t('importKindProduct')}
+                                                description={t('importKindProductDescription')}
+                                                onSelect={() => changeKind('product')}
+                                            />
+                                        )}
+                                    </TileGroup>
                                 </div>
-                            )}
-                        </div>
-                    )}
 
-                    {currentKey === 'language' && (
-                        <div className={styles.stack}>
-                            <StepHeading title={t('wizardLanguageHeading')} subtitle={t('wizardLanguageSubtitle')} />
-                            <FioriField label={t('sourceLocaleLabel')} htmlFor="import-source-locale" hint={t('sourceLocaleHelp')} fullWidth>
-                                <Select
-                                    id="import-source-locale"
-                                    className={styles.fullWidth}
-                                    value={data.source_locale}
-                                    onChange={(e) => setData('source_locale', e.detail.selectedOption.value ?? data.source_locale)}
-                                >
-                                    {locales.map((l) => (
-                                        <Option key={l.code} value={l.code}>
-                                            {l.display_name ?? l.code}
-                                        </Option>
-                                    ))}
-                                </Select>
-                            </FioriField>
-                        </div>
-                    )}
-
-                    {currentKey === 'family' && (
-                        <div className={styles.stack}>
-                            <StepHeading title={t('wizardFamilyHeading')} subtitle={t('wizardFamilySubtitle')} />
-
-                            <div className={cx(styles.responsiveRow, styles.responsiveRowMd)} style={{ gap: '0.75rem' }} role="radiogroup">
-                                {scopeModes.map((mode) => (
-                                    <ChoiceCard
-                                        key={mode.value}
-                                        name="import-scope-mode"
-                                        selected={scopeMode === mode.value}
-                                        title={mode.title}
-                                        description={mode.description}
-                                        onSelect={() => changeScopeMode(mode.value)}
-                                    />
-                                ))}
-                            </div>
-
-                            {scopeMode === 'family' && (
-                                <div>
-                                    {familyOptionsError && (
-                                        <FioriMessageStrip severity="error" style={{ marginBottom: '1rem' }}>
-                                            {t('familyListLoadError')}
-                                        </FioriMessageStrip>
-                                    )}
-                                    <FioriField label={t('familyPickerLabel')} htmlFor="import-family-picker" fullWidth>
-                                        <MultiComboBox
-                                            showSelectAll
-                                            id="import-family-picker"
-                                            className={styles.fullWidth}
-                                            loading={familyOptionsLoading}
-                                            placeholder={selectedFamilies.length === 0 ? t('familyPickerPlaceholder') : undefined}
-                                            selectedValues={selectedFamilies.map((f) => f.code)}
-                                            onSelectionChange={(e) => {
-                                                const codes = new Set(e.detail.items.map((item) => item.value));
-                                                selectFamilies(familyOptions.filter((option) => codes.has(option.code)));
-                                            }}
-                                        >
-                                            {familyOptions.map((option) => (
-                                                <MultiComboBoxItem
-                                                    key={option.code}
-                                                    value={option.code}
-                                                    text={`${option.name} (${option.code})`}
-                                                    additionalText={t('familyGroupsCount', { count: option.groups_count })}
+                                {importKind === 'product' && hasProductType && (
+                                    <div className={styles.stack}>
+                                        <StepHeading title={t('productModeHeading')} subtitle={t('productModeSubtitle')} />
+                                        <TileGroup label={t('productModeHeading')}>
+                                            {basicFamily && (
+                                                <TypeTile
+                                                    icon="document"
+                                                    selected={productMode === 'simple'}
+                                                    title={t('productModeSimple')}
+                                                    description={t('productModeSimpleDescription', {
+                                                        family: basicFamily.name,
+                                                        count: basicFamily.attributes,
+                                                    })}
+                                                    onSelect={() => changeProductMode('simple')}
                                                 />
-                                            ))}
-                                        </MultiComboBox>
-                                    </FioriField>
-                                    {selectedFamilies.length === 0 ? (
-                                        <div className={styles.warningText} style={{ marginTop: '0.5rem' }}>
-                                            {t('selectFamilyFirst')}
+                                            )}
+                                            <TypeTile
+                                                icon="detail-view"
+                                                selected={productMode === 'detailed'}
+                                                title={t('productModeDetailed')}
+                                                description={t('productModeDetailedDescription')}
+                                                onSelect={() => changeProductMode('detailed')}
+                                            />
+                                        </TileGroup>
+                                    </div>
+                                )}
+
+                                {importKind === 'master' && masterTypes.length > 0 && (
+                                    <div className={styles.stack}>
+                                        <StepHeading title={t('wizardMasterTypeHeading')} subtitle={t('wizardMasterTypeSubtitle')} />
+                                        {masterSections.map((section) => (
+                                            <section key={section.key} className={styles.tileSection}>
+                                                <Title level="H5" size="H6" wrappingType="Normal" className={styles.tileSectionTitle}>
+                                                    {t('masterGroup' + section.key)}
+                                                </Title>
+                                                <TileGroup label={t('masterGroup' + section.key)}>
+                                                    {section.types.map((type) => (
+                                                        <TypeTile
+                                                            key={type}
+                                                            icon={TYPE_ICONS[type] ?? 'database'}
+                                                            selected={data.type === type}
+                                                            title={typeLabel(type)}
+                                                            description={typeDescription(type)}
+                                                            onSelect={() => changeType(type)}
+                                                        />
+                                                    ))}
+                                                </TileGroup>
+                                            </section>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {currentKey === 'language' && (
+                            <div className={styles.stack}>
+                                <StepHeading title={t('wizardLanguageHeading')} subtitle={t('wizardLanguageSubtitle')} />
+                                <FioriField label={t('sourceLocaleLabel')} htmlFor="import-source-locale" hint={t('sourceLocaleHelp')} fullWidth>
+                                    <Select
+                                        id="import-source-locale"
+                                        className={styles.fullWidth}
+                                        value={data.source_locale}
+                                        onChange={(e) => setData('source_locale', e.detail.selectedOption.value ?? data.source_locale)}
+                                    >
+                                        {locales.map((l) => (
+                                            <Option key={l.code} value={l.code}>
+                                                {l.display_name ?? l.code}
+                                            </Option>
+                                        ))}
+                                    </Select>
+                                </FioriField>
+                            </div>
+                        )}
+
+                        {currentKey === 'family' && (
+                            <div className={styles.stack}>
+                                <StepHeading title={t('wizardFamilyHeading')} subtitle={t('wizardFamilySubtitle')} />
+
+                                {categoryTreeError && <FioriMessageStrip severity="error">{t('categoryTreeLoadError')}</FioriMessageStrip>}
+
+                                <StackedField label={t('categoryStepProductGroupLabel')} htmlFor="import-group">
+                                    {categoryTreeLoading ? (
+                                        <div className={styles.row} style={{ gap: '0.5rem' }}>
+                                            <BusyIndicator active delay={0} size="S" />
+                                            <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('previewLoading')}</Text>
                                         </div>
                                     ) : (
-                                        <span className={styles.hint}>{t('scopeModeFamilyHelp')}</span>
+                                        <ProductGroupMultiPicker
+                                            tree={categoryTree}
+                                            value={groupIds}
+                                            onChange={setGroupIds}
+                                            title={t('selectProductGroupDialogTitle')}
+                                            placeholder={t('selectProductGroupPlaceholder')}
+                                        />
                                     )}
-                                </div>
-                            )}
+                                </StackedField>
 
-                            {scopeMode === 'all' && <FioriMessageStrip severity="information">{t('scopeModeAllInfo')}</FioriMessageStrip>}
-
-                            {scopeMode === 'group' && categoryTreeError && (
-                                <FioriMessageStrip severity="error">{t('categoryTreeLoadError')}</FioriMessageStrip>
-                            )}
-
-                            {scopeMode === 'group' && (
-                                <>
-                                    <StackedField label={t('categoryStepProductGroupLabel')} htmlFor="import-group">
-                                        {categoryTreeLoading ? (
-                                            <div className={styles.row} style={{ gap: '0.5rem' }}>
-                                                <BusyIndicator active delay={0} size="S" />
-                                                <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('previewLoading')}</Text>
-                                            </div>
-                                        ) : (
-                                            <ProductGroupMultiPicker
-                                                tree={categoryTree}
-                                                value={groupIds}
-                                                onChange={setGroupIds}
-                                                title={t('selectProductGroupDialogTitle')}
-                                                placeholder={t('selectProductGroupPlaceholder')}
-                                            />
-                                        )}
-                                    </StackedField>
-
-                                    <div>
-                                        <span className={styles.subHeading} style={{ marginBottom: '0.25rem' }}>
-                                            {t('resolvedFamiliesLabel')}
-                                        </span>
-                                        {familiesLoading ? (
-                                            <div className={styles.row} style={{ gap: '0.5rem' }}>
-                                                <BusyIndicator active delay={0} size="S" />
-                                                <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('previewLoading')}</Text>
-                                            </div>
-                                        ) : groupIds.length === 0 ? (
-                                            <div className={styles.warningText}>{t('selectProductGroupFirst')}</div>
-                                        ) : resolvedFamilies.length === 0 ? (
-                                            <div className={styles.mutedItalic}>{t('noFamilyBoundToProductGroup')}</div>
-                                        ) : (
-                                            <div className={styles.row}>
-                                                {resolvedFamilies.slice(0, 20).map((f) => (
-                                                    <Tag key={f.code} design="Information" hideStateIcon>
-                                                        {`${f.name} (${f.code})`}
-                                                    </Tag>
-                                                ))}
-                                                {resolvedFamilies.length > 20 && (
-                                                    <Text style={{ color: 'var(--sapContent_LabelColor)' }}>+{resolvedFamilies.length - 20}</Text>
-                                                )}
-                                            </div>
-                                        )}
-                                        <span className={styles.hint}>{t('wizardFamilyHelp')}</span>
-                                    </div>
-                                </>
-                            )}
-                        </div>
-                    )}
-
-                    {currentKey === 'review' && (
-                        <div className={styles.stack} style={{ gap: '1.25rem' }}>
-                            <StepHeading title={t('wizardReviewHeading')} subtitle={t('wizardReviewSubtitle')} />
-
-                            {schemaLoading && !schema ? (
-                                <div className={styles.row} style={{ gap: '0.5rem' }}>
-                                    <BusyIndicator active delay={0} size="S" />
-                                    <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('previewLoading')}</Text>
-                                </div>
-                            ) : (
-                                <>
-                                    <div>
-                                        <span className={styles.subHeading}>{t('wizardRequiredAttributes')}</span>
-                                        {requiredCodes.length === 0 ? (
-                                            <span className={styles.secondaryText}>{t('wizardNoRequired')}</span>
-                                        ) : (
-                                            <div className={styles.row}>
-                                                {requiredCodes.map((code) => (
-                                                    <Tag key={code} design="Information" hideStateIcon>
-                                                        {labelFor(code)}
-                                                    </Tag>
-                                                ))}
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    {schema && schema.columns.length > 0 && (
-                                        <div>
-                                            <span className={styles.subHeading}>{t('wizardAllColumns')}</span>
-                                            <div className={styles.row}>
-                                                {schema.columns.map((code) => (
-                                                    <Tag key={code} design={requiredCodes.includes(code) ? 'Information' : 'Neutral'} hideStateIcon>
-                                                        {labelFor(code)}
-                                                    </Tag>
-                                                ))}
-                                            </div>
+                                <div>
+                                    <span className={styles.subHeading} style={{ marginBottom: '0.25rem' }}>
+                                        {t('resolvedFamiliesLabel')}
+                                    </span>
+                                    {familiesLoading ? (
+                                        <div className={styles.row} style={{ gap: '0.5rem' }}>
+                                            <BusyIndicator active delay={0} size="S" />
+                                            <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('previewLoading')}</Text>
+                                        </div>
+                                    ) : groupIds.length === 0 ? (
+                                        <div className={styles.warningText}>{t('selectProductGroupFirst')}</div>
+                                    ) : resolvedFamilies.length === 0 ? (
+                                        <div className={styles.mutedItalic}>{t('noFamilyBoundToProductGroup')}</div>
+                                    ) : (
+                                        <div className={styles.row}>
+                                            {resolvedFamilies.slice(0, 20).map((f) => (
+                                                <Tag key={f.code} design="Information" hideStateIcon>
+                                                    {`${f.name} (${f.code})`}
+                                                </Tag>
+                                            ))}
+                                            {resolvedFamilies.length > 20 && (
+                                                <Text style={{ color: 'var(--sapContent_LabelColor)' }}>+{resolvedFamilies.length - 20}</Text>
+                                            )}
                                         </div>
                                     )}
+                                    <span className={styles.hint}>{t('wizardFamilyHelp')}</span>
+                                </div>
+                            </div>
+                        )}
 
-                                    {schema && schema.sample.columns.length > 0 && (
+                        {currentKey === 'review' && (
+                            <div className={styles.stack} style={{ gap: '1.25rem' }}>
+                                <StepHeading title={t('wizardReviewHeading')} subtitle={t('wizardReviewSubtitle')} />
+
+                                {schemaLoading && !schema ? (
+                                    <div className={styles.row} style={{ gap: '0.5rem' }}>
+                                        <BusyIndicator active delay={0} size="S" />
+                                        <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{t('previewLoading')}</Text>
+                                    </div>
+                                ) : (
+                                    <>
                                         <div>
-                                            <span className={styles.subHeading}>{t('filePreview')}</span>
-                                            {/* overflowMode Scroll (not Popin) — a file can have dozens of columns; scroll sideways like a spreadsheet */}
-                                            <Table
-                                                className={styles.sampleTable}
-                                                overflowMode="Scroll"
-                                                headerRow={
-                                                    <TableHeaderRow>
-                                                        {schema.sample.columns.map((col) => (
-                                                            <TableHeaderCell key={col} minWidth="8rem" width={sampleWidths[col]}>
-                                                                {col}
-                                                                <ColumnResizer onResize={(width, done) => setSampleWidth(col, width, done)} />
-                                                            </TableHeaderCell>
-                                                        ))}
-                                                    </TableHeaderRow>
+                                            <span className={styles.subHeading}>{t('wizardRequiredAttributes')}</span>
+                                            {requiredCodes.length === 0 ? (
+                                                <span className={styles.secondaryText}>{t('wizardNoRequired')}</span>
+                                            ) : (
+                                                <div className={styles.row}>
+                                                    {requiredCodes.map((code) => (
+                                                        <Tag key={code} design="Information" hideStateIcon>
+                                                            {labelFor(code)}
+                                                        </Tag>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {schema && schema.columns.length > 0 && (
+                                            <div>
+                                                <span className={styles.subHeading}>{t('wizardAllColumns')}</span>
+                                                <div className={styles.row}>
+                                                    {schema.columns.map((code) => (
+                                                        <Tag
+                                                            key={code}
+                                                            design={requiredCodes.includes(code) ? 'Information' : 'Neutral'}
+                                                            hideStateIcon
+                                                        >
+                                                            {labelFor(code)}
+                                                        </Tag>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {schema && schema.sample.columns.length > 0 && (
+                                            <div>
+                                                <span className={styles.subHeading}>{t('filePreview')}</span>
+                                                {/* overflowMode Scroll (not Popin) — a file can have dozens of columns; scroll sideways like a spreadsheet */}
+                                                <Table
+                                                    className={styles.sampleTable}
+                                                    overflowMode="Scroll"
+                                                    headerRow={
+                                                        <TableHeaderRow>
+                                                            {schema.sample.columns.map((col) => (
+                                                                <TableHeaderCell key={col} minWidth="8rem" width={sampleWidths[col]}>
+                                                                    {col}
+                                                                    <ColumnResizer onResize={(width, done) => setSampleWidth(col, width, done)} />
+                                                                </TableHeaderCell>
+                                                            ))}
+                                                        </TableHeaderRow>
+                                                    }
+                                                >
+                                                    {schema.sample.rows.slice(0, 5).map((row, i) => (
+                                                        <TableRow key={i} rowKey={String(i)}>
+                                                            {schema.sample.columns.map((col) => (
+                                                                <TableCell key={col}>{row[col] ?? ''}</TableCell>
+                                                            ))}
+                                                        </TableRow>
+                                                    ))}
+                                                </Table>
+                                            </div>
+                                        )}
+
+                                        <div className={styles.actions}>
+                                            <Button
+                                                id="import-create-sample-menu-opener"
+                                                icon="download"
+                                                endIcon="slim-arrow-down"
+                                                onClick={() => setSampleMenuOpen((open) => !open)}
+                                            >
+                                                {t('downloadSample')}
+                                            </Button>
+                                            <Menu
+                                                opener="import-create-sample-menu-opener"
+                                                open={sampleMenuOpen}
+                                                onClose={() => setSampleMenuOpen(false)}
+                                                onItemClick={(e) => {
+                                                    const item = e.detail.item as HTMLElement;
+                                                    const format = item.dataset.format === 'xlsx' ? 'xlsx' : 'csv';
+                                                    setSampleMenuOpen(false);
+                                                    if (item.dataset.withData !== '1') downloadFile(sampleHref(format));
+                                                    else if (isProducts) queueSampleWithData(format);
+                                                    else downloadFile(sampleHref(format, true));
+                                                }}
+                                            >
+                                                {canSampleWithData && (
+                                                    <>
+                                                        <MenuItem
+                                                            icon="download"
+                                                            text={`${sampleWithDataLabel} · CSV`}
+                                                            data-format="csv"
+                                                            data-with-data="1"
+                                                        />
+                                                        <MenuItem
+                                                            icon="download"
+                                                            text={`${sampleWithDataLabel} · XLSX`}
+                                                            data-format="xlsx"
+                                                            data-with-data="1"
+                                                        />
+                                                        <MenuSeparator />
+                                                    </>
+                                                )}
+                                                <MenuItem text={`${t('sampleBlank')} · CSV`} data-format="csv" />
+                                                <MenuItem text={`${t('sampleBlank')} · XLSX`} data-format="xlsx" />
+                                            </Menu>
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+                        )}
+
+                        {currentKey === 'upload' && (
+                            <div className={styles.stack} style={{ gap: '1.25rem' }}>
+                                <StepHeading title={t('wizardUploadHeading')} subtitle={t('wizardUploadSubtitle')} />
+
+                                <FioriFileUploader
+                                    files={data.file ? [data.file] : []}
+                                    onFilesChange={(files) => {
+                                        const next = files[0] ?? null;
+                                        setData('file', next);
+                                        if (next) {
+                                            const ext = next.name.toLowerCase().split('.').pop();
+                                            setData('file_format', ext === 'xlsx' ? 'xlsx' : ext === 'xls' ? 'xls' : 'csv');
+                                        }
+                                    }}
+                                    placeholder={t('chooseFile')}
+                                    accept=".csv,.xls,.xlsx"
+                                    error={errors.file}
+                                />
+
+                                <ImportPreflight
+                                    file={data.file}
+                                    fileFormat={data.file_format}
+                                    fieldSeparator={data.field_separator}
+                                    schema={schema}
+                                />
+
+                                <Panel
+                                    headerText={t('wizardAdvancedOptions')}
+                                    collapsed={!advancedOpen}
+                                    onToggle={() => setAdvancedOpen((open) => !open)}
+                                    style={{
+                                        border: '1px solid var(--sapGroup_ContentBorderColor)',
+                                        borderRadius: 'var(--sapElement_BorderCornerRadius)',
+                                        overflow: 'hidden',
+                                    }}
+                                >
+                                    <div className={styles.stack} style={{ gap: '0.875rem', padding: '0.5rem 0' }}>
+                                        <FioriField label={t('action')} htmlFor="import-action">
+                                            <Select
+                                                id="import-action"
+                                                className={styles.fullWidth}
+                                                value={data.action}
+                                                onChange={(e) => setData('action', e.detail.selectedOption.value ?? data.action)}
+                                            >
+                                                <Option value="create_update">{t('actionCreateUpdate')}</Option>
+                                                <Option value="delete">{t('actionDelete')}</Option>
+                                            </Select>
+                                        </FioriField>
+
+                                        <FioriField label={t('validationStrategy')} htmlFor="import-validation">
+                                            <Select
+                                                id="import-validation"
+                                                className={styles.fullWidth}
+                                                value={data.validation_strategy}
+                                                onChange={(e) =>
+                                                    setData('validation_strategy', e.detail.selectedOption.value ?? data.validation_strategy)
                                                 }
                                             >
-                                                {schema.sample.rows.slice(0, 5).map((row, i) => (
-                                                    <TableRow key={i} rowKey={String(i)}>
-                                                        {schema.sample.columns.map((col) => (
-                                                            <TableCell key={col}>{row[col] ?? ''}</TableCell>
-                                                        ))}
-                                                    </TableRow>
-                                                ))}
-                                            </Table>
-                                        </div>
-                                    )}
-
-                                    <div className={styles.actions}>
-                                        <Button
-                                            id="import-create-sample-menu-opener"
-                                            icon="download"
-                                            endIcon="slim-arrow-down"
-                                            onClick={() => setSampleMenuOpen((open) => !open)}
-                                        >
-                                            {t('downloadSample')}
-                                        </Button>
-                                        <Menu
-                                            opener="import-create-sample-menu-opener"
-                                            open={sampleMenuOpen}
-                                            onClose={() => setSampleMenuOpen(false)}
-                                            onItemClick={(e) => {
-                                                const item = e.detail.item as HTMLElement;
-                                                const format = item.dataset.format === 'xlsx' ? 'xlsx' : 'csv';
-                                                setSampleMenuOpen(false);
-                                                if (item.dataset.withData !== '1') downloadFile(sampleHref(format));
-                                                else if (isProducts) queueSampleWithData(format);
-                                                else downloadFile(sampleHref(format, true));
-                                            }}
-                                        >
-                                            {canSampleWithData && (
-                                                <>
-                                                    <MenuItem
-                                                        icon="download"
-                                                        text={`${sampleWithDataLabel} · CSV`}
-                                                        data-format="csv"
-                                                        data-with-data="1"
-                                                    />
-                                                    <MenuItem
-                                                        icon="download"
-                                                        text={`${sampleWithDataLabel} · XLSX`}
-                                                        data-format="xlsx"
-                                                        data-with-data="1"
-                                                    />
-                                                    <MenuSeparator />
-                                                </>
-                                            )}
-                                            <MenuItem text={`${t('sampleBlank')} · CSV`} data-format="csv" />
-                                            <MenuItem text={`${t('sampleBlank')} · XLSX`} data-format="xlsx" />
-                                        </Menu>
-                                    </div>
-                                </>
-                            )}
-                        </div>
-                    )}
-
-                    {currentKey === 'upload' && (
-                        <div className={styles.stack} style={{ gap: '1.25rem' }}>
-                            <StepHeading title={t('wizardUploadHeading')} subtitle={t('wizardUploadSubtitle')} />
-
-                            <FioriFileUploader
-                                files={data.file ? [data.file] : []}
-                                onFilesChange={(files) => {
-                                    const next = files[0] ?? null;
-                                    setData('file', next);
-                                    if (next) {
-                                        const ext = next.name.toLowerCase().split('.').pop();
-                                        setData('file_format', ext === 'xlsx' ? 'xlsx' : ext === 'xls' ? 'xls' : 'csv');
-                                    }
-                                }}
-                                placeholder={t('chooseFile')}
-                                accept=".csv,.xls,.xlsx"
-                                error={errors.file}
-                            />
-
-                            <ImportPreflight file={data.file} fileFormat={data.file_format} fieldSeparator={data.field_separator} schema={schema} />
-
-                            <Panel
-                                headerText={t('wizardAdvancedOptions')}
-                                collapsed={!advancedOpen}
-                                onToggle={() => setAdvancedOpen((open) => !open)}
-                                style={{
-                                    border: '1px solid var(--sapGroup_ContentBorderColor)',
-                                    borderRadius: 'var(--sapElement_BorderCornerRadius)',
-                                    overflow: 'hidden',
-                                }}
-                            >
-                                <div className={styles.stack} style={{ gap: '0.875rem', padding: '0.5rem 0' }}>
-                                    <FioriField label={t('action')} htmlFor="import-action">
-                                        <Select
-                                            id="import-action"
-                                            className={styles.fullWidth}
-                                            value={data.action}
-                                            onChange={(e) => setData('action', e.detail.selectedOption.value ?? data.action)}
-                                        >
-                                            <Option value="create_update">{t('actionCreateUpdate')}</Option>
-                                            <Option value="delete">{t('actionDelete')}</Option>
-                                        </Select>
-                                    </FioriField>
-
-                                    <FioriField label={t('validationStrategy')} htmlFor="import-validation">
-                                        <Select
-                                            id="import-validation"
-                                            className={styles.fullWidth}
-                                            value={data.validation_strategy}
-                                            onChange={(e) =>
-                                                setData('validation_strategy', e.detail.selectedOption.value ?? data.validation_strategy)
-                                            }
-                                        >
-                                            <Option value="skip_errors">{t('validationStrategySkip')}</Option>
-                                            <Option value="stop_on_errors">{t('validationStrategyStop')}</Option>
-                                        </Select>
-                                    </FioriField>
-
-                                    {isProducts && (
-                                        <FioriField label={t('aiTranslate')} htmlFor="import-ai-translate" hint={t('aiTranslateHelp')}>
-                                            <CheckBox
-                                                id="import-ai-translate"
-                                                accessibleName={t('aiTranslate')}
-                                                checked={data.ai_translate}
-                                                onChange={(e) => setData('ai_translate', e.target.checked)}
-                                            />
+                                                <Option value="skip_errors">{t('validationStrategySkip')}</Option>
+                                                <Option value="stop_on_errors">{t('validationStrategyStop')}</Option>
+                                            </Select>
                                         </FioriField>
-                                    )}
 
-                                    <FioriField
-                                        label={t('allowedErrors')}
-                                        htmlFor="import-allowed-errors"
-                                        valueState={valueStateOf(errorFor('allowed_errors'))}
-                                        message={errorFor('allowed_errors')}
-                                    >
-                                        <Input
-                                            id="import-allowed-errors"
-                                            type="Number"
-                                            className={styles.fullWidth}
-                                            value={String(data.allowed_errors)}
-                                            valueState={ui5ValueState(valueStateOf(errorFor('allowed_errors')))}
-                                            onInput={(e) => setData('allowed_errors', Number(e.target.value))}
-                                        />
-                                    </FioriField>
+                                        {isProducts && (
+                                            <FioriField label={t('aiTranslate')} htmlFor="import-ai-translate" hint={t('aiTranslateHelp')}>
+                                                <CheckBox
+                                                    id="import-ai-translate"
+                                                    accessibleName={t('aiTranslate')}
+                                                    checked={data.ai_translate}
+                                                    onChange={(e) => setData('ai_translate', e.target.checked)}
+                                                />
+                                            </FioriField>
+                                        )}
 
-                                    <FioriField label={t('fileFormat')} htmlFor="import-format">
-                                        <Select
-                                            id="import-format"
-                                            className={styles.fullWidth}
-                                            value={data.file_format}
-                                            onChange={(e) => setData('file_format', e.detail.selectedOption.value ?? data.file_format)}
-                                        >
-                                            <Option value="csv">CSV</Option>
-                                            <Option value="xls">XLS</Option>
-                                            <Option value="xlsx">XLSX</Option>
-                                        </Select>
-                                    </FioriField>
-
-                                    <FioriField
-                                        label={t('fieldSeparator')}
-                                        htmlFor="import-field-separator"
-                                        valueState={valueStateOf(errorFor('field_separator'))}
-                                        message={errorFor('field_separator')}
-                                    >
-                                        <Input
-                                            id="import-field-separator"
-                                            className={styles.fullWidth}
-                                            value={data.field_separator}
-                                            valueState={ui5ValueState(valueStateOf(errorFor('field_separator')))}
-                                            onInput={(e) => setData('field_separator', e.target.value)}
-                                        />
-                                    </FioriField>
-
-                                    {isProducts && (
                                         <FioriField
-                                            label={t('imageDirectoryPath')}
-                                            htmlFor="import-image-dir"
-                                            valueState={valueStateOf(errorFor('image_directory_path'))}
-                                            message={errorFor('image_directory_path')}
+                                            label={t('allowedErrors')}
+                                            htmlFor="import-allowed-errors"
+                                            valueState={valueStateOf(errorFor('allowed_errors'))}
+                                            message={errorFor('allowed_errors')}
                                         >
                                             <Input
-                                                id="import-image-dir"
+                                                id="import-allowed-errors"
+                                                type="Number"
                                                 className={styles.fullWidth}
-                                                value={data.image_directory_path}
-                                                valueState={ui5ValueState(valueStateOf(errorFor('image_directory_path')))}
-                                                onInput={(e) => setData('image_directory_path', e.target.value)}
+                                                value={String(data.allowed_errors)}
+                                                valueState={ui5ValueState(valueStateOf(errorFor('allowed_errors')))}
+                                                onInput={(e) => setData('allowed_errors', Number(e.target.value))}
                                             />
                                         </FioriField>
-                                    )}
-                                </div>
-                            </Panel>
-                        </div>
-                    )}
 
-                    <FioriFormErrorSummary errors={errors} message={tCatalog('correctHighlightedFields')} style={{ marginTop: '1rem' }} />
+                                        <FioriField label={t('fileFormat')} htmlFor="import-format">
+                                            <Select
+                                                id="import-format"
+                                                className={styles.fullWidth}
+                                                value={data.file_format}
+                                                onChange={(e) => setData('file_format', e.detail.selectedOption.value ?? data.file_format)}
+                                            >
+                                                <Option value="csv">CSV</Option>
+                                                <Option value="xls">XLS</Option>
+                                                <Option value="xlsx">XLSX</Option>
+                                            </Select>
+                                        </FioriField>
 
-                    <div className={styles.footerNav}>
-                        <Button icon="nav-back" onClick={goBack} disabled={activeStep === 0}>
-                            {tCatalog('back')}
-                        </Button>
+                                        <FioriField
+                                            label={t('fieldSeparator')}
+                                            htmlFor="import-field-separator"
+                                            valueState={valueStateOf(errorFor('field_separator'))}
+                                            message={errorFor('field_separator')}
+                                        >
+                                            <Input
+                                                id="import-field-separator"
+                                                className={styles.fullWidth}
+                                                value={data.field_separator}
+                                                valueState={ui5ValueState(valueStateOf(errorFor('field_separator')))}
+                                                onInput={(e) => setData('field_separator', e.target.value)}
+                                            />
+                                        </FioriField>
 
-                        {isLastStep ? (
-                            <div className={styles.actions}>
-                                <Button
-                                    icon="save"
-                                    disabled={processing || !data.file}
-                                    loading={activeAction === 'save'}
-                                    loadingDelay={0}
-                                    onClick={() => submitForm(false)}
-                                >
-                                    {activeAction === 'save' ? tCatalog('saving') : tCatalog('save')}
-                                </Button>
-                                <Button
-                                    design="Emphasized"
-                                    icon="play"
-                                    disabled={processing || !data.file}
-                                    loading={activeAction === 'run'}
-                                    loadingDelay={0}
-                                    onClick={() => submitForm(true)}
-                                >
-                                    {t('importNow')}
-                                </Button>
+                                        {isProducts && (
+                                            <FioriField
+                                                label={t('imageDirectoryPath')}
+                                                htmlFor="import-image-dir"
+                                                valueState={valueStateOf(errorFor('image_directory_path'))}
+                                                message={errorFor('image_directory_path')}
+                                            >
+                                                <Input
+                                                    id="import-image-dir"
+                                                    className={styles.fullWidth}
+                                                    value={data.image_directory_path}
+                                                    valueState={ui5ValueState(valueStateOf(errorFor('image_directory_path')))}
+                                                    onInput={(e) => setData('image_directory_path', e.target.value)}
+                                                />
+                                            </FioriField>
+                                        )}
+                                    </div>
+                                </Panel>
                             </div>
-                        ) : (
-                            <Button design="Emphasized" endIcon="navigation-right-arrow" onClick={goNext} disabled={nextDisabled}>
-                                {t('wizardNext')}
-                            </Button>
                         )}
+
+                        <FioriFormErrorSummary errors={errors} message={tCatalog('correctHighlightedFields')} style={{ marginTop: '1rem' }} />
+
+                        <div className={styles.footerNav}>
+                            <Button icon="nav-back" onClick={goBack} disabled={activeStep === 0}>
+                                {tCatalog('back')}
+                            </Button>
+
+                            {isLastStep ? (
+                                <div className={styles.actions}>
+                                    <Button
+                                        icon="save"
+                                        disabled={processing || !data.file}
+                                        loading={activeAction === 'save'}
+                                        loadingDelay={0}
+                                        onClick={() => submitForm(false)}
+                                    >
+                                        {activeAction === 'save' ? tCatalog('saving') : tCatalog('save')}
+                                    </Button>
+                                    <Button
+                                        design="Emphasized"
+                                        icon="play"
+                                        disabled={processing || !data.file}
+                                        loading={activeAction === 'run'}
+                                        loadingDelay={0}
+                                        onClick={() => submitForm(true)}
+                                    >
+                                        {t('importNow')}
+                                    </Button>
+                                </div>
+                            ) : (
+                                <Button design="Emphasized" endIcon="navigation-right-arrow" onClick={goNext} disabled={nextDisabled}>
+                                    {t('wizardNext')}
+                                </Button>
+                            )}
+                        </div>
                     </div>
+                    {importKind === 'product' && <ImportTips className={styles.tips} />}
                 </div>
             </form>
         </AppLayout>

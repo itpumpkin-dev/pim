@@ -21,6 +21,7 @@ class ImportConfig extends Model
         'ai_translate',
         'source_locale',
         'family_code',
+        'use_basic_family',
         'allowed_errors',
         'image_directory_path',
         'source_file_path',
@@ -34,6 +35,7 @@ class ImportConfig extends Model
         return [
             'allowed_errors' => 'integer',
             'ai_translate' => 'boolean',
+            'use_basic_family' => 'boolean',
         ];
     }
 

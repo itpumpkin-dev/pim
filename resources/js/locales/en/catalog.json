@@ -1123,6 +1123,7 @@
         "search": "Search product groups or attribute families",
         "productGroup": "Product Group",
         "families": "Bound Attribute Families (in order)",
+        "familyCodes": "Attribute family codes",
         "allFamilies": "All attribute families",
         "empty": "No product group has attribute families bound yet",
         "confirmDelete": "Remove all attribute families from product group \"{{name}}\"? The product group and product data are kept, but the product edit page for this group will no longer show these families' fields.",
@@ -1508,5 +1509,12 @@
     "mxShopeeStatus_REVIEWING": "Under review",
     "mxShopeeCategoryHint": "A Shopee category and its sub-categories — empty = all (filtered after fetching, so large shops take longer).",
     "mxShopeeSearchHint": "Words in the product name, or the parent SKU (searched by Shopee)",
-    "mxCategoryType": "All — type to search"
+    "mxCategoryType": "All — type to search",
+    "importBasicTitle": "Family of the simple product import",
+    "importBasicMarked": "This family is the basic one: the simple product import (saved ones included) uses its fields",
+    "importBasicCurrentMarked": "The simple import now uses \"{{name}}\", set as the basic family; use this family instead",
+    "importBasicCurrentAuto": "No basic family is set: the simple import uses \"{{name}}\" (the family most product groups are bound to)",
+    "importBasicNone": "No family for the simple import yet",
+    "importBasicMark": "Use for the simple product import",
+    "importBasicUnmark": "Stop using as the basic family"
 }

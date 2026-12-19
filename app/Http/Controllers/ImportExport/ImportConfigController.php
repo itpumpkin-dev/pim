@@ -13,8 +13,10 @@ use App\Models\JobTracker;
 use App\Models\Locale;
 use App\Services\CodeGenerator;
 use App\Services\CodeRenameGuard;
+use App\Services\ImportExport\BasicImportFamily;
 use App\Services\ImportExport\ErpCategoryConverter;
 use App\Services\ImportExport\ImportExportRegistry;
+use App\Services\ImportExport\ProductImportTemplate;
 use App\Services\ImportExport\SampleTemplateBuilder;
 use App\Services\ImportExport\SpreadsheetWriter;
 use Illuminate\Http\JsonResponse;
@@ -86,6 +88,8 @@ class ImportConfigController extends Controller
                 ->values(),
             'requiredColumnsByType' => $this->requiredColumnsByType(),
             'columnLabelsByType' => $this->columnLabelsByType(),
+            // "แบบง่าย": the basic family's columns, no category to pick (BasicImportFamily)
+            'basicFamily' => BasicImportFamily::summary(),
         ]);
     }
 
@@ -205,6 +209,11 @@ class ImportConfigController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $validated = $this->validateConfig($request);
+        // a simple products import follows the basic family whenever it runs (BasicImportFamily::familyCodeFor())
+        $validated['use_basic_family'] = $validated['type'] === 'products' && $request->boolean('use_basic_family');
+        if ($validated['use_basic_family']) {
+            $validated['family_code'] = BasicImportFamily::current()?->code;
+        }
 
         $config = CodeGenerator::createWithRetry('import_configs', $validated['type'], fn ($code) => ImportConfig::create([
             ...collect($validated)->except('file')->all(),
@@ -239,6 +248,10 @@ class ImportConfigController extends Controller
         $newCode = CodeRenameGuard::resolve($request, $importConfig, 'import_configs');
 
         $validated = $this->validateConfig($request);
+        // the edit page doesn't switch simple/detailed mode; a stray null must not hit the NOT NULL column
+        if (array_key_exists('use_basic_family', $validated)) {
+            $validated['use_basic_family'] = $importConfig->type === 'products' && (bool) $validated['use_basic_family'];
+        }
 
         if ($newCode !== null) {
             DB::transaction(function () use ($importConfig, $newCode) {
@@ -280,7 +293,7 @@ class ImportConfigController extends Controller
 
     private function dispatchImportJob(Request $request, ImportConfig $importConfig): RedirectResponse
     {
-        if (!$importConfig->source_file_path) {
+        if (! $importConfig->source_file_path) {
             return back()->withErrors(['file' => 'Upload a file before running the import.']);
         }
 
@@ -321,10 +334,14 @@ class ImportConfigController extends Controller
         $family = $type === 'products' ? ($validated['family'] ?? null) : null;
         $withData = $type !== 'products' && $request->boolean('with_data');
 
-        $table = SampleTemplateBuilder::build($type, auth()->user(), $family, null, $withData);
-
         $tempPath = sys_get_temp_dir().'/import_sample_'.Str::uuid().'.'.$format;
-        SpreadsheetWriter::write($tempPath, $format, $table['columns'], $table['rows']);
+        if ($type === 'products' && $format === 'xlsx') {
+            // the blank products file with its instructions and example products, like Shopee's
+            ProductImportTemplate::write($tempPath, auth()->user(), $family);
+        } else {
+            $table = SampleTemplateBuilder::build($type, auth()->user(), $family, null, $withData);
+            SpreadsheetWriter::write($tempPath, $format, $table['columns'], $table['rows']);
+        }
 
         return response()->download($tempPath, ($withData ? "{$type}_data" : "{$type}_sample").".{$format}")->deleteFileAfterSend(true);
     }
@@ -447,6 +464,7 @@ class ImportConfigController extends Controller
             'action' => ['required', 'in:create_update,delete'],
             'validation_strategy' => ['required', 'in:skip_errors,stop_on_errors'],
             'ai_translate' => ['nullable', 'boolean'],
+            'use_basic_family' => ['nullable', 'boolean'],
             'source_locale' => ['required', 'string', Rule::in(Locale::active()->pluck('code')->all())],
             // Comma-separated list of Attribute Family codes (the wizard's
             // category picker may resolve more than one family for a single
@@ -470,7 +488,7 @@ class ImportConfigController extends Controller
 
     private function storeUploadedFile(Request $request, ImportConfig $config): void
     {
-        if (!$request->hasFile('file')) {
+        if (! $request->hasFile('file')) {
             return;
         }
 

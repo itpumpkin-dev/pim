@@ -197,6 +197,21 @@ export default function FamilyBindingIndex({ bindings, statusCounts, categories,
             ),
         },
         {
+            key: 'family_codes',
+            header: t('familyBindings.familyCodes'),
+            priority: 'medium',
+            render: (row) =>
+                row.families.length === 0 ? (
+                    <span className={masterStyles.dash}>-</span>
+                ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.125rem', padding: '0.25rem 0' }}>
+                        {row.families.map((f, index) => (
+                            <span key={f.id} className={masterStyles.secondary}>{`${index + 1}. ${f.code}`}</span>
+                        ))}
+                    </div>
+                ),
+        },
+        {
             key: 'products_count',
             header: t('productsCount'),
             priority: 'low',

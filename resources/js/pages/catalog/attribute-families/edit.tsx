@@ -99,6 +99,8 @@ interface Props {
     canAssignDefaultFamily?: boolean;
     canEditCode?: boolean;
     codeLocked?: boolean;
+    /** the products import's "แบบง่าย" mode: whether it uses this family, and which family it uses now */
+    importBasic?: { marked: boolean; current: { code: string; name: string; marked: boolean } | null };
 }
 
 interface TemplatePreviewGroup {
@@ -140,6 +142,7 @@ export default function AttributeFamilyEdit({
     canAssignDefaultFamily = false,
     canEditCode = false,
     codeLocked = false,
+    importBasic,
 }: Props) {
     const { t } = useTranslation('catalog');
     const [tabIndex, setTabIndex] = useState(0);
@@ -611,6 +614,16 @@ export default function AttributeFamilyEdit({
     // default ให้ ใช้ endpoint/สิทธิ์คนละชุดกับด้านบน เลยแยก state ของตัวเอง
     // ไม่ปนกับ selectGroupsDialogOpen ด้านบน
     const [unassigningAll, setUnassigningAll] = useState(false);
+
+    // the products import's "แบบง่าย" (simple) mode uses one family for the whole system
+    const [savingImportBasic, setSavingImportBasic] = useState(false);
+    const toggleImportBasic = () => {
+        setSavingImportBasic(true);
+        const url = `/catalog/attributeFamilies/${family.id}/import-basic`;
+        const options = { preserveScroll: true, onFinish: () => setSavingImportBasic(false) };
+        if (importBasic?.marked) router.delete(url, options);
+        else router.post(url, {}, options);
+    };
     const unassignFromAllGroups = async () => {
         const confirmed = await confirm({
             title: t('unsetDefaultForAllGroups'),
@@ -884,6 +897,34 @@ export default function AttributeFamilyEdit({
                                     onClick={() => runOption(() => setSelectGroupsDialogOpen(true))}
                                 >
                                     {t('setDefaultForSomeGroups')}
+                                </Button>
+                            </span>
+                        </div>
+                    </div>
+
+                    <div className={styles.divider} />
+
+                    {/* the products import's "แบบง่าย" (simple) mode family — one for the whole system */}
+                    <div className={styles.optionsSection}>
+                        <Title level="H5">{t('importBasicTitle')}</Title>
+                        <span className={styles.subtitle}>
+                            {importBasic?.marked
+                                ? t('importBasicMarked')
+                                : importBasic?.current
+                                  ? t(importBasic.current.marked ? 'importBasicCurrentMarked' : 'importBasicCurrentAuto', {
+                                        name: importBasic.current.name,
+                                    })
+                                  : t('importBasicNone')}
+                        </span>
+                        <div className={styles.optionsButtons}>
+                            <span title={canAssignDefaultFamily ? undefined : t('setDefaultForAllGroupsNoPermission')}>
+                                <Button
+                                    design={importBasic?.marked ? 'Default' : 'Emphasized'}
+                                    disabled={savingImportBasic || !canAssignDefaultFamily}
+                                    loading={savingImportBasic}
+                                    onClick={() => runOption(toggleImportBasic)}
+                                >
+                                    {importBasic?.marked ? t('importBasicUnmark') : t('importBasicMark')}
                                 </Button>
                             </span>
                         </div>
