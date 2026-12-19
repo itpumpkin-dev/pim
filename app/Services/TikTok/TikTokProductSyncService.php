@@ -214,6 +214,70 @@ class TikTokProductSyncService
     }
 
     /**
+     * PIM's values for one product as TikTok Shop's batch-edit files show them
+     * (TikTokBulkEditFiller) — the same mappings buildPayload() reads, but no
+     * API call and no throwing: a value PIM doesn't have is null and the file
+     * keeps what TikTok has. `attributes` is TikTok attribute id => the value(s)
+     * as their display names (select options by TikTok's own option name, from
+     * the synced attribute schema), for the file's `product_property/<id>` columns.
+     *
+     * @return array{name: ?string, description: ?string, price: ?string, qty: ?string, weight: ?string, length: ?string, width: ?string, height: ?string, images: list<string>, brand_id: ?string, attributes: array<string, list<string>>}
+     */
+    public function bulkEditValues(Product $product, SalesPlatformShop $shop): array
+    {
+        $mappings = $this->memo('tiktok-mappings', fn () => TikTokAttributeMapping::with(['attribute', 'tiktokAttribute'])->orderBy('sort_order')->get());
+        $channelId = $shop->channel_id;
+
+        $attributes = [];
+        foreach ($mappings->where('target_field', 'tiktok_attribute')->groupBy('tiktok_attribute_id') as $tiktokAttributeId => $group) {
+            foreach ($group as $mapping) {
+                if (! $mapping->attribute) {
+                    continue;
+                }
+                $names = $this->bulkEditAttributeNames($mapping, $product, $channelId);
+                if ($names !== []) {
+                    $attributes[(string) $tiktokAttributeId] = $names;
+                    break;
+                }
+            }
+        }
+
+        $brandId = $product->tiktok_brand_id ?: $this->mappedBrandOptionId($product, 'tiktok_brand_id');
+
+        return [
+            'name' => $this->resolveMappedField($mappings, 'name', $product, $channelId, localeCode: 'th'),
+            'description' => $this->resolveMappedField($mappings, 'description', $product, $channelId, localeCode: 'th'),
+            'price' => $this->resolveMappedField($mappings, 'price', $product, $channelId),
+            'qty' => $this->resolveMappedField($mappings, 'qty', $product, $channelId),
+            'weight' => $this->resolveMappedField($mappings, 'weight', $product, $channelId),
+            'length' => $this->resolveMappedField($mappings, 'length', $product, $channelId),
+            'width' => $this->resolveMappedField($mappings, 'width', $product, $channelId),
+            'height' => $this->resolveMappedField($mappings, 'height', $product, $channelId),
+            'images' => array_slice($this->resolveProductImageUrls($product, $channelId), 0, 9),
+            'brand_id' => $brandId ? (string) $brandId : null,
+            'attributes' => $attributes,
+        ];
+    }
+
+    /** @return list<string> one mapped attribute's value(s), select options by TikTok's own name */
+    private function bulkEditAttributeNames(TikTokAttributeMapping $mapping, Product $product, ?int $channelId): array
+    {
+        $tiktokAttribute = $mapping->tiktokAttribute;
+        if ((bool) ($tiktokAttribute->is_customizable ?? true)) {
+            $value = $this->attributeValue($product, $mapping->attribute->code, $channelId, localeCode: 'th');
+
+            return $value === null || trim((string) $value) === '' ? [] : [trim((string) $value)];
+        }
+
+        $ids = $tiktokAttribute?->is_multiple_selection
+            ? $this->resolveMultiSelectOptionValues($mapping, $product, $channelId)
+            : array_filter([$this->resolveSingleSelectOptionValue($mapping, $this->attributeValue($product, $mapping->attribute->code, $channelId, localeCode: 'th'))]);
+        $names = collect((array) ($tiktokAttribute->options ?? []))->mapWithKeys(fn ($o) => [(string) ($o['id'] ?? '') => (string) ($o['name'] ?? '')]);
+
+        return array_values(array_filter(array_map(fn ($id) => $names->get((string) $id), $ids)));
+    }
+
+    /**
      * See TikTokClient::uploadImage() — a real write (uploads to TikTok's
      * media library) kept out of buildPayload() for the same reason
      * LazadaProductSyncService::uploadImagesToLazada()/

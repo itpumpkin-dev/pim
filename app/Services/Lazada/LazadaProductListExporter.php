@@ -4,11 +4,9 @@ namespace App\Services\Lazada;
 
 use App\Models\LazadaCategory;
 use App\Models\Product;
+use App\Services\Marketplace\BulkEdit\ProductListSheet;
 use Illuminate\Support\Carbon;
-use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
-use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
@@ -24,9 +22,6 @@ class LazadaProductListExporter
 
     private const PAGE_SIZE = 50;
 
-    /** Excel's own limit for one cell. */
-    private const CELL_MAX = 32000;
-
     /** attributes shown in their own columns on the products sheet, not repeated on the attributes sheet */
     private const OWN_COLUMNS = ['name', 'brand', 'description'];
 
@@ -40,8 +35,8 @@ class LazadaProductListExporter
     public function write(LazadaClient $client, string $filter, ?string $search, string $path, ?callable $progress = null): array
     {
         $book = new Spreadsheet;
-        $products = $book->getActiveSheet()->setTitle(__('Products'));
-        $attributes = $book->createSheet()->setTitle(__('Attributes'));
+        $products = new ProductListSheet($book->getActiveSheet()->setTitle(__('Products')));
+        $attributes = new ProductListSheet($book->createSheet()->setTitle(__('Attributes')));
 
         $productHeaders = [
             __('Product ID'), __('Product status'), __('Category ID'), __('Category'), __('Product name'), __('Brand'),
@@ -50,11 +45,10 @@ class LazadaProductListExporter
             __('In PIM'), __('Main image'), __('Other images'), __('Lazada link'), __('Created'), __('Updated'), __('Description'),
         ];
         $attributeHeaders = [__('Product ID'), 'SellerSKU', __('Product name'), __('Category'), __('Attribute'), __('Value')];
-        $this->headerRow($products, $productHeaders);
-        $this->headerRow($attributes, $attributeHeaders);
+        $products->header($productHeaders);
+        $attributes->header($attributeHeaders);
 
-        $row = 2;
-        $attributeRow = 2;
+        $skuRows = 0;
         $items = 0;
         $offset = 0;
         do {
@@ -75,8 +69,8 @@ class LazadaProductListExporter
                     (string) ($product['status'] ?? ''),
                     (string) ($product['primary_category'] ?? ''),
                     $category,
-                    $this->text($attrs['name'] ?? ''),
-                    $this->text($attrs['brand'] ?? ''),
+                    ProductListSheet::text($attrs['name'] ?? ''),
+                    ProductListSheet::text($attrs['brand'] ?? ''),
                 ];
 
                 $skus = (array) ($product['skus'] ?? []) ?: [[]];
@@ -84,28 +78,29 @@ class LazadaProductListExporter
                     $skuImages = array_values(array_filter((array) ($sku['Images'] ?? [])));
                     $allImages = $skuImages ?: $images;
                     $sellerSku = (string) ($sku['SellerSku'] ?? '');
-                    $this->putRow($products, $row++, [
+                    $skuRows++;
+                    $products->add([
                         ...$common,
                         (string) ($sku['SkuId'] ?? ''),
                         $sellerSku,
                         (string) ($sku['ShopSku'] ?? ''),
                         (string) ($sku['Status'] ?? ''),
                         $this->variation($sku['saleProp'] ?? []),
-                        $this->number($sku['price'] ?? null),
-                        $this->number($sku['special_price'] ?? null),
-                        $this->number($sku['quantity'] ?? null),
-                        $this->number($sku['sellableStock'] ?? $sku['Available'] ?? null),
-                        $this->number($sku['package_weight'] ?? null),
-                        $this->number($sku['package_length'] ?? null),
-                        $this->number($sku['package_width'] ?? null),
-                        $this->number($sku['package_height'] ?? null),
+                        ProductListSheet::number($sku['price'] ?? null),
+                        ProductListSheet::number($sku['special_price'] ?? null),
+                        ProductListSheet::number($sku['quantity'] ?? null),
+                        ProductListSheet::number($sku['sellableStock'] ?? $sku['Available'] ?? null),
+                        ProductListSheet::number($sku['package_weight'] ?? null),
+                        ProductListSheet::number($sku['package_length'] ?? null),
+                        ProductListSheet::number($sku['package_width'] ?? null),
+                        ProductListSheet::number($sku['package_height'] ?? null),
                         $sellerSku === '' ? '' : (isset($inPim[$sellerSku]) ? __('Yes') : __('No')),
                         $allImages[0] ?? '',
                         implode("\n", array_slice($allImages, 1)),
                         (string) ($sku['Url'] ?? ''),
                         $this->time($product['created_time'] ?? null),
                         $this->time($product['updated_time'] ?? null),
-                        $this->text($attrs['description'] ?? '', html: true),
+                        ProductListSheet::text($attrs['description'] ?? '', html: true),
                     ]);
                 }
 
@@ -114,9 +109,9 @@ class LazadaProductListExporter
                     if (in_array($key, self::OWN_COLUMNS, true) || $value === null || $value === '' || $value === []) {
                         continue;
                     }
-                    $this->putRow($attributes, $attributeRow++, [
+                    $attributes->add([
                         (string) ($product['item_id'] ?? ''), $firstSku, $common[4], $category, (string) $key,
-                        $this->text(is_scalar($value) ? (string) $value : json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)),
+                        ProductListSheet::text(is_scalar($value) ? (string) $value : json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)),
                     ]);
                 }
             }
@@ -130,62 +125,15 @@ class LazadaProductListExporter
             }
         } while ($page !== [] && $offset < $total);
 
-        $this->finish($products, count($productHeaders), $row - 1, [
+        $products->finish([
             'D' => 40, 'E' => 50, 'U' => 40, 'V' => 40, 'W' => 40, 'Z' => 60,
         ]);
-        $this->finish($attributes, count($attributeHeaders), $attributeRow - 1, ['C' => 50, 'D' => 40, 'E' => 28, 'F' => 50]);
+        $attributes->finish(['C' => 50, 'D' => 40, 'E' => 28, 'F' => 50]);
         $book->setActiveSheetIndex(0);
         (new Xlsx($book))->save($path);
         $book->disconnectWorksheets();
 
-        return ['items' => $items, 'skus' => $row - 2];
-    }
-
-    private function headerRow(Worksheet $sheet, array $headers): void
-    {
-        foreach ($headers as $i => $header) {
-            $sheet->setCellValue([$i + 1, 1], $header);
-        }
-        $last = Coordinate::stringFromColumnIndex(count($headers));
-        $sheet->getStyle("A1:{$last}1")->getFont()->setBold(true);
-        $sheet->getStyle("A1:{$last}1")->getFill()->setFillType('solid')->getStartColor()->setRGB('EAF1FB');
-        $sheet->freezePane('A2');
-    }
-
-    /** Text cells stay text (ids and SKUs are long numbers Excel would round); numbers stay numbers. */
-    private function putRow(Worksheet $sheet, int $row, array $values): void
-    {
-        foreach ($values as $i => $value) {
-            if ($value === null || $value === '') {
-                continue;
-            }
-            is_int($value) || is_float($value)
-                ? $sheet->setCellValue([$i + 1, $row], $value)
-                : $sheet->setCellValueExplicit([$i + 1, $row], (string) $value, DataType::TYPE_STRING);
-        }
-    }
-
-    /** @param  array<string, int>  $wide  column letter => width */
-    private function finish(Worksheet $sheet, int $columns, int $lastRow, array $wide): void
-    {
-        $last = Coordinate::stringFromColumnIndex($columns);
-        $sheet->setAutoFilter("A1:{$last}".max(1, $lastRow));
-        for ($i = 1; $i <= $columns; $i++) {
-            $letter = Coordinate::stringFromColumnIndex($i);
-            $sheet->getColumnDimension($letter)->setWidth($wide[$letter] ?? 16);
-        }
-    }
-
-    private function number(mixed $value): int|float|string
-    {
-        if ($value === null || $value === '') {
-            return '';
-        }
-        if (! is_numeric($value)) {
-            return (string) $value;
-        }
-
-        return $value + 0;
+        return ['items' => $items, 'skus' => $skuRows];
     }
 
     /** "สี: แดง, ขนาด: L" from a SKU's saleProp */
@@ -204,20 +152,6 @@ class LazadaProductListExporter
         return is_numeric($ms) && (int) $ms > 0
             ? Carbon::createFromTimestampMs((int) $ms)->setTimezone('Asia/Bangkok')->format('Y-m-d H:i')
             : '';
-    }
-
-    /** Plain text for a cell: HTML (descriptions) loses its tags but keeps its line breaks. */
-    private function text(mixed $value, bool $html = false): string
-    {
-        $text = (string) $value;
-        if ($html) {
-            $text = preg_replace('#<\s*(br|/p|/div|/li|/h[1-6]|/tr)\b[^>]*>#i', "\n", $text) ?? $text;
-            $text = html_entity_decode(strip_tags($text), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-            $text = trim(preg_replace("/[ \t]*\n\s*\n+/", "\n", $text) ?? $text);
-        }
-        $text = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', '', $text) ?? '';
-
-        return mb_strlen($text) > self::CELL_MAX ? mb_substr($text, 0, self::CELL_MAX).'…' : $text;
     }
 
     /** "Power Tools > Drills > Cordless Drills" from PIM's copy of Lazada's category tree. */

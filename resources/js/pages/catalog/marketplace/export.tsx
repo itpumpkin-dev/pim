@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next';
 
 import { formatDateTime } from './listing-sync-ui';
 
-type Platform = 'woocommerce' | 'shopee' | 'lazada';
+type Platform = 'woocommerce' | 'shopee' | 'lazada' | 'tiktok';
 
 interface ShopOption {
     id: number;
@@ -31,11 +31,13 @@ interface ShopeeShopOption {
     ready: boolean;
 }
 
-interface LazadaShopOption {
+/** a Lazada or TikTok shop */
+interface FillShopOption {
     id: number;
     name: string;
-    /** the seller id Seller Center puts in its file names */
-    seller_id: string | null;
+    /** Lazada: the seller id Seller Center puts in its file names */
+    seller_id?: string | null;
+    /** PIM holds a usable token for the shop */
     ready: boolean;
 }
 
@@ -44,9 +46,9 @@ interface ExportRow {
     platform: Platform | null;
     status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled';
     rows: number;
-    /** Lazada: rows filled with changed data */
+    /** filled files (Lazada / TikTok): rows filled with changed data */
     changed: number | null;
-    /** Lazada: rows PIM couldn't fill, listed on the job's page */
+    /** filled files: rows PIM couldn't fill, listed on the job's page */
     warnings: number;
     file: string | null;
     created_at: string | null;
@@ -57,7 +59,8 @@ interface Props {
     shops: ShopOption[];
     shopeeShops: ShopeeShopOption[];
     shopeeCategories: { id: number; name: string }[];
-    lazadaShops: LazadaShopOption[];
+    lazadaShops: FillShopOption[];
+    tiktokShops: FillShopOption[];
     exports: ExportRow[];
 }
 
@@ -69,22 +72,25 @@ const STATUS_DESIGN = {
     failed: 'Negative',
     cancelled: 'Critical',
 } as const;
-const PLATFORM_LABEL: Record<Platform, string> = { woocommerce: 'WooCommerce', shopee: 'Shopee', lazada: 'Lazada' };
-const PLATFORMS = ['woocommerce', 'shopee', 'lazada'] as const;
+const PLATFORM_LABEL: Record<Platform, string> = { woocommerce: 'WooCommerce', shopee: 'Shopee', lazada: 'Lazada', tiktok: 'TikTok' };
+const PLATFORMS = ['woocommerce', 'shopee', 'lazada', 'tiktok'] as const;
 const LAZADA_GROUPS = ['name', 'description', 'attributes', 'package', 'price', 'stock', 'images'] as const;
 /** filled unless unticked — price, stock, description and images overwrite what the shop shows right away */
 const LAZADA_DEFAULT_GROUPS = ['name', 'attributes', 'package'];
 const LAZADA_FILTERS = ['all', 'live', 'inactive', 'sold-out', 'pending', 'rejected'] as const;
+const TIKTOK_GROUPS = ['name', 'description', 'attributes', 'package', 'price', 'stock', 'images'] as const;
+const TIKTOK_DEFAULT_GROUPS = ['name', 'attributes', 'package'];
+const TIKTOK_FILTERS = ['all', 'ACTIVATE', 'SELLER_DEACTIVATED', 'PLATFORM_DEACTIVATED', 'PENDING', 'FAILED', 'DRAFT', 'DELETED'] as const;
 const SHOPEE_FORMS = ['basic_info', 'sales_info', 'shipping_info', 'dts_info', 'media_info'] as const;
 const SHOPEE_STATUSES = ['NORMAL', 'UNLIST', 'BANNED', 'REVIEWING'] as const;
 
 /**
  * "Export สินค้า" — a shop's live products as the platform's own export file
  * (MarketplaceExportController): WooCommerce's Products → Export CSV, Shopee Seller Center's
- * Mass Update xlsx files, or Lazada Seller Center's bulk-edit files filled with PIM's data. Files
+ * Mass Update xlsx files, or for Lazada / TikTok a product list to look at or their Seller Center bulk-edit files filled with PIM's data. Files
  * are built in the background; the list below (and the bell) links to them when ready.
  */
-export default function MarketplaceExport({ shops, shopeeShops, shopeeCategories, lazadaShops, exports }: Props) {
+export default function MarketplaceExport({ shops, shopeeShops, shopeeCategories, lazadaShops, tiktokShops, exports }: Props) {
     const { t } = useTranslation('catalog');
     const { t: tNav } = useTranslation('nav');
     const pageTitle = tNav('marketplaceExport');
@@ -169,7 +175,8 @@ export default function MarketplaceExport({ shops, shopeeShops, shopeeCategories
 
                     {platform === 'woocommerce' && <WooCommerceExportForm shops={shops} />}
                     {platform === 'shopee' && <ShopeeExportForm shops={shopeeShops} categories={shopeeCategories} />}
-                    {platform === 'lazada' && <LazadaExportForm shops={lazadaShops} />}
+                    {platform === 'lazada' && <FillPlatformExportForm key="lazada" config={FILL_PLATFORMS.lazada} shops={lazadaShops} />}
+                    {platform === 'tiktok' && <FillPlatformExportForm key="tiktok" config={FILL_PLATFORMS.tiktok} shops={tiktokShops} />}
 
                     <FioriFormGroup title={t('mxRecent')} description={t('mxRecentHint')}>
                         <FioriResponsiveTable columns={columns} rows={exports} getRowKey={(row) => row.id} emptyMessage={t('mxNoExports')} />
@@ -412,131 +419,191 @@ function ShopeeExportForm({ shops, categories }: { shops: ShopeeShopOption[]; ca
 }
 
 /**
- * Lazada, two ways: the shop's products as they are on Lazada now, in a plain xlsx to look at; or
- * Seller Center's own bulk-edit files filled with PIM's data, to upload back.
+ * Lazada and TikTok Shop: the same two ways each — products as they are on the platform now, in a
+ * plain xlsx to look at; or Seller Center's own bulk-edit files filled with PIM's data, to upload
+ * back. Everything that differs between the two lives here.
  */
-function LazadaExportForm({ shops }: { shops: LazadaShopOption[] }) {
+interface FillPlatformConfig {
+    platform: 'lazada' | 'tiktok';
+    /** locale key prefix: mxLazada… / mxTikTok… */
+    prefix: 'mxLazada' | 'mxTikTok';
+    noShopsKey: 'mxNoLazadaShops' | 'mxNoTikTokShops';
+    filters: readonly string[];
+    /** Lazada: a free-text search; TikTok: exact seller SKUs and an optional per-product detail read */
+    listSearch: 'search' | 'skus';
+    groups: readonly string[];
+    defaultGroups: string[];
+    /** the seller id a file name carries, to pick (and check) the shop — Lazada only */
+    sellerFromFileName?: (name: string) => string | undefined;
+}
+
+const FILL_PLATFORMS: Record<'lazada' | 'tiktok', FillPlatformConfig> = {
+    lazada: {
+        platform: 'lazada',
+        prefix: 'mxLazada',
+        noShopsKey: 'mxNoLazadaShops',
+        filters: LAZADA_FILTERS,
+        listSearch: 'search',
+        groups: LAZADA_GROUPS,
+        defaultGroups: LAZADA_DEFAULT_GROUPS,
+        // "pricestock101204176088export…xlsx"
+        sellerFromFileName: (name) => /^[a-z]+(\d+)export\d+/i.exec(name)?.[1],
+    },
+    tiktok: {
+        platform: 'tiktok',
+        prefix: 'mxTikTok',
+        noShopsKey: 'mxNoTikTokShops',
+        filters: TIKTOK_FILTERS,
+        listSearch: 'skus',
+        groups: TIKTOK_GROUPS,
+        defaultGroups: TIKTOK_DEFAULT_GROUPS,
+    },
+};
+
+function FillPlatformExportForm({ config, shops }: { config: FillPlatformConfig; shops: FillShopOption[] }) {
     const { t } = useTranslation('catalog');
     const [mode, setMode] = useState<'list' | 'fill'>('list');
 
     return (
         <>
             <SegmentedButton
-                accessibleName={t('mxLazadaMode')}
+                accessibleName={t(`${config.prefix}Mode`)}
                 onSelectionChange={(e) => setMode(e.detail.selectedItems[0]?.dataset.mode === 'fill' ? 'fill' : 'list')}
             >
                 <SegmentedButtonItem data-mode="list" selected={mode === 'list'}>
-                    {t('mxLazadaModeList')}
+                    {t(`${config.prefix}ModeList`)}
                 </SegmentedButtonItem>
                 <SegmentedButtonItem data-mode="fill" selected={mode === 'fill'}>
-                    {t('mxLazadaModeFill')}
+                    {t(`${config.prefix}ModeFill`)}
                 </SegmentedButtonItem>
             </SegmentedButton>
-            {mode === 'list' ? <LazadaListForm shops={shops} /> : <LazadaFillForm shops={shops} />}
+            {mode === 'list' ? (
+                <ProductListForm key={config.platform} config={config} shops={shops} />
+            ) : (
+                <FillFilesForm key={config.platform} config={config} shops={shops} />
+            )}
         </>
     );
 }
 
-/** Lazada, to look at only: the shop's products as they are on Lazada now, one row per SKU. */
-function LazadaListForm({ shops }: { shops: LazadaShopOption[] }) {
+function ShopSelect({ id, shops, value, onChange }: { id: string; shops: FillShopOption[]; value: number | null; onChange: (id: number) => void }) {
+    return (
+        <Select id={id} style={{ width: '100%' }} onChange={(e) => onChange(Number(e.detail.selectedOption.dataset.id))}>
+            {shops.map((s) => (
+                <Option key={s.id} data-id={s.id} selected={s.id === value}>
+                    {s.name}
+                </Option>
+            ))}
+        </Select>
+    );
+}
+
+/** To look at only: the shop's products as they are on the platform now, one row per SKU. */
+function ProductListForm({ config, shops }: { config: FillPlatformConfig; shops: FillShopOption[] }) {
     const { t } = useTranslation('catalog');
     const { data, setData, post, processing, errors } = useForm({
         shop_id: (shops.find((s) => s.ready) ?? shops[0])?.id ?? null,
-        filter: 'all',
+        filter: config.filters[0],
         search: '',
+        skus: '',
+        details: false,
     });
     const shop = shops.find((s) => s.id === data.shop_id) ?? null;
+    const p = config.prefix;
 
     return (
         <>
-            <FioriMessageStrip severity="information">{t('mxLazadaListDescription')}</FioriMessageStrip>
-            {shops.length === 0 && <FioriMessageStrip severity="warning">{t('mxNoLazadaShops')}</FioriMessageStrip>}
-            {shop && !shop.ready && <FioriMessageStrip severity="warning">{t('mxLazadaNotReady')}</FioriMessageStrip>}
+            <FioriMessageStrip severity="information">{t(`${p}ListDescription`)}</FioriMessageStrip>
+            {shops.length === 0 && <FioriMessageStrip severity="warning">{t(config.noShopsKey)}</FioriMessageStrip>}
+            {shop && !shop.ready && <FioriMessageStrip severity="warning">{t(`${p}NotReady`)}</FioriMessageStrip>}
             <FioriSmartForm>
-                <FioriFormGroup title="Lazada">
-                    <FioriField label={t('mxShop')} htmlFor="mxll-shop" required message={errors.shop_id}>
-                        <Select
-                            id="mxll-shop"
-                            style={{ width: '100%' }}
-                            onChange={(e) => setData('shop_id', Number(e.detail.selectedOption.dataset.id))}
-                        >
-                            {shops.map((s) => (
-                                <Option key={s.id} data-id={s.id} selected={s.id === data.shop_id}>
-                                    {s.name}
-                                </Option>
-                            ))}
-                        </Select>
+                <FioriFormGroup title={PLATFORM_LABEL[config.platform]}>
+                    <FioriField label={t('mxShop')} htmlFor="mxp-shop" required message={errors.shop_id}>
+                        <ShopSelect id="mxp-shop" shops={shops} value={data.shop_id} onChange={(id) => setData('shop_id', id)} />
                     </FioriField>
+                    {config.listSearch === 'skus' && (
+                        <FioriField label={t(`${p}Details`)} htmlFor="mxp-details" hint={t(`${p}DetailsHint`)}>
+                            <CheckBox id="mxp-details" checked={data.details} onChange={(e) => setData('details', e.target.checked)} />
+                        </FioriField>
+                    )}
                 </FioriFormGroup>
                 <FioriFormGroup title={t('mxFilters')}>
-                    <FioriField label={t('mxStatus')} htmlFor="mxll-filter" message={errors.filter}>
+                    <FioriField label={t('mxStatus')} htmlFor="mxp-filter" message={errors.filter}>
                         <Select
-                            id="mxll-filter"
+                            id="mxp-filter"
                             style={{ width: '100%' }}
-                            onChange={(e) => setData('filter', e.detail.selectedOption.dataset.value ?? 'all')}
+                            onChange={(e) => setData('filter', e.detail.selectedOption.dataset.value ?? config.filters[0])}
                         >
-                            {LAZADA_FILTERS.map((value) => (
+                            {config.filters.map((value) => (
                                 <Option key={value} data-value={value} selected={data.filter === value}>
-                                    {t(`mxLazadaFilter_${value}`)}
+                                    {t(`${p}Filter_${value}`)}
                                 </Option>
                             ))}
                         </Select>
                     </FioriField>
-                    <FioriField label={t('mxSearch')} htmlFor="mxll-search" hint={t('mxLazadaSearchHint')} message={errors.search}>
-                        <Input id="mxll-search" style={{ width: '100%' }} value={data.search} onInput={(e) => setData('search', e.target.value)} />
-                    </FioriField>
+                    {config.listSearch === 'search' ? (
+                        <FioriField label={t('mxSearch')} htmlFor="mxp-search" hint={t(`${p}SearchHint`)} message={errors.search}>
+                            <Input id="mxp-search" style={{ width: '100%' }} value={data.search} onInput={(e) => setData('search', e.target.value)} />
+                        </FioriField>
+                    ) : (
+                        <FioriField label={t(`${p}Skus`)} htmlFor="mxp-skus" hint={t(`${p}SkusHint`)} message={errors.skus}>
+                            <Input id="mxp-skus" style={{ width: '100%' }} value={data.skus} onInput={(e) => setData('skus', e.target.value)} />
+                        </FioriField>
+                    )}
                 </FioriFormGroup>
             </FioriSmartForm>
             <StartButton
                 disabled={processing || !shop || !shop.ready}
-                onClick={() => post('/catalog/marketplace/export/lazada/products', { preserveScroll: true })}
+                onClick={() => post(`/catalog/marketplace/export/${config.platform}/products`, { preserveScroll: true })}
             />
         </>
     );
 }
 
 /**
- * Lazada, to upload back: Seller Center's own bulk-edit files (Products → Bulk Manage → export),
- * uploaded here and filled with PIM's data — Lazada's files carry a checksum PIM can't make, so
- * they aren't built from scratch.
+ * To upload back: Seller Center's own bulk-edit files, uploaded here and filled with PIM's data —
+ * the files keep everything the platform put in them (Lazada's checksum PIM can't make, TikTok's
+ * dropdown lists and settings), so they aren't built from scratch.
  */
-function LazadaFillForm({ shops }: { shops: LazadaShopOption[] }) {
+function FillFilesForm({ config, shops }: { config: FillPlatformConfig; shops: FillShopOption[] }) {
     const { t } = useTranslation('catalog');
     const { data, setData, post, processing, errors, reset } = useForm({
         shop_id: (shops.find((s) => s.ready) ?? shops[0])?.id ?? null,
-        groups: [...LAZADA_DEFAULT_GROUPS] as string[],
+        groups: [...config.defaultGroups] as string[],
         files: [] as File[],
     });
     const shop = shops.find((s) => s.id === data.shop_id) ?? null;
+    const p = config.prefix;
     const fileErrors = Object.entries(errors)
         .filter(([key]) => key === 'files' || key.startsWith('files.'))
         .map(([, message]) => message);
+    const sellerOf = config.sellerFromFileName;
 
     const pickFiles = (list: FileList) => {
         const files = Array.from(list);
-        // "pricestock101204176088export…xlsx" — the seller id picks the shop
-        const sellerId = files.map((f) => /^[a-z]+(\d+)export\d+/i.exec(f.name)?.[1]).find(Boolean);
+        const sellerId = sellerOf ? files.map((f) => sellerOf(f.name)).find(Boolean) : undefined;
         const match = sellerId ? shops.find((s) => s.seller_id === sellerId) : undefined;
         setData((prev) => ({ ...prev, files, shop_id: match?.id ?? prev.shop_id }));
     };
     const toggleGroup = (group: string, checked: boolean) =>
         setData('groups', checked ? [...data.groups, group] : data.groups.filter((g) => g !== group));
     const sellerMismatch =
+        !!sellerOf &&
         shop?.seller_id != null &&
         data.files.some((f) => {
-            const id = /^[a-z]+(\d+)export\d+/i.exec(f.name)?.[1];
+            const id = sellerOf(f.name);
             return id !== undefined && id !== shop.seller_id;
         });
 
     return (
         <>
-            <FioriMessageStrip severity="information">{t('mxLazadaDescription')}</FioriMessageStrip>
-            {shops.length === 0 && <FioriMessageStrip severity="warning">{t('mxNoLazadaShops')}</FioriMessageStrip>}
-            {shop && !shop.ready && <FioriMessageStrip severity="warning">{t('mxLazadaNotReady')}</FioriMessageStrip>}
-            {sellerMismatch && <FioriMessageStrip severity="error">{t('mxLazadaSellerMismatch')}</FioriMessageStrip>}
+            <FioriMessageStrip severity="information">{t(`${p}Description`)}</FioriMessageStrip>
+            {shops.length === 0 && <FioriMessageStrip severity="warning">{t(config.noShopsKey)}</FioriMessageStrip>}
+            {shop && !shop.ready && <FioriMessageStrip severity="warning">{t(`${p}NotReady`)}</FioriMessageStrip>}
+            {sellerMismatch && <FioriMessageStrip severity="error">{t(`${p}SellerMismatch`)}</FioriMessageStrip>}
             <FioriSmartForm>
-                <FioriFormGroup title="Lazada">
-                    <FioriField label={t('mxLazadaFiles')} required hint={t('mxLazadaFilesHint')} message={fileErrors[0]}>
+                <FioriFormGroup title={PLATFORM_LABEL[config.platform]}>
+                    <FioriField label={t(`${p}Files`)} required hint={t(`${p}FilesHint`)} message={fileErrors[0]}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                             <FioriFileUploader placeholder={t('mxLazadaFilesPlaceholder')} accept=".xlsx,.zip" multiple onSelect={pickFiles} />
                             {data.files.map((f) => (
@@ -546,25 +613,15 @@ function LazadaFillForm({ shops }: { shops: LazadaShopOption[] }) {
                             ))}
                         </div>
                     </FioriField>
-                    <FioriField label={t('mxShop')} htmlFor="mxl-shop" required hint={t('mxLazadaShopHint')} message={errors.shop_id}>
-                        <Select
-                            id="mxl-shop"
-                            style={{ width: '100%' }}
-                            onChange={(e) => setData('shop_id', Number(e.detail.selectedOption.dataset.id))}
-                        >
-                            {shops.map((s) => (
-                                <Option key={s.id} data-id={s.id} selected={s.id === data.shop_id}>
-                                    {s.name}
-                                </Option>
-                            ))}
-                        </Select>
+                    <FioriField label={t('mxShop')} htmlFor="mxf-shop" required hint={t(`${p}ShopHint`)} message={errors.shop_id}>
+                        <ShopSelect id="mxf-shop" shops={shops} value={data.shop_id} onChange={(id) => setData('shop_id', id)} />
                     </FioriField>
-                    <FioriField label={t('mxLazadaGroups')} required hint={t('mxLazadaGroupsHint')} message={errors.groups}>
+                    <FioriField label={t('mxLazadaGroups')} required hint={t(`${p}GroupsHint`)} message={errors.groups}>
                         <div style={{ display: 'flex', flexDirection: 'column' }}>
-                            {LAZADA_GROUPS.map((group) => (
+                            {config.groups.map((group) => (
                                 <CheckBox
                                     key={group}
-                                    text={t(`mxLazadaGroup_${group}`)}
+                                    text={t(`${p}Group_${group}`)}
                                     checked={data.groups.includes(group)}
                                     onChange={(e) => toggleGroup(group, e.target.checked)}
                                 />
@@ -576,7 +633,11 @@ function LazadaFillForm({ shops }: { shops: LazadaShopOption[] }) {
             <StartButton
                 disabled={processing || !shop || !shop.ready || data.files.length === 0 || data.groups.length === 0 || sellerMismatch}
                 onClick={() =>
-                    post('/catalog/marketplace/export/lazada', { preserveScroll: true, forceFormData: true, onSuccess: () => reset('files') })
+                    post(`/catalog/marketplace/export/${config.platform}`, {
+                        preserveScroll: true,
+                        forceFormData: true,
+                        onSuccess: () => reset('files'),
+                    })
                 }
             />
         </>

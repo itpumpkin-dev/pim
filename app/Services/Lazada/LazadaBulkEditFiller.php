@@ -5,13 +5,10 @@ namespace App\Services\Lazada;
 use App\Models\LazadaProduct;
 use App\Models\Product;
 use App\Models\SalesPlatformShop;
-use DOMDocument;
-use DOMElement;
-use DOMXPath;
+use App\Services\Marketplace\BulkEdit\XlsxWorkbook;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
-use ZipArchive;
 
 /**
  * "Export สินค้า" for Lazada: fills Seller Center's own bulk-edit files (basic / attribute /
@@ -32,10 +29,6 @@ class LazadaBulkEditFiller
 {
     /** What can be filled; the user picks some. */
     public const GROUPS = ['name', 'description', 'attributes', 'package', 'price', 'stock', 'images'];
-
-    private const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
-
-    private const REL_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
     private const FIRST_DATA_ROW = 5;
 
@@ -75,9 +68,8 @@ class LazadaBulkEditFiller
         $skusByItem = $this->skusByItem($workbooks);
         $stats = ['rows' => 0, 'changed_rows' => 0, 'changed_cells' => 0, 'unmatched_rows' => 0];
 
-        foreach ($workbooks as $path => $workbook) {
-            $dirty = [];
-            foreach ($workbook['sheets'] as $sheetPath => $sheet) {
+        foreach ($workbooks as $workbook) {
+            foreach ($workbook['sheets'] as $sheetName => $sheet) {
                 foreach ($sheet['rows'] as $rowNumber => $cells) {
                     $stats['rows']++;
                     $product = $this->rowValues($cells, $sheet['keys'], $skusByItem, $workbook['name'], $rowNumber);
@@ -97,13 +89,12 @@ class LazadaBulkEditFiller
                             if ($value === null || $this->same($key, $cells[$column] ?? '', $value)) {
                                 continue;
                             }
-                            $this->setCell($sheet['dom'], $rowNumber, $column, $value);
+                            $workbook['book']->setCell($sheetName, $rowNumber, $column, $value);
                             $changed++;
                         }
                         if ($changed > 0) {
                             $stats['changed_rows']++;
                             $stats['changed_cells'] += $changed;
-                            $dirty[$sheetPath] = true;
                         }
                     }
                     if ($progress && $stats['rows'] % 25 === 0) {
@@ -111,7 +102,7 @@ class LazadaBulkEditFiller
                     }
                 }
             }
-            $this->save($path, $workbook, array_keys($dirty));
+            $workbook['book']->save();
         }
 
         return $stats + ['warnings' => array_values(array_unique($this->warnings))];
@@ -120,49 +111,39 @@ class LazadaBulkEditFiller
     // ─── reading ─────────────────────────────────────────────────────────────
 
     /**
-     * @return array{name: string, type: string, sheets: array<string, array{dom: DOMDocument, keys: array<int, string>, rows: array<int, array<int, string>>}>}
+     * @return array{name: string, type: string, book: XlsxWorkbook, sheets: array<string, array{keys: array<int, string>, rows: array<int, array<int, string>>}>}
      */
     private function open(string $path, string $name): array
     {
-        $zip = new ZipArchive;
-        if ($zip->open($path) !== true) {
-            throw new RuntimeException("{$name}: not an xlsx file.");
+        $book = new XlsxWorkbook($path, $name);
+        $global = $book->hasSheet('global_hide') ? $book->rows('global_hide') : [];
+        $type = $global[2][2] ?? null; // requestActionType: basic / attribute / pricestock / skuimg / freight
+        if (($global[2][1] ?? null) !== 'EXPORT' || ! $type) {
+            throw new RuntimeException("{$name}: not a Lazada Seller Center bulk-edit export file.");
         }
+        $this->checkSeller($name);
 
-        try {
-            $shared = $this->sharedStrings($zip);
-            $sheetPaths = $this->sheetPaths($zip);
-
-            $global = isset($sheetPaths['global_hide']) ? $this->readRows($this->dom($zip, $sheetPaths['global_hide']), $shared) : [];
-            $type = $global[2][2] ?? null; // requestActionType: basic / attribute / pricestock / skuimg / freight
-            if (($global[2][1] ?? null) !== 'EXPORT' || ! $type) {
-                throw new RuntimeException("{$name}: not a Lazada Seller Center bulk-edit export file.");
+        $sheets = [];
+        foreach ($book->sheetNames() as $sheetName) {
+            $hidden = $sheetName === 'template' ? 'template_hide' : $sheetName.'_hide';
+            if (str_ends_with($sheetName, '_hide') || ! $book->hasSheet($hidden)) {
+                continue;
             }
-            $this->checkSeller($name);
-
-            $sheets = [];
-            foreach ($sheetPaths as $sheetName => $sheetPath) {
-                $hidden = $sheetPaths[$sheetName === 'template' ? 'template_hide' : $sheetName.'_hide'] ?? null;
-                if ($hidden === null || str_ends_with($sheetName, '_hide')) {
-                    continue;
-                }
-                $keys = array_filter($this->readRows($this->dom($zip, $hidden), $shared)[3] ?? [], fn ($key) => $key !== '');
-                if (! in_array('md5key', $keys, true)) {
-                    continue;
-                }
-                $dom = $this->dom($zip, $sheetPath);
-                $rows = array_filter(
-                    $this->readRows($dom, $shared),
+            $keys = array_filter($book->rows($hidden)[3] ?? [], fn ($key) => $key !== '');
+            if (! in_array('md5key', $keys, true)) {
+                continue;
+            }
+            $sheets[$sheetName] = [
+                'keys' => $keys,
+                'rows' => array_filter(
+                    $book->rows($sheetName),
                     fn ($cells, $rowNumber) => $rowNumber >= self::FIRST_DATA_ROW && trim($cells[0] ?? '') !== '',
                     ARRAY_FILTER_USE_BOTH,
-                );
-                $sheets[$sheetPath] = ['dom' => $dom, 'keys' => $keys, 'rows' => $rows];
-            }
-        } finally {
-            $zip->close();
+                ),
+            ];
         }
 
-        return ['name' => $name, 'type' => $type, 'sheets' => $sheets];
+        return ['name' => $name, 'type' => $type, 'book' => $book, 'sheets' => $sheets];
     }
 
     /** The seller id Seller Center puts in the file name ("pricestock101204176088export…") must be this shop's. */
@@ -171,103 +152,6 @@ class LazadaBulkEditFiller
         if (preg_match('/^[a-z]+(\d+)export\d+/i', $name, $m) && preg_match('/^seller_(\d+)$/', (string) $this->shop->code, $own) && $m[1] !== $own[1]) {
             throw new RuntimeException("{$name}: this file belongs to Lazada seller {$m[1]}, not to shop '{$this->shop->name}'.");
         }
-    }
-
-    /** @return array<string, string> sheet name => zip entry */
-    private function sheetPaths(ZipArchive $zip): array
-    {
-        $workbook = new DOMDocument;
-        $workbook->loadXML((string) $zip->getFromName('xl/workbook.xml'));
-        $rels = new DOMDocument;
-        $rels->loadXML((string) $zip->getFromName('xl/_rels/workbook.xml.rels'));
-        $targets = [];
-        foreach ($rels->getElementsByTagName('Relationship') as $rel) {
-            $target = ltrim($rel->getAttribute('Target'), '/');
-            $targets[$rel->getAttribute('Id')] = str_starts_with($target, 'xl/') ? $target : 'xl/'.$target;
-        }
-
-        $paths = [];
-        foreach ($workbook->getElementsByTagNameNS(self::NS, 'sheet') as $sheet) {
-            $target = $targets[$sheet->getAttributeNS(self::REL_NS, 'id')] ?? null;
-            if ($target !== null) {
-                $paths[$sheet->getAttribute('name')] = $target;
-            }
-        }
-
-        return $paths;
-    }
-
-    /** @return list<string> */
-    private function sharedStrings(ZipArchive $zip): array
-    {
-        $xml = $zip->getFromName('xl/sharedStrings.xml');
-        if ($xml === false) {
-            return [];
-        }
-        $dom = new DOMDocument;
-        $dom->loadXML($xml, LIBXML_NONET | LIBXML_PARSEHUGE);
-        $strings = [];
-        foreach ($dom->getElementsByTagNameNS(self::NS, 'si') as $si) {
-            $strings[] = $this->text($si);
-        }
-
-        return $strings;
-    }
-
-    private function dom(ZipArchive $zip, string $entry): DOMDocument
-    {
-        $xml = $zip->getFromName($entry);
-        if ($xml === false) {
-            throw new RuntimeException("Missing {$entry} in the workbook.");
-        }
-        $dom = new DOMDocument;
-        $dom->preserveWhiteSpace = true;
-        $dom->loadXML($xml, LIBXML_NONET | LIBXML_PARSEHUGE);
-
-        return $dom;
-    }
-
-    /**
-     * @param  list<string>  $shared
-     * @return array<int, array<int, string>> row number => column index => text
-     */
-    private function readRows(DOMDocument $dom, array $shared): array
-    {
-        $rows = [];
-        foreach ($dom->getElementsByTagNameNS(self::NS, 'row') as $row) {
-            $cells = [];
-            foreach ($row->getElementsByTagNameNS(self::NS, 'c') as $cell) {
-                $cells[$this->columnIndex($cell->getAttribute('r'))] = $this->cellText($cell, $shared);
-            }
-            $rows[(int) $row->getAttribute('r')] = $cells;
-        }
-
-        return $rows;
-    }
-
-    /** @param  list<string>  $shared */
-    private function cellText(DOMElement $cell, array $shared): string
-    {
-        $type = $cell->getAttribute('t');
-        if ($type === 'inlineStr') {
-            return $this->text($cell);
-        }
-        $v = $cell->getElementsByTagNameNS(self::NS, 'v')->item(0)?->textContent ?? '';
-
-        return $type === 's' ? ($shared[(int) $v] ?? '') : $v;
-    }
-
-    /** The text runs (<t>) of a cell or shared string, phonetic runs left out. */
-    private function text(DOMElement $node): string
-    {
-        $text = '';
-        foreach ($node->getElementsByTagNameNS(self::NS, 't') as $t) {
-            if ($t->parentNode?->localName !== 'rPh' && $t->parentNode?->parentNode?->localName !== 'rPh') {
-                $text .= $t->textContent;
-            }
-        }
-
-        return $text;
     }
 
     // ─── matching rows to PIM products ──────────────────────────────────────
@@ -546,72 +430,6 @@ class LazadaBulkEditFiller
         return $current === trim($value);
     }
 
-    // ─── writing ────────────────────────────────────────────────────────────
-
-    /** A cell's new text, as an inline string like every cell Seller Center writes (its style kept). */
-    private function setCell(DOMDocument $dom, int $rowNumber, int $column, string $value): void
-    {
-        $ref = $this->columnLetters($column).$rowNumber;
-        $xpath = new DOMXPath($dom);
-        $xpath->registerNamespace('m', self::NS);
-        $row = $xpath->query("//m:sheetData/m:row[@r='{$rowNumber}']")->item(0);
-        if (! $row instanceof DOMElement) {
-            throw new RuntimeException("Row {$rowNumber} not found.");
-        }
-
-        $cell = null;
-        $after = null;
-        foreach ($row->getElementsByTagNameNS(self::NS, 'c') as $candidate) {
-            $index = $this->columnIndex($candidate->getAttribute('r'));
-            if ($index === $column) {
-                $cell = $candidate;
-                break;
-            }
-            if ($index > $column) {
-                $after = $candidate;
-                break;
-            }
-        }
-        if ($cell === null) {
-            $cell = $dom->createElementNS(self::NS, 'c');
-            $cell->setAttribute('r', $ref);
-            $row->insertBefore($cell, $after);
-        }
-
-        while ($cell->firstChild) {
-            $cell->removeChild($cell->firstChild);
-        }
-        $cell->setAttribute('t', 'inlineStr');
-        $is = $dom->createElementNS(self::NS, 'is');
-        $t = $dom->createElementNS(self::NS, 't');
-        $t->setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
-        $t->appendChild($dom->createTextNode($this->xmlSafe($value)));
-        $is->appendChild($t);
-        $cell->appendChild($is);
-    }
-
-    /** Characters XML 1.0 can't hold (control characters pasted into a description) are dropped. */
-    private function xmlSafe(string $value): string
-    {
-        return preg_replace('/[^\x{9}\x{A}\x{D}\x{20}-\x{D7FF}\x{E000}-\x{FFFD}\x{10000}-\x{10FFFF}]/u', '', $value) ?? '';
-    }
-
-    /** @param  list<string>  $sheetPaths  the changed sheets */
-    private function save(string $path, array $workbook, array $sheetPaths): void
-    {
-        if ($sheetPaths === []) {
-            return;
-        }
-        $zip = new ZipArchive;
-        if ($zip->open($path) !== true) {
-            throw new RuntimeException("{$workbook['name']}: could not be reopened for writing.");
-        }
-        foreach ($sheetPaths as $sheetPath) {
-            $zip->addFromString($sheetPath, $workbook['sheets'][$sheetPath]['dom']->saveXML());
-        }
-        $zip->close();
-    }
-
     // ─── helpers ────────────────────────────────────────────────────────────
 
     /** @param  array<int, string>  $keys */
@@ -620,26 +438,5 @@ class LazadaBulkEditFiller
         $column = array_search($key, $keys, true);
 
         return $column === false ? null : $column;
-    }
-
-    private function columnIndex(string $ref): int
-    {
-        $index = 0;
-        $length = strspn($ref, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
-        for ($i = 0; $i < $length; $i++) {
-            $index = $index * 26 + (ord($ref[$i]) - 64);
-        }
-
-        return $index - 1;
-    }
-
-    private function columnLetters(int $index): string
-    {
-        $letters = '';
-        for ($n = $index + 1; $n > 0; $n = intdiv($n - 1, 26)) {
-            $letters = chr(65 + ($n - 1) % 26).$letters;
-        }
-
-        return $letters;
     }
 }

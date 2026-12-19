@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Catalog;
 use App\Http\Controllers\Controller;
 use App\Jobs\ExportLazadaProductsJob;
 use App\Jobs\ExportShopeeProductsJob;
+use App\Jobs\ExportTikTokProductsJob;
 use App\Jobs\ExportWooCommerceProductsJob;
 use App\Jobs\FillLazadaBulkEditJob;
+use App\Jobs\FillTikTokBulkEditJob;
 use App\Models\JobTracker;
 use App\Models\SalesPlatform;
 use App\Models\SalesPlatformShop;
@@ -17,6 +19,8 @@ use App\Services\Lazada\LazadaBulkEditFiller;
 use App\Services\Lazada\LazadaProductListExporter;
 use App\Services\Shopee\ShopeeAccountResolver;
 use App\Services\Shopee\ShopeeMassUpdateExporter;
+use App\Services\TikTok\TikTokBulkEditFiller;
+use App\Services\TikTok\TikTokProductListExporter;
 use Illuminate\Http\File;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,6 +42,8 @@ use ZipArchive;
  *  - Lazada, to upload back: Seller Center's own bulk-edit files, uploaded here and filled with
  *    PIM's data (LazadaBulkEditFiller) — Lazada's files carry a checksum PIM can't make, so they
  *    can't be built from scratch and still be accepted back
+ *  - TikTok Shop, the same two ways: the shop's products in a plain xlsx (TikTokProductListExporter),
+ *    or Seller Center's batch-edit files filled with PIM's data (TikTokBulkEditFiller)
  */
 class MarketplaceExportController extends Controller
 {
@@ -49,17 +55,29 @@ class MarketplaceExportController extends Controller
 
     private const LAZADA_LIST_CONFIG_CODE = 'lazada_product_export';
 
+    private const TIKTOK_CONFIG_CODE = 'tiktok_bulk_edit_fill';
+
+    private const TIKTOK_LIST_CONFIG_CODE = 'tiktok_product_export';
+
+    /** exports that fill uploaded files: their rows say how many rows changed, and list warnings */
+    private const FILL_CONFIG_CODES = [self::LAZADA_CONFIG_CODE, self::TIKTOK_CONFIG_CODE];
+
     private const CONFIG_PLATFORMS = [
         self::CONFIG_CODE => 'woocommerce',
         self::SHOPEE_CONFIG_CODE => 'shopee',
         self::LAZADA_CONFIG_CODE => 'lazada',
         self::LAZADA_LIST_CONFIG_CODE => 'lazada',
+        self::TIKTOK_CONFIG_CODE => 'tiktok',
+        self::TIKTOK_LIST_CONFIG_CODE => 'tiktok',
     ];
 
-    /** Uploaded Lazada files: at most this many, and a zip may unpack to at most this many bytes. */
-    private const LAZADA_MAX_FILES = 10;
+    /** Uploaded files to fill: at most this many, and a zip may unpack to at most this many bytes. */
+    private const MAX_FILES = 30;
 
-    private const LAZADA_MAX_UNZIPPED_BYTES = 200 * 1024 * 1024;
+    private const MAX_UNZIPPED_BYTES = 300 * 1024 * 1024;
+
+    /** TikTok's products/search takes at most this many seller SKUs. */
+    private const TIKTOK_MAX_SKUS = 100;
 
     public function index(Request $request): Response
     {
@@ -78,6 +96,7 @@ class MarketplaceExportController extends Controller
             ])->all(),
             'shopeeShops' => $this->shopeeShops($user),
             'lazadaShops' => $this->lazadaShops($user),
+            'tiktokShops' => $this->tiktokShops($user),
             // Shopee's category tree ("Parent > Child", by Shopee category id) — shared by every shop
             'shopeeCategories' => fn () => $this->shopeeCategoryOptions(),
             'exports' => JobTracker::whereIn('config_code', array_keys(self::CONFIG_PLATFORMS))->where('user_id', $user->id)
@@ -87,9 +106,9 @@ class MarketplaceExportController extends Controller
                     'platform' => self::CONFIG_PLATFORMS[$job->config_code] ?? null,
                     'status' => $job->status,
                     'rows' => (int) $job->total_rows_processed,
-                    // Lazada: rows changed / rows PIM couldn't fill (listed on the job's page)
-                    'changed' => $job->config_code === self::LAZADA_CONFIG_CODE ? (int) $job->total_records_created : null,
-                    'warnings' => $job->config_code === self::LAZADA_CONFIG_CODE ? count($job->error_log ?? []) : 0,
+                    // filled files: rows changed / rows PIM couldn't fill (listed on the job's page)
+                    'changed' => in_array($job->config_code, self::FILL_CONFIG_CODES, true) ? (int) $job->total_records_created : null,
+                    'warnings' => in_array($job->config_code, self::FILL_CONFIG_CODES, true) ? count($job->error_log ?? []) : 0,
                     'file' => $job->result_file_path ? basename($job->result_file_path) : null,
                     'created_at' => $job->created_at?->toIso8601String(),
                     'completed_at' => $job->completed_at?->toIso8601String(),
@@ -131,6 +150,32 @@ class MarketplaceExportController extends Controller
                 'seller_id' => preg_match('/^seller_(\d+)$/', (string) $shop->code, $m) ? $m[1] : null,
                 'ready' => $this->lazadaReady($shop),
             ])->values()->all();
+    }
+
+    /** TikTok shops the user may open, and whether PIM holds a usable token for each. */
+    private function tiktokShops($user): array
+    {
+        $platformId = SalesPlatform::where('code', 'tiktok')->value('id');
+        if ($platformId === null) {
+            return [];
+        }
+
+        return SalesPlatformShop::where('sales_platform_id', $platformId)->where('is_active', true)->orderBy('name')->get()
+            ->filter(fn (SalesPlatformShop $shop) => $user->canAccessShop($shop))
+            ->map(fn (SalesPlatformShop $shop) => [
+                'id' => $shop->id,
+                'name' => $shop->name,
+                'ready' => $this->tiktokReady($shop),
+            ])->values()->all();
+    }
+
+    private function tiktokReady(SalesPlatformShop $shop): bool
+    {
+        try {
+            return $shop->tiktokCredentials() !== null;
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     private function lazadaReady(SalesPlatformShop $shop): bool
@@ -296,7 +341,7 @@ class MarketplaceExportController extends Controller
             'shop_id' => ['required', 'integer', 'exists:sales_platform_shops,id'],
             'groups' => ['required', 'array', 'min:1'],
             'groups.*' => [Rule::in(LazadaBulkEditFiller::GROUPS)],
-            'files' => ['required', 'array', 'min:1', 'max:'.self::LAZADA_MAX_FILES],
+            'files' => ['required', 'array', 'min:1', 'max:'.self::MAX_FILES],
             'files.*' => ['file', 'max:51200', 'extensions:xlsx,zip'],
         ]);
 
@@ -316,7 +361,7 @@ class MarketplaceExportController extends Controller
         ]);
 
         try {
-            $stored = $this->storeLazadaFiles($request->file('files'), "exports/{$tracker->id}/source");
+            $stored = $this->storeUploadedFiles($request->file('files'), "exports/{$tracker->id}/source");
         } catch (\RuntimeException $e) {
             Storage::disk('local')->deleteDirectory("exports/{$tracker->id}");
             $tracker->delete();
@@ -335,13 +380,99 @@ class MarketplaceExportController extends Controller
         return back()->with('success', __('Filling the Lazada files with PIM data — you will be notified (bell icon) when they are ready to download.'));
     }
 
+    /** TikTok, to look at only: the shop's products as they are on TikTok now, in a plain xlsx. */
+    public function storeTikTokList(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'shop_id' => ['required', 'integer', 'exists:sales_platform_shops,id'],
+            'filter' => ['required', Rule::in(TikTokProductListExporter::FILTERS)],
+            'skus' => ['nullable', 'string', 'max:2000'],
+            'details' => ['boolean'],
+        ]);
+
+        $skus = array_values(array_unique(array_filter(array_map('trim', preg_split('/[\s,]+/', (string) ($validated['skus'] ?? '')) ?: []))));
+        if (count($skus) > self::TIKTOK_MAX_SKUS) {
+            return back()->withErrors(['skus' => __('At most :max SKUs at a time.', ['max' => self::TIKTOK_MAX_SKUS])]);
+        }
+
+        $shop = $this->tiktokShopFor($request, (int) $validated['shop_id']);
+        if (! $this->tiktokReady($shop)) {
+            return back()->with('error', __("Shop ':shop' has no usable TikTok token — connect it on the Marketplace connection page.", ['shop' => $shop->name]));
+        }
+
+        $tracker = JobTracker::create([
+            'job_type' => 'export',
+            'entity_type' => 'products',
+            'config_code' => self::TIKTOK_LIST_CONFIG_CODE,
+            'status' => 'pending',
+            'user_id' => $request->user()->id,
+        ]);
+
+        ExportTikTokProductsJob::dispatch($tracker->id, $shop->id, $validated['filter'], $skus, (bool) ($validated['details'] ?? false));
+
+        return back()->with('success', __('Preparing your export file — you will be notified (bell icon) when it is ready to download.'));
+    }
+
+    /** TikTok, to upload back: Seller Center's batch-edit files filled with PIM's data. */
+    public function storeTikTok(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'shop_id' => ['required', 'integer', 'exists:sales_platform_shops,id'],
+            'groups' => ['required', 'array', 'min:1'],
+            'groups.*' => [Rule::in(TikTokBulkEditFiller::GROUPS)],
+            'files' => ['required', 'array', 'min:1', 'max:'.self::MAX_FILES],
+            'files.*' => ['file', 'max:51200', 'extensions:xlsx,zip'],
+        ]);
+
+        $shop = $this->tiktokShopFor($request, (int) $validated['shop_id']);
+        if (! $this->tiktokReady($shop)) {
+            return back()->with('error', __("Shop ':shop' has no usable TikTok token — connect it on the Marketplace connection page.", ['shop' => $shop->name]));
+        }
+
+        $tracker = JobTracker::create([
+            'job_type' => 'export',
+            'entity_type' => 'products',
+            'config_code' => self::TIKTOK_CONFIG_CODE,
+            'status' => 'pending',
+            'user_id' => $request->user()->id,
+        ]);
+
+        try {
+            $stored = $this->storeUploadedFiles($request->file('files'), "exports/{$tracker->id}/source");
+        } catch (\RuntimeException $e) {
+            Storage::disk('local')->deleteDirectory("exports/{$tracker->id}");
+            $tracker->delete();
+
+            return back()->withErrors(['files' => $e->getMessage()]);
+        }
+        if ($stored === 0) {
+            Storage::disk('local')->deleteDirectory("exports/{$tracker->id}");
+            $tracker->delete();
+
+            return back()->withErrors(['files' => __('No .xlsx file found in the upload.')]);
+        }
+
+        FillTikTokBulkEditJob::dispatch($tracker->id, $shop->id, array_values($validated['groups']));
+
+        return back()->with('success', __('Filling the TikTok files with PIM data — you will be notified (bell icon) when they are ready to download.'));
+    }
+
+    private function tiktokShopFor(Request $request, int $shopId): SalesPlatformShop
+    {
+        $shop = SalesPlatformShop::with('platform:id,code')->findOrFail($shopId);
+        abort_unless($shop->platform?->code === 'tiktok', 404);
+        abort_unless($request->user()->canAccessShop($shop), 403);
+
+        return $shop;
+    }
+
     /**
      * The uploaded xlsx files, and the xlsx files inside an uploaded zip, under $dir by their own
      * names (base name only — a zip entry's folders are dropped).
      *
      * @param  list<UploadedFile>  $files
      */
-    private function storeLazadaFiles(array $files, string $dir): int
+    private function storeUploadedFiles(array $files, string $dir): int
     {
         $disk = Storage::disk('local');
         $disk->makeDirectory($dir);
@@ -351,8 +482,8 @@ class MarketplaceExportController extends Controller
             if ($disk->exists("{$dir}/{$name}")) {
                 return; // the same file twice (picked on its own and inside a zip)
             }
-            if ($count >= self::LAZADA_MAX_FILES) {
-                throw new \RuntimeException(__('At most :max files at a time.', ['max' => self::LAZADA_MAX_FILES]));
+            if ($count >= self::MAX_FILES) {
+                throw new \RuntimeException(__('At most :max files at a time.', ['max' => self::MAX_FILES]));
             }
             $disk->putFileAs($dir, new File($fromPath), $name);
             $count++;
@@ -377,7 +508,7 @@ class MarketplaceExportController extends Controller
                         continue;
                     }
                     $unzipped += $entry['size'];
-                    if ($unzipped > self::LAZADA_MAX_UNZIPPED_BYTES) {
+                    if ($unzipped > self::MAX_UNZIPPED_BYTES) {
                         throw new \RuntimeException(__(':file is too large once unzipped.', ['file' => $file->getClientOriginalName()]));
                     }
                     $temp = tempnam(sys_get_temp_dir(), 'lzd');
