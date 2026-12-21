@@ -2,6 +2,17 @@
    @import-ed here, which would chain a render-blocking request behind this stylesheet) */
 @import './ui5-fonts.css';
 
+/* A closed UI5 dialog / popover stays hidden while UI5 is still starting up. Once UI5 has set a popup
+   up it carries `popover="manual"` and the browser hides it while closed; before that nothing does, so
+   on a cold load (right after login) every dialog mounted in the layout — "กำลังสร้างไฟล์", a table's
+   settings — showed on the page. Only that not-yet-set-up, not-open state is hidden here: once
+   [popover] is on, UI5 and the browser decide (an open one shows itself, :host([open])). */
+ui5-dialog:not([open]):not([popover]),
+ui5-popover:not([open]):not([popover]),
+ui5-responsive-popover:not([open]):not([popover]) {
+    display: none;
+}
+
 *,
 *::before,
 *::after {
