@@ -3,11 +3,13 @@
 namespace App\Http\Middleware;
 
 use App\Models\Locale;
+use App\Models\User;
 use Closure;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Middleware;
 use Symfony\Component\HttpFoundation\Response;
@@ -78,6 +80,9 @@ class HandleInertiaRequests extends Middleware
                 ? Inertia::once(fn () => $request->user()->getAllPermissions())
                     ->as('auth_permissions:'.$request->user()->id.':v'.$request->user()->permissions_version)
                 : [],
+            // the user's roles, shown in the avatar menu: role-page roles (directly or by a user
+            // group) and work grid custom roles — two small queries, so always current (renames too)
+            'auth_roles' => fn () => $request->user() ? $this->rolesOf($request->user()) : [],
             'status' => $request->session()->get('status'),
             'success' => $request->session()->get('success'),
             'error' => $request->session()->get('error'),
@@ -95,5 +100,36 @@ class HandleInertiaRequests extends Middleware
                 'remembered' => $request->hasCookie(Auth::guard('web')->getRecallerName()),
             ] : null,
         ]);
+    }
+
+    /**
+     * The user's roles for the avatar menu: active role-page roles, given directly or by an active
+     * user group, then the work grid custom roles they are in.
+     *
+     * @return list<array{name: string, kind: 'system'|'custom'}>
+     */
+    private function rolesOf(User $user): array
+    {
+        $system = DB::table('roles')
+            ->where('is_active', true)
+            ->where(fn ($q) => $q
+                ->whereIn('id', DB::table('user_role')->where('user_id', $user->id)->select('role_id'))
+                ->orWhereIn('id', DB::table('role_user_group as rg')
+                    ->join('user_groups as g', 'g.id', '=', 'rg.group_id')
+                    ->join('user_group_user as gu', 'gu.group_id', '=', 'rg.group_id')
+                    ->where('g.is_active', true)
+                    ->where('gu.user_id', $user->id)
+                    ->select('rg.role_id')))
+            ->orderBy('label')
+            ->pluck('label')
+            ->map(fn ($name) => ['name' => (string) $name, 'kind' => 'system']);
+        $custom = DB::table('work_grid_roles as r')
+            ->join('work_grid_role_user as ru', 'ru.work_grid_role_id', '=', 'r.id')
+            ->where('ru.user_id', $user->id)
+            ->orderBy('r.position')->orderBy('r.id')
+            ->pluck('r.name')
+            ->map(fn ($name) => ['name' => (string) $name, 'kind' => 'custom']);
+
+        return $system->merge($custom)->values()->all();
     }
 }

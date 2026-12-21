@@ -1235,7 +1235,7 @@
         "editOnRolePage": "แก้ที่หน้าบทบาท",
         "scopeManage": "บทบาทนี้มี Manage Work Grids — จัดการได้ทุกตารางเสมอ จำกัดตารางไม่ได้",
         "scopeNotChosen": "ตารางนี้ไม่ได้อยู่ใน View permissions ของบทบาทนี้ จึงไม่เห็นตารางนี้",
-        "viewPermissions": "View permissions (สิทธิ์ระดับมุมมอง)",
+        "viewPermissions": "View permissions",
         "viewPermissionsHelp": "มุมมองคือแท็บตารางงานแผนก ตั้งครั้งเดียวใช้กับทุกตารางของบทบาทนี้",
         "viewAll": "All views — เห็นทุกมุมมอง",
         "viewSpecific": "Specific views — เห็นเฉพาะมุมมองที่เลือก",
@@ -1261,7 +1261,14 @@
         "viewSpecificCount": "Specific views ({{count}} จาก {{total}})",
         "selectAll": "เลือกทั้งหมด",
         "memberCount": "สมาชิก {{count}} คน",
-        "tableLevelHelp": "ระดับเดียวของบทบาทนี้ ใช้กับทุกตารางงานที่บทบาทนี้เห็น (ดู View permissions ด้านล่าง)"
+        "tableLevelHelp": "ระดับเดียวของบทบาทนี้ ใช้กับทุกตารางงานที่บทบาทนี้เห็น (ดู View permissions ด้านล่าง)",
+        "recordSettings": "Permission settings for records",
+        "recordAdd": "Can add records",
+        "recordDelete": "Can delete records",
+        "recordCustomHint": "เพิ่ม = สร้าง / ทำสำเนาสินค้า (ปุ่มสร้างในหน้าสินค้า), ลบ = ลบสินค้า — ฟิลด์ที่กรอกได้ยังเป็นไปตาม Field permissions",
+        "recordManageHint": "ระดับ Can manage: เพิ่มและลบระเบียนได้เสมอ",
+        "recordNeedEdit": "ต้องมีระดับ Can edit ขึ้นไปจึงจะเพิ่ม / ลบระเบียนได้",
+        "recordSystemHint": "ตามสิทธิ์ Create Products / Delete Products ในหน้าบทบาท"
     },
     "familyBindings": {
         "title": "ตั้งค่าผูกตระกูลแอตทริบิวต์ตามกลุ่มสินค้า",

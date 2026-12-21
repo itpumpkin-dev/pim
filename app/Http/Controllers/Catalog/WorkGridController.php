@@ -352,6 +352,9 @@ class WorkGridController extends Controller
                 ),
                 'edit_status' => $granted($r, 'edit_work_status'),
                 'edit_data' => $granted($r, 'edit_work_data'),
+                // Record permissions: the role page's Create / Delete Products
+                'add_records' => $r->hasPermission('products', 'create_products'),
+                'delete_records' => $r->hasPermission('products', 'delete_products'),
                 // its users, directly or by a user group (shown, managed on the user / group pages)
                 'members' => array_map('intval', SessionInvalidator::roleUserIds($r)),
                 // View permissions: every grid ('all') or the grids ticked in `scope` (WorkGridService::systemScopeFor)
@@ -373,6 +376,8 @@ class WorkGridController extends Controller
                 // one table level and one set of field permissions, in every grid it sees
                 'access' => $r->access ?? 'none',
                 'field_mode' => $r->field_mode ?? 'all',
+                'can_add_records' => (bool) $r->can_add_records,
+                'can_delete_records' => (bool) $r->can_delete_records,
                 'fields' => (object) $ticks->get($r->id, collect())
                     ->mapWithKeys(fn ($f) => [$f->attribute_id => ['view' => (bool) $f->can_view, 'add' => (bool) $f->can_add, 'edit' => (bool) $f->can_edit]])->all(),
             ])->values(),
@@ -400,6 +405,8 @@ class WorkGridController extends Controller
             'roles.*.views.*' => ['integer', 'exists:work_grid_views,id'],
             'roles.*.access' => ['required', Rule::in(WorkGridView::ACCESS)],
             'roles.*.field_mode' => ['required', Rule::in(['all', 'custom'])],
+            'roles.*.can_add_records' => ['boolean'],
+            'roles.*.can_delete_records' => ['boolean'],
             'roles.*.fields' => ['nullable', 'array'],
             'roles.*.fields.*.attribute_id' => ['required', 'integer'],
             'roles.*.fields.*.view' => ['boolean'],
@@ -435,6 +442,9 @@ class WorkGridController extends Controller
                     'position' => $position,
                     'access' => $input['access'],
                     'field_mode' => $input['access'] === 'manage' ? 'all' : $input['field_mode'],
+                    // Record permissions: add / delete records need Can edit; Can manage always may
+                    'can_add_records' => $input['access'] === 'manage' || ($writes && (bool) ($input['can_add_records'] ?? false)),
+                    'can_delete_records' => $input['access'] === 'manage' || ($writes && (bool) ($input['can_delete_records'] ?? false)),
                     'view_mode' => $input['view_mode'] ?? 'all',
                 ])->save();
                 $role->users()->sync(array_values(array_unique(array_map('intval', $input['members']))));

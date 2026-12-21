@@ -1261,7 +1261,14 @@
         "viewSpecificCount": "Specific views ({{count}} of {{total}})",
         "selectAll": "Select all",
         "memberCount": "{{count}} members",
-        "tableLevelHelp": "One level for this role, used in every work grid it sees (see View permissions below)"
+        "tableLevelHelp": "One level for this role, used in every work grid it sees (see View permissions below)",
+        "recordSettings": "Permission settings for records",
+        "recordAdd": "Can add records",
+        "recordDelete": "Can delete records",
+        "recordCustomHint": "Add = create / duplicate products (the create button on the products page), delete = delete products — the fields they fill still follow Field permissions",
+        "recordManageHint": "Can manage: always adds and deletes records",
+        "recordNeedEdit": "Needs Can edit or higher to add / delete records",
+        "recordSystemHint": "From Create Products / Delete Products on the role page"
     },
     "familyBindings": {
         "title": "Attribute Family Bindings by Product Group",

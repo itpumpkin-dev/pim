@@ -244,12 +244,13 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
         { title: tNav('products').toUpperCase(), href: '/catalog/products' },
     ];
     const permissions = auth.permissions || [];
-    const canCreate = permissions.includes('products.create_products');
+    // or a work grids custom role's Record permissions (Can add / delete records)
+    const canCreate = permissions.includes('products.create_products') || permissions.includes('work_grids.create_products');
     const canEdit = permissions.includes('products.edit_products');
     // a work grids custom role opens the list and the edit page only — no export, no live check
     const canList = permissions.includes('products.list_products');
     const canOpenEdit = canEdit || permissions.includes('work_grids.edit_products');
-    const canDelete = permissions.includes('products.delete_products');
+    const canDelete = permissions.includes('products.delete_products') || permissions.includes('work_grids.delete_products');
 
     const [search, setSearch] = useState(filters.search ?? '');
     const [perPage, setPerPage] = useState<number>(gridData.per_page ?? 10);

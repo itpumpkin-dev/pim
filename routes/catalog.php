@@ -64,7 +64,7 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::get('products', [ProductController::class, 'index'])->name('products.index')->middleware('permission:products,list_products,work_grids,view_products');
     Route::get('products/summary', [ProductController::class, 'summary'])->name('products.summary')->middleware('permission:products,list_products,work_grids,view_products');
     Route::get('products/search', [ProductController::class, 'search'])->name('products.search')->middleware('permission:products,list_products,work_grids,view_products');
-    Route::get('products/check-sku', [ProductController::class, 'checkSku'])->name('products.checkSku')->middleware('permission:products,create_products');
+    Route::get('products/check-sku', [ProductController::class, 'checkSku'])->name('products.checkSku')->middleware('permission:products,create_products,work_grids,create_products');
     Route::get('products/category-path', [ProductController::class, 'categoryPathBySku'])->name('products.categoryPath')->middleware('permission:products,list_products,work_grids,view_products');
     // Cascading lookup for the "Master Categories" panel's หมวดหมู่ย่อย/กลุ่มสินค้า
     // fields (edit.tsx) — fetches just the children of a given parent code
@@ -122,8 +122,8 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::get('product-translations', [ProductController::class, 'missingTranslations'])->name('products.missingTranslations')->middleware('permission:product_translations,list_product_translations');
     Route::post('product-translations/queue-bulk', [ProductController::class, 'queueMissingTranslationsBulk'])->name('products.queueMissingTranslationsBulk')->middleware('permission:product_translations,edit_product_translations');
     Route::post('products/{product}/queue-missing-translations', [ProductController::class, 'queueMissingTranslations'])->name('products.queueMissingTranslations')->middleware('permission:product_translations,edit_product_translations');
-    Route::get('products/create', [ProductController::class, 'create'])->name('products.create')->middleware('permission:products,create_products');
-    Route::post('products', [ProductController::class, 'store'])->name('products.store')->middleware('permission:products,create_products');
+    Route::get('products/create', [ProductController::class, 'create'])->name('products.create')->middleware('permission:products,create_products,work_grids,create_products');
+    Route::post('products', [ProductController::class, 'store'])->name('products.store')->middleware('permission:products,create_products,work_grids,create_products');
     Route::get('products/{product}/edit', [ProductController::class, 'edit'])->name('products.edit')->middleware('permission:products,edit_products,work_grids,edit_products');
     // ทางเข้าด้วยรหัสสินค้า (/catalog/products/sku/{sku}) — redirect ไปหน้าที่ใช้ id (URL หลักยังเป็น id
     // เพราะ SKU แก้ไขได้) where('.*') ให้ SKU ที่มี "/" ใช้ได้ด้วย ต้องอยู่ก่อน products/{product}
@@ -175,8 +175,8 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // updateMasterCategories() ด้านบน (คนละกลไกกัน: id-based ตรงๆ ผ่าน
     // CategoryPicker ไม่ใช่ code-based ผ่าน 3 legacy attributes)
     Route::post('products/{product}/assign-category', [ProductController::class, 'assignCategory'])->name('products.assignCategory')->middleware('permission:master_categories,edit_master_categories');
-    Route::delete('products/{product}', [ProductController::class, 'destroy'])->name('products.destroy')->middleware('permission:products,delete_products');
-    Route::post('products/{product}/duplicate', [ProductController::class, 'duplicate'])->name('products.duplicate')->middleware('permission:products,create_products');
+    Route::delete('products/{product}', [ProductController::class, 'destroy'])->name('products.destroy')->middleware('permission:products,delete_products,work_grids,delete_products');
+    Route::post('products/{product}/duplicate', [ProductController::class, 'duplicate'])->name('products.duplicate')->middleware('permission:products,create_products,work_grids,create_products');
     Route::get('products/{product}/attribute-values', [ProductController::class, 'attributeValues'])->name('products.attributeValues')->middleware('permission:products,edit_products,work_grids,edit_products');
     Route::post('products/{product}/upload-description-image', [ProductController::class, 'uploadDescriptionImage'])->name('products.uploadDescriptionImage')->middleware('permission:products,edit_products,work_grids,edit_products');
     Route::post('products/{product}/attributes/{attribute}/upload', [ProductController::class, 'uploadAttributeFile'])->name('products.uploadAttributeFile')->middleware('permission:products,edit_products,work_grids,edit_products');

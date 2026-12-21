@@ -41,6 +41,34 @@
     text-overflow: ellipsis;
 }
 
+/* the user's roles under the name: role-page roles filled, work grid custom roles outlined */
+.roles {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.25rem;
+    max-width: 100%;
+    margin-top: 0.375rem;
+}
+
+.role {
+    max-width: 100%;
+    padding: 0.0625rem 0.5rem;
+    border: 1px solid var(--sapInformationBorderColor);
+    border-radius: 1rem;
+    background: var(--sapInformationBackgroundColor);
+    color: var(--sapInformativeTextColor, var(--sapTextColor));
+    font-size: var(--sapFontSmallSize);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.roleCustom {
+    border-style: dashed;
+    background: transparent;
+}
+
 .divider {
     height: 1px;
     margin: 0.25rem 0;

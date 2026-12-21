@@ -95,7 +95,14 @@ addCustomCSS(
 
 /** "Quick Create" entries in the fixed area at the bottom of the nav (sap.tnt sample) — each needs its create permission */
 const QUICK_CREATE = [
-    { key: 'product', label: 'quickCreateProduct', icon: 'product', url: '/catalog/products/create', permission: 'products.create_products' },
+    // or a work grids custom role's Record permissions › Can add records
+    {
+        key: 'product',
+        label: 'quickCreateProduct',
+        icon: 'product',
+        url: '/catalog/products/create',
+        permission: ['products.create_products', 'work_grids.create_products'],
+    },
     { key: 'category', label: 'quickCreateCategory', icon: 'tree', url: '/catalog/categories/create', permission: 'categories.create_categories' },
     {
         key: 'familyBinding',
@@ -490,7 +497,7 @@ export function AppSidebar({ slot }: { slot?: string }) {
         );
     };
 
-    const quickCreate = QUICK_CREATE.filter((entry) => auth.permissions.includes(entry.permission));
+    const quickCreate = QUICK_CREATE.filter((entry) => [entry.permission].flat().some((code) => auth.permissions.includes(code)));
     const [quickCreateOpen, setQuickCreateOpen] = useState(false);
     const onSettingsPage = currentPath === '/settings' || currentPath.startsWith('/settings/');
 

@@ -373,8 +373,9 @@ export default function ProductEdit({
     const canAddAttributeOptions = auth.permissions.includes('attributes.quick_add_options');
     // สิทธิ์ของแอ็กชันต่างๆ ใน dropdown ปุ่ม "More" ของ toolbar — คนละสิทธิ์กับ
     // products.edit_products ทั่วไป (ดูแพทเทิร์นเดียวกันในหน้า list: index.tsx)
-    const canDuplicateProduct = auth.permissions.includes('products.create_products');
-    const canDeleteProduct = auth.permissions.includes('products.delete_products');
+    // or a work grids custom role's Record permissions (Can add / delete records)
+    const canDuplicateProduct = auth.permissions.includes('products.create_products') || auth.permissions.includes('work_grids.create_products');
+    const canDeleteProduct = auth.permissions.includes('products.delete_products') || auth.permissions.includes('work_grids.delete_products');
     // ปุ่ม "บันทึกสินค้า" หลักบันทึกทั้ง Sales Channels และ Master Categories ไปด้วยอยู่แล้ว
     // (ProductController::update()) — ปุ่ม Save แยกของแต่ละแผงเลยโชว์เฉพาะคนที่แก้แผงนั้น
     // ได้แต่แก้สินค้าไม่ได้ (ปุ่มหลักใช้ไม่ได้) กันผู้ใช้สับสนว่าต้องกดปุ่มไหน

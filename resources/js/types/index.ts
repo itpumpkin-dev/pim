@@ -59,6 +59,8 @@ export interface SharedData {
     auth: Auth;
     /** sent once (Inertia once prop) and copied into auth.permissions by lib/shared-permissions — read that */
     permissions?: string[];
+    /** the user's roles for the avatar menu: role-page roles, then work grid custom roles */
+    auth_roles?: { name: string; kind: 'system' | 'custom' }[];
     status?: string | null;
     success?: string | null;
     error?: string | null;

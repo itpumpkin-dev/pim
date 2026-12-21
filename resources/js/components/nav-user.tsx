@@ -68,7 +68,7 @@ type MenuAction = 'profile' | 'settings' | 'logout';
  */
 export function NavUserMenu({ open, opener, onClose }: NavUserMenuProps) {
     const { t } = useTranslation('common');
-    const { auth } = usePage<SharedData>().props;
+    const { auth, auth_roles } = usePage<SharedData>().props;
     const cleanup = useMobileNavigation();
     const getInitials = useInitials();
     const isMobile = useIsMobile();
@@ -131,6 +131,23 @@ export function NavUserMenu({ open, opener, onClose }: NavUserMenuProps) {
         </Avatar>
     );
 
+    /** the user's roles: role-page roles, then work grid custom roles (outlined) */
+    const roles = auth_roles ?? [];
+    const roleChips =
+        roles.length > 0 ? (
+            <div className={styles.roles} aria-label={t('myRoles')}>
+                {roles.map((r, i) => (
+                    <span
+                        key={`${r.kind}-${i}`}
+                        className={`${styles.role}${r.kind === 'custom' ? ` ${styles.roleCustom}` : ''}`}
+                        title={r.kind === 'custom' ? t('workGridRole') : t('systemRole')}
+                    >
+                        {r.name}
+                    </span>
+                ))}
+            </div>
+        ) : null;
+
     const settingsAndLogout = (
         <>
             <List separators="None" className={styles.list} onItemClick={onItemClick}>
@@ -190,6 +207,7 @@ export function NavUserMenu({ open, opener, onClose }: NavUserMenuProps) {
                         <div className={styles.popoverHeader}>
                             <span className={styles.name}>{user.name}</span>
                             <span className={styles.email}>{user.email}</span>
+                            {roleChips}
                         </div>
                     }
                 >
@@ -216,6 +234,7 @@ export function NavUserMenu({ open, opener, onClose }: NavUserMenuProps) {
                             <div className={styles.sheetHeader}>
                                 {avatar('L')}
                                 <span className={styles.name}>{user.name}</span>
+                                {roleChips}
                                 <Link onClick={() => run('profile')}>{t('viewProfile')}</Link>
                             </div>
                             {settingsAndLogout}

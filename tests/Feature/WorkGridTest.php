@@ -603,3 +603,51 @@ it('applies View permissions: All views or Specific views, for system and custom
     ])->assertSessionHasNoErrors();
     expect((new WorkGridService)->visibleTo($viewer->fresh())->pluck('id')->all())->toBe([$this->grid->id]);
 });
+
+it('shares the user\'s roles for the avatar menu: role-page roles, then work grid custom roles', function () {
+    $user = workGridUser(['list_work_grids'], $role);
+    workGridCustomRole('SR team', [$user->id], []);
+    $this->actingAs($user)->withSession(['permissions_version' => $user->permissions_version]);
+
+    $this->get('/catalog/work-grids')->assertOk()
+        ->assertInertia(fn ($page) => $page->where('auth_roles', [
+            ['name' => $role->label, 'kind' => 'system'],
+            ['name' => 'SR team', 'kind' => 'custom'],
+        ]));
+});
+
+it('gives custom role members Record permissions: add and delete records (products)', function () {
+    $manager = workGridUser(['list_work_grids', 'manage_work_grids']);
+    $editor = workGridUser([]);
+    $viewer = workGridUser([]);
+    $this->actingAs($manager)->withSession(['permissions_version' => $manager->permissions_version]);
+    $this->put('/catalog/work-grids/permissions', ['deleted' => [], 'roles' => [
+        ['id' => null, 'name' => 'SR', 'members' => [$editor->id], 'access' => 'edit', 'field_mode' => 'all', 'can_add_records' => true, 'can_delete_records' => true],
+        // a level without writes can't add / delete, whatever is sent
+        ['id' => null, 'name' => 'Look', 'members' => [$viewer->id], 'access' => 'view', 'field_mode' => 'all', 'can_add_records' => true, 'can_delete_records' => true],
+    ]])->assertSessionHasNoErrors();
+
+    $roles = collect($this->getJson('/catalog/work-grids/permissions')->json('customRoles'))->keyBy('name');
+    expect($roles['SR'])->toMatchArray(['can_add_records' => true, 'can_delete_records' => true])
+        ->and($roles['Look'])->toMatchArray(['can_add_records' => false, 'can_delete_records' => false])
+        ->and(WorkGridService::customPermissionsFor($editor->id))->toContain('work_grids.create_products', 'work_grids.delete_products')
+        ->and(WorkGridService::customPermissionsFor($viewer->id))->not->toContain('work_grids.create_products')
+        ->and(WorkGridService::customPermissionsFor($viewer->id))->not->toContain('work_grids.delete_products');
+
+    $editor = $editor->fresh();
+    $this->actingAs($editor)->withSession(['permissions_version' => $editor->permissions_version]);
+    $this->get('/catalog/products/create')->assertOk();
+    // a new product, and a copy of one — both are "add records"
+    $this->post('/catalog/products', ['sku' => 'WG-NEW', 'type' => 'simple', 'enabled' => false])->assertSessionHasNoErrors()->assertRedirect();
+    expect(Product::where('sku', 'WG-NEW')->exists())->toBeTrue();
+    $this->post("/catalog/products/{$this->all->id}/duplicate", ['sku' => 'WG-COPY'])->assertSessionHasNoErrors()->assertRedirect();
+    expect(Product::where('sku', 'WG-COPY')->exists())->toBeTrue();
+    $this->delete("/catalog/products/{$this->none->id}")->assertRedirect();
+    expect(Product::find($this->none->id))->toBeNull();
+
+    $viewer = $viewer->fresh();
+    $this->actingAs($viewer)->withSession(['permissions_version' => $viewer->permissions_version]);
+    $this->get('/catalog/products/create')->assertForbidden();
+    $this->post('/catalog/products', ['sku' => 'WG-NO', 'type' => 'simple', 'enabled' => false])->assertForbidden();
+    $this->delete("/catalog/products/{$this->some->id}")->assertForbidden();
+});

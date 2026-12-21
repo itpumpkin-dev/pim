@@ -1261,7 +1261,14 @@
         "viewSpecificCount": "指定视图（{{total}} 个中的 {{count}} 个）",
         "selectAll": "全选",
         "memberCount": "{{count}} 名成员",
-        "tableLevelHelp": "此角色只有一个级别，用于其可见的所有工作表（见下方视图权限）"
+        "tableLevelHelp": "此角色只有一个级别，用于其可见的所有工作表（见下方视图权限）",
+        "recordSettings": "记录权限设置",
+        "recordAdd": "可添加记录",
+        "recordDelete": "可删除记录",
+        "recordCustomHint": "添加 = 新建 / 复制商品（商品页面的新建按钮），删除 = 删除商品 — 可填写的字段仍按字段权限",
+        "recordManageHint": "可管理：始终可添加和删除记录",
+        "recordNeedEdit": "需要“可编辑”及以上级别才能添加 / 删除记录",
+        "recordSystemHint": "按角色页面的 Create Products / Delete Products"
     },
     "familyBindings": {
         "title": "按产品组绑定属性族",

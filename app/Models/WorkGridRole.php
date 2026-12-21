@@ -12,9 +12,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  */
 class WorkGridRole extends Model
 {
-    protected $fillable = ['name', 'position', 'created_by', 'view_mode', 'access', 'field_mode'];
+    protected $fillable = ['name', 'position', 'created_by', 'view_mode', 'access', 'field_mode', 'can_add_records', 'can_delete_records'];
 
-    protected $casts = ['position' => 'integer'];
+    protected $casts = ['position' => 'integer', 'can_add_records' => 'boolean', 'can_delete_records' => 'boolean'];
 
     public function users(): BelongsToMany
     {

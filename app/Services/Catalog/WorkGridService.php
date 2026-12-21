@@ -229,7 +229,7 @@ class WorkGridService
         $roles = DB::table('work_grid_role_user as ru')
             ->join('work_grid_roles as r', 'r.id', '=', 'ru.work_grid_role_id')
             ->where('ru.user_id', $userId)
-            ->get(['r.id', 'r.access', 'r.view_mode']);
+            ->get(['r.id', 'r.access', 'r.view_mode', 'r.can_add_records', 'r.can_delete_records']);
         if ($roles->isEmpty()) {
             return [];
         }
@@ -237,13 +237,17 @@ class WorkGridService
         $anyGrid = DB::table('work_grid_views')->exists();
         $picks = DB::table('work_grid_role_visible_views')->whereIn('work_grid_role_id', $roles->pluck('id')->all())
             ->distinct()->pluck('work_grid_role_id')->map(fn ($id) => (int) $id)->flip();
-        $best = $roles->filter(fn ($r) => $r->view_mode === 'specific' ? isset($picks[(int) $r->id]) : $anyGrid)
-            ->map(fn ($r) => self::LEVELS[$r->access] ?? 0)->max() ?? 0;
+        $seeing = $roles->filter(fn ($r) => $r->view_mode === 'specific' ? isset($picks[(int) $r->id]) : $anyGrid);
+        $best = $seeing->map(fn ($r) => self::LEVELS[$r->access] ?? 0)->max() ?? 0;
+        // Record permissions: add / delete records (products), with Can edit; Can manage always may
+        $records = fn (string $flag) => $seeing->contains(fn ($r) => $r->access === 'manage' || ($r->access === 'edit' && (bool) $r->{$flag}));
 
         return array_values(array_filter([
             'work_grids.list_work_grids',
             $best >= self::LEVELS['view'] ? 'work_grids.view_products' : null,
             $best >= self::LEVELS['edit'] ? 'work_grids.edit_products' : null,
+            $records('can_add_records') ? 'work_grids.create_products' : null,
+            $records('can_delete_records') ? 'work_grids.delete_products' : null,
         ]));
     }
 

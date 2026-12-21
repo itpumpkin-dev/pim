@@ -54,6 +54,9 @@ interface SystemRole {
     access: Access;
     edit_status: boolean;
     edit_data: boolean;
+    /** Record permissions from the role page: Create / Delete Products */
+    add_records: boolean;
+    delete_records: boolean;
     limits: { view: number[]; edit: number[] };
     /** its users (directly or by a user group) — managed on the user / role pages */
     members: number[];
@@ -72,6 +75,9 @@ interface CustomRole {
     access: Access;
     field_mode: FieldMode;
     fields: Record<string, FieldTick>;
+    /** Record permissions: add (create / duplicate) and delete records — products; with Can edit, always with Can manage */
+    can_add_records: boolean;
+    can_delete_records: boolean;
     view_mode: ViewMode;
     views: number[];
 }
@@ -219,6 +225,8 @@ export function AdvancedPermissionsDialog({
                 access: 'view',
                 field_mode: 'all',
                 fields: {},
+                can_add_records: false,
+                can_delete_records: false,
                 view_mode: 'all',
                 views: [],
             },
@@ -301,6 +309,8 @@ export function AdvancedPermissionsDialog({
                                   .filter(([, f]) => f.view || f.add || f.edit)
                                   .map(([attributeId, f]) => ({ attribute_id: Number(attributeId), ...f }))
                             : [],
+                    can_add_records: r.can_add_records,
+                    can_delete_records: r.can_delete_records,
                     view_mode: r.view_mode,
                     views: r.views.filter((id) => grids.some((g) => g.id === id)),
                 })),
@@ -371,17 +381,50 @@ export function AdvancedPermissionsDialog({
         </Link>
     );
 
-    /** Record permissions: every record (product) of the grids it sees — no per-record rules yet */
-    const recordSection = () =>
-        section(
+    /**
+     * Record permissions: every record (product) of the grids it sees — no per-record rules yet —
+     * and whether it may add (create / duplicate) and delete records. A custom role sets them (with
+     * Can edit; Can manage always may), a system role shows the role page's Create / Delete Products.
+     */
+    const recordSection = (opts: {
+        name: string;
+        add: boolean;
+        remove: boolean;
+        locked: boolean;
+        hint: ReactNode;
+        onChange?: (key: 'add' | 'remove', on: boolean) => void;
+    }) => {
+        const summary = [t('workGrids.recordAll'), opts.add && t('workGrids.recordAdd'), opts.remove && t('workGrids.recordDelete')]
+            .filter(Boolean)
+            .join(' · ');
+        return section(
             'record',
             t('workGrids.recordPermissions'),
-            t('workGrids.recordAll'),
-            <div className={styles.permRadios}>
-                <RadioButton name="record-all" text={t('workGrids.recordAll')} checked disabled />
-                <span className={styles.permHint}>{t('workGrids.recordAllHelp')}</span>
-            </div>,
+            summary,
+            <>
+                <div className={styles.permRadios}>
+                    <RadioButton name={opts.name} text={t('workGrids.recordAll')} checked disabled />
+                    <span className={styles.permHint}>{t('workGrids.recordAllHelp')}</span>
+                </div>
+                <span className={styles.permHeading}>{t('workGrids.recordSettings')}</span>
+                <div className={styles.permRoleHead}>
+                    <CheckBox
+                        text={t('workGrids.recordAdd')}
+                        checked={opts.add}
+                        disabled={opts.locked}
+                        onChange={(e) => opts.onChange?.('add', e.target.checked)}
+                    />
+                    <CheckBox
+                        text={t('workGrids.recordDelete')}
+                        checked={opts.remove}
+                        disabled={opts.locked}
+                        onChange={(e) => opts.onChange?.('remove', e.target.checked)}
+                    />
+                </div>
+                <span className={styles.permHint}>{opts.hint}</span>
+            </>,
         );
+    };
 
     /** View permissions (a view = a work grid tab): All views, or Specific views with the grids ticked */
     const viewSection = (opts: {
@@ -493,7 +536,17 @@ export function AdvancedPermissionsDialog({
                 {role.access !== 'none' && (
                     <>
                         <span className={styles.permHeading}>{t('workGrids.specificPermissions')}</span>
-                        {recordSection()}
+                        {recordSection({
+                            name: `records-system-${role.id}`,
+                            add: role.add_records,
+                            remove: role.delete_records,
+                            locked: true,
+                            hint: (
+                                <>
+                                    {t('workGrids.recordSystemHint')} {rolePageLink(role)}
+                                </>
+                            ),
+                        })}
                         {section(
                             'field',
                             t('workGrids.fieldPermissions'),
@@ -637,7 +690,21 @@ export function AdvancedPermissionsDialog({
                 {role.access !== 'none' && (
                     <>
                         <span className={styles.permHeading}>{t('workGrids.specificPermissions')}</span>
-                        {recordSection()}
+                        {recordSection({
+                            name: `records-custom-${role.id}`,
+                            add: role.access === 'manage' || (canWrite && role.can_add_records),
+                            remove: role.access === 'manage' || (canWrite && role.can_delete_records),
+                            locked: !canWrite || role.access === 'manage',
+                            hint: t(
+                                role.access === 'manage'
+                                    ? 'workGrids.recordManageHint'
+                                    : canWrite
+                                      ? 'workGrids.recordCustomHint'
+                                      : 'workGrids.recordNeedEdit',
+                            ),
+                            onChange: (key, on) =>
+                                changeRole(role.id, (r) => ({ ...r, [key === 'add' ? 'can_add_records' : 'can_delete_records']: on })),
+                        })}
                         {section(
                             'field',
                             t('workGrids.fieldPermissions'),
