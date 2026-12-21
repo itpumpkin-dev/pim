@@ -55,6 +55,7 @@
     display: block;
     padding: 0.5rem 1rem;
     color: var(--sapContent_LabelColor);
+    font-size: var(--sapFontSize);
 }
 
 .paneTitleRow {
@@ -77,6 +78,35 @@
     overflow-y: auto;
     border: 1px solid var(--sapGroup_ContentBorderColor);
     border-radius: var(--sapElement_BorderCornerRadius, 0.25rem);
+}
+
+/* compact rows: UI5's two-line item is 5rem tall with a large title */
+.familyList [ui5-li] {
+    height: 3rem;
+}
+
+.familyList [ui5-li]::part(native-li) {
+    padding-block: 0.25rem;
+}
+
+.familyList [ui5-li]::part(content) {
+    height: auto;
+}
+
+.familyList [ui5-li]::part(title) {
+    padding-bottom: 0.125rem;
+    font-size: var(--sapFontSize);
+}
+
+.familyList [ui5-li]::part(description) {
+    font-size: var(--sapFontSize);
+}
+
+/* "more" button: the same size as the rows */
+.familyList [ui5-list]::part(growing-button-inner) {
+    min-height: 2.25rem;
+    padding: 0.25rem 1rem;
+    font-size: var(--sapFontSize);
 }
 
 .familyInfo {
