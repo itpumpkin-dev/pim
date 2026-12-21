@@ -6,6 +6,7 @@ import '@ui5/webcomponents-icons/dist/decline.js';
 import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/employee.js';
 import '@ui5/webcomponents-icons/dist/group.js';
+import '@ui5/webcomponents-icons/dist/history.js';
 import '@ui5/webcomponents-icons/dist/locked.js';
 import '@ui5/webcomponents-icons/dist/navigation-down-arrow.js';
 import '@ui5/webcomponents-icons/dist/navigation-right-arrow.js';
@@ -30,6 +31,7 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { PermissionsHistory } from './permissions-history';
 import { WorkGridColumnsDialog, type AttributeOption } from './work-grid-columns-dialog';
 import styles from './work-grids.module.css';
 
@@ -138,7 +140,9 @@ export function AdvancedPermissionsDialog({
     const [selected, setSelected] = useState<Selected>(null);
     const [gridId, setGridId] = useState<number | null>(null);
     /** Permissions Config (roles and what they get) | Customize Field Config (each grid's columns) */
-    const [tab, setTab] = useState<'permissions' | 'fields'>('permissions');
+    const [tab, setTab] = useState<'permissions' | 'fields' | 'history'>('permissions');
+    /** ประวัติการแก้ไข: loaded afresh each time the tab is opened */
+    const [historyKey, setHistoryKey] = useState(0);
     /** the collapsible sections of a role, Lark style */
     const [expanded, setExpanded] = useState<Record<Section, boolean>>({ table: true, record: false, field: false, view: false });
     const [fieldSearch, setFieldSearch] = useState('');
@@ -327,7 +331,10 @@ export function AdvancedPermissionsDialog({
             },
             {
                 preserveScroll: true,
-                onSuccess: () => onClose(),
+                onSuccess: () => {
+                    setSaving(false);
+                    onClose();
+                },
                 onError: (errors) => setError(Object.values(errors)[0] ?? null),
                 onFinish: () => setSaving(false),
             },
@@ -842,8 +849,10 @@ export function AdvancedPermissionsDialog({
         <Dialog
             open={open}
             onClose={onClose}
-            // Esc while saving: stay open until the save is done
-            onBeforeClose={(e) => saving && e.preventDefault()}
+            // Esc while saving: stay open until the save is done. Only Esc — a close asked for by
+            // the page (after a save) must go through, or the dialog stays up while the page thinks
+            // it is closed, and Cancel / X then do nothing
+            onBeforeClose={(e) => saving && e.detail.escPressed && e.preventDefault()}
             style={{ width: 'min(1280px, calc(100vw - 2rem))', height: 'min(88vh, 960px)' }}
             header={
                 <Bar
@@ -880,31 +889,55 @@ export function AdvancedPermissionsDialog({
                 <BusyIndicator active={saving} delay={0} className={styles.permBusy}>
                     <div className={styles.permWrap}>
                         <div className={styles.tabs} role="tablist" aria-label={t('workGrids.advancedPermissions')}>
-                            {(['permissions', 'fields'] as const).map((key) => (
+                            {(['permissions', 'fields', 'history'] as const).map((key) => (
                                 <button
                                     key={key}
                                     type="button"
                                     role="tab"
                                     aria-selected={tab === key}
                                     className={`${styles.tab} ${tab === key ? styles.tabSelected : ''}`}
-                                    onClick={() => setTab(key)}
+                                    onClick={() => {
+                                        setTab(key);
+                                        if (key === 'history') setHistoryKey((n) => n + 1);
+                                    }}
                                 >
-                                    <Icon name={key === 'permissions' ? 'locked' : 'action-settings'} className={styles.tabIcon} />
+                                    <Icon
+                                        name={{ permissions: 'locked', fields: 'action-settings', history: 'history' }[key]}
+                                        className={styles.tabIcon}
+                                    />
                                     <span className={styles.tabText}>
-                                        {t(key === 'permissions' ? 'workGrids.tabPermissions' : 'workGrids.tabFields')}
+                                        {t(
+                                            {
+                                                permissions: 'workGrids.tabPermissions',
+                                                fields: 'workGrids.tabFields',
+                                                history: 'workGrids.tabHistory',
+                                            }[key],
+                                        )}
                                     </span>
                                 </button>
                             ))}
                         </div>
                         <MessageStrip design="Information" hideCloseButton>
-                            {t(tab === 'permissions' ? (limits ? 'workGrids.scopedRule' : 'workGrids.rolesRule') : 'workGrids.fieldsRule')}
+                            {t(
+                                tab === 'permissions'
+                                    ? limits
+                                        ? 'workGrids.scopedRule'
+                                        : 'workGrids.rolesRule'
+                                    : tab === 'fields'
+                                      ? 'workGrids.fieldsRule'
+                                      : 'workGrids.histRule',
+                            )}
                         </MessageStrip>
                         {error && (
                             <MessageStrip design="Negative" hideCloseButton>
                                 {error}
                             </MessageStrip>
                         )}
-                        {tab === 'permissions' ? (
+                        {tab === 'history' ? (
+                            <div className={styles.permHistory}>
+                                <PermissionsHistory reloadKey={historyKey} />
+                            </div>
+                        ) : tab === 'permissions' ? (
                             <div className={styles.perm}>
                                 <div className={styles.permRoles}>
                                     <span className={styles.permHeading}>{t('workGrids.systemRoles')}</span>

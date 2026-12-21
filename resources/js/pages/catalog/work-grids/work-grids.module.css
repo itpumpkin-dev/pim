@@ -319,3 +319,50 @@
     font-family: var(--sapFontFamily_Monospace, monospace);
     font-size: var(--sapFontSmallSize);
 }
+
+/* Advanced permissions › ประวัติการแก้ไข */
+.permHistory {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    margin: 0 -1rem -1rem;
+    border-top: 1px solid var(--sapGroup_ContentBorderColor);
+}
+
+.permHistory > * {
+    flex: 1;
+    min-height: 0;
+}
+
+.histHead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.histLines {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    margin: 0;
+    font-size: var(--sapFontSmallSize);
+}
+
+.histLine {
+    display: grid;
+    grid-template-columns: 12rem minmax(0, 1fr);
+    gap: 0.75rem;
+}
+
+.histLine dt {
+    color: var(--sapContent_LabelColor);
+    overflow-wrap: anywhere;
+}
+
+.histLine dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}

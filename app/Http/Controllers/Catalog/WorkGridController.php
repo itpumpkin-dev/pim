@@ -18,6 +18,7 @@ use App\Models\WorkGridView;
 use App\Services\Catalog\AttributeAccessPolicy;
 use App\Services\Catalog\AttributeValueFormatter;
 use App\Services\Catalog\LocaleFallback;
+use App\Services\Catalog\WorkGridPermissionLog;
 use App\Services\Catalog\WorkGridService;
 use App\Services\SessionInvalidator;
 use Illuminate\Http\JsonResponse;
@@ -238,7 +239,10 @@ class WorkGridController extends Controller
             'columns' => ['present', 'array', 'max:'.self::MAX_COLUMNS],
             'columns.*' => ['integer', 'distinct', 'exists:attributes,id'],
         ]);
+        $old = $workGridView->columnIds();
         $workGridView->update(['columns' => array_values(array_map('intval', $data['columns'])), 'updated_by' => $request->user()->id]);
+        // Advanced permissions › history
+        app(WorkGridPermissionLog::class)->columns($workGridView, $old, $workGridView->columnIds());
 
         return back()->with('success', __("Grid ':name' saved.", ['name' => $workGridView->name]));
     }
@@ -396,6 +400,14 @@ class WorkGridController extends Controller
         ]);
     }
 
+    /** Advanced permissions › history (ประวัติการแก้ไข): newest first, 50 at a time */
+    public function permissionsHistory(Request $request): JsonResponse
+    {
+        $scope = $this->permissionScope($request->user());
+
+        return response()->json(app(WorkGridPermissionLog::class)->history($request->user(), $scope, max(1, $request->integer('page', 1))));
+    }
+
     /**
      * Who may open Advanced permissions, and over what: null = everything (Manage Work Grids);
      * a grid manager (Can manage on some grid, by a custom role or as its creator) gets just those
@@ -484,6 +496,9 @@ class WorkGridController extends Controller
         $menus = fn () => DB::table('work_grid_role_user')->distinct()->pluck('user_id')
             ->mapWithKeys(fn ($id) => [(int) $id => WorkGridService::customPermissionsFor((int) $id)]);
         $before = $menus();
+        // Advanced permissions › history: what this save changes
+        $log = app(WorkGridPermissionLog::class);
+        $snapshot = $log->snapshot();
         $scopeUsers = $this->saveSystemScopes($data['system'] ?? [], $request->user()->id);
 
         DB::transaction(function () use ($data, $fieldIds, $request, $scope) {
@@ -553,6 +568,8 @@ class WorkGridController extends Controller
                 }
             }
         });
+
+        $log->record($snapshot, $log->snapshot());
 
         $after = $menus();
         $changed = $before->keys()->merge($after->keys())->unique()

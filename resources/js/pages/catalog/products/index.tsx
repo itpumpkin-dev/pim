@@ -624,9 +624,14 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
     // เข้าคิว (BuildImportSampleDataJob) — dialog "กำลังสร้างไฟล์" (file-export-dialog) poll
     // สถานะแล้วดาวน์โหลดให้เองเมื่อเสร็จ; ถ้าปิด dialog ไปก่อน กระดิ่งยังแจ้งลิงก์ดาวน์โหลดเหมือนเดิม
     const allExportGroupsSelected = exportTree.length > 0 && exportGroupIds.length === allLeafIds(exportTree).length;
-    // what the ticked rows ask to export: every product the list shows ("select all matching"),
-    // the ticked ones, or nothing chosen (= by product group, as before)
-    const selectionExport: Record<string, unknown> | null = allMatching
+    // a search / filter / category narrows the list: with nothing ticked, Export takes what the list
+    // shows (every page), not every product group
+    const listFiltered =
+        search.trim() !== '' || Object.keys(cleanProductFilters(activeFilters)).length > 0 || activeAttributeFilters.length > 0 || !!categoryId;
+    const filterExport = allMatching || (selectedIds.length === 0 && listFiltered);
+    // what the ticked rows ask to export: every product the list shows ("select all matching", or a
+    // filtered list with nothing ticked), the ticked ones, or nothing chosen (= by product group, as before)
+    const selectionExport: Record<string, unknown> | null = filterExport
         ? {
               scope: 'filter',
               search,
@@ -637,7 +642,7 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
         : selectedIds.length > 0
           ? { scope: 'products', products: selectedIds }
           : null;
-    const selectionCount = allMatching ? gridData.total : selectedIds.length;
+    const selectionCount = filterExport ? gridData.total : selectedIds.length;
     const canExport = exportScope === 'all_groups' || (exportScope === 'selection' ? selectionExport !== null : exportGroupIds.length > 0);
     const openExportAs = () => {
         // ticked rows: the dialog starts on them
@@ -944,7 +949,9 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
                             canList
                                 ? {
                                       formats: ['xlsx', 'csv'],
-                                      tooltip: selectionExport ? t('exportSelectedTooltip', { count: selectionCount }) : t('quickExport'),
+                                      tooltip: selectionExport
+                                          ? t(filterExport ? 'exportFilteredTooltip' : 'exportSelectedTooltip', { count: selectionCount })
+                                          : t('quickExport'),
                                       // "Export" = the ticked rows (or every one the list shows), else every product group;
                                       // "Export As…" = the dialog (format + what goes in)
                                       onExport: (format) =>
@@ -1036,7 +1043,7 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
                                 {selectionExport && (
                                     <RadioButton
                                         name="product-export-scope"
-                                        text={t(allMatching ? 'exportScopeAllMatching' : 'exportScopeSelected', { count: selectionCount })}
+                                        text={t(filterExport ? 'exportScopeAllMatching' : 'exportScopeSelected', { count: selectionCount })}
                                         checked={exportScope === 'selection'}
                                         onChange={() => setExportScope('selection')}
                                     />

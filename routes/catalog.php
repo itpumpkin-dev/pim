@@ -492,6 +492,7 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::get('work-grids/product-groups', [WorkGridController::class, 'productGroups'])->name('workGrids.productGroups')->middleware('permission:work_grids,list_work_grids');
     Route::get('work-grids/family-groups', [WorkGridController::class, 'familyGroups'])->name('workGrids.familyGroups')->middleware('permission:work_grids,list_work_grids');
     Route::get('work-grids/permissions', [WorkGridController::class, 'permissions'])->name('workGrids.permissions')->middleware('permission:work_grids,list_work_grids');
+    Route::get('work-grids/permissions/history', [WorkGridController::class, 'permissionsHistory'])->name('workGrids.permissionsHistory')->middleware('permission:work_grids,list_work_grids');
     Route::put('work-grids/permissions', [WorkGridController::class, 'savePermissions'])->name('workGrids.savePermissions')->middleware('permission:work_grids,list_work_grids');
     Route::put('work-grids/{workGridView}', [WorkGridController::class, 'update'])->name('workGrids.update')->middleware('permission:work_grids,list_work_grids');
     Route::put('work-grids/{workGridView}/columns', [WorkGridController::class, 'updateColumns'])->name('workGrids.columns')->middleware('permission:work_grids,list_work_grids');

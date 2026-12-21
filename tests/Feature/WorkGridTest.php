@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\WorkGridRole;
 use App\Models\WorkGridView;
 use App\Services\Catalog\AttributeAccessPolicy;
+use App\Services\Catalog\WorkGridPermissionLog;
 use App\Services\Catalog\WorkGridService;
 use App\Services\SessionInvalidator;
 use Database\Seeders\WorkGridAllSeeder;
@@ -728,4 +729,53 @@ it('narrows the product list to a custom role member\'s Field permissions', func
 
     $summary = $this->getJson('/catalog/products/summary')->assertOk()->json('products');
     expect(collect($summary)->flatMap(fn ($p) => collect($p['attributes'])->pluck('id'))->unique()->values()->all())->toBe([$this->video->id]);
+});
+
+it('keeps the history of Advanced permissions: role changes, system views and Customize Field', function () {
+    $manager = workGridUser(['list_work_grids', 'manage_work_grids']);
+    $member = workGridUser([]);
+    workGridUser(['list_work_grids'], $viewerRole);
+    $this->actingAs($manager)->withSession(['permissions_version' => $manager->permissions_version]);
+
+    $this->put('/catalog/work-grids/permissions', ['deleted' => [], 'roles' => [
+        ['id' => null, 'name' => 'SR', 'members' => [$member->id], 'access' => 'view', 'field_mode' => 'all'],
+    ]])->assertSessionHasNoErrors();
+    $role = WorkGridRole::where('name', 'SR')->firstOrFail();
+    $this->put('/catalog/work-grids/permissions', [
+        'deleted' => [],
+        'system' => [['role_id' => $viewerRole->id, 'view_mode' => 'specific', 'grids' => [$this->grid->id]]],
+        'roles' => [[
+            'id' => $role->id, 'name' => 'SR team', 'members' => [], 'access' => 'edit', 'field_mode' => 'custom',
+            'fields' => [['attribute_id' => $this->video->id, 'view' => true, 'edit' => true]],
+        ]],
+    ])->assertSessionHasNoErrors();
+    // saving again with nothing changed adds nothing
+    $this->put('/catalog/work-grids/permissions', ['deleted' => [], 'roles' => [[
+        'id' => $role->id, 'name' => 'SR team', 'members' => [], 'access' => 'edit', 'field_mode' => 'custom',
+        'fields' => [['attribute_id' => $this->video->id, 'view' => true, 'edit' => true]],
+    ]]])->assertSessionHasNoErrors();
+    $this->put("/catalog/work-grids/{$this->grid->id}/columns", ['columns' => [$this->video->id]])->assertSessionHasNoErrors();
+    $this->put('/catalog/work-grids/permissions', ['deleted' => [$role->id], 'roles' => []])->assertSessionHasNoErrors();
+
+    $entries = collect($this->getJson('/catalog/work-grids/permissions/history')->assertOk()->json('entries'));
+    expect($entries->pluck('event')->all())->toBe([
+        WorkGridPermissionLog::ROLE_DELETED,
+        WorkGridPermissionLog::COLUMNS,
+        WorkGridPermissionLog::SYSTEM_VIEWS,
+        WorkGridPermissionLog::ROLE_UPDATED,
+        WorkGridPermissionLog::ROLE_CREATED,
+    ]);
+    $updated = $entries->firstWhere('event', WorkGridPermissionLog::ROLE_UPDATED);
+    expect($updated['old'])->toMatchArray(['name' => 'SR', 'access' => 'view', 'field_mode' => 'all', 'fields' => ['wg_video' => '']])
+        ->and($updated['new'])->toMatchArray(['name' => 'SR team', 'access' => 'edit', 'field_mode' => 'custom', 'members' => [], 'fields' => ['wg_video' => 'view,edit']])
+        ->and($entries->firstWhere('event', WorkGridPermissionLog::COLUMNS))->toMatchArray([
+            'old' => ['name' => 'Online: Video', 'columns' => ['wg_caption']],
+            'new' => ['name' => 'Online: Video', 'columns' => [], 'count' => 1],
+        ])
+        ->and($entries->firstWhere('event', WorkGridPermissionLog::SYSTEM_VIEWS)['new']['grids'])->toBe(['Online: Video'])
+        ->and($entries->first()['user'])->not->toBeNull();
+
+    // someone who manages no grid: no history
+    $this->actingAs($member = $member->fresh())->withSession(['permissions_version' => $member->permissions_version]);
+    $this->getJson('/catalog/work-grids/permissions/history')->assertForbidden();
 });
