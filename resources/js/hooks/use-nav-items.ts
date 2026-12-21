@@ -182,13 +182,13 @@ export function useMainNavItems(): NavItem[] {
                                 // "Marketplace Product Master" — every shop's listings, read-only (MarketplaceProductMasterController)
                                 title: t('marketplaceProductMaster'),
                                 url: '/catalog/marketplace/product-master',
-                                permission: 'products.list_products',
+                                permission: 'marketplace.list_marketplace',
                             },
                             {
                                 // listings of every shop / platform ↔ PIM (ProductMatchingController)
                                 title: t('productMatching'),
                                 url: '/catalog/marketplace/product-matching',
-                                permission: 'products.list_products',
+                                permission: 'marketplace.list_marketplace',
                                 matchUrls: ['/catalog/marketplace'],
                             },
                             {
@@ -196,7 +196,7 @@ export function useMainNavItems(): NavItem[] {
                                 // the per-platform object pages it opens and the per-platform category mapping pages
                                 title: t('productCategoryMapping'),
                                 url: '/catalog/marketplace/product-mapping',
-                                permission: 'products.list_products',
+                                permission: 'marketplace.list_marketplace',
                                 matchUrls: ['shopee', 'lazada', 'tiktok', 'woocommerce'].flatMap((platform) => [
                                     `/catalog/marketplace/${platform}/products`,
                                     `/catalog/categories/${platform}-mapping`,
@@ -207,19 +207,19 @@ export function useMainNavItems(): NavItem[] {
                                 // prefix) are tabs of one menu item — ListingSyncTabs
                                 title: t('listingSync'),
                                 url: '/catalog/marketplace/listing-sync',
-                                permission: 'products.list_products',
+                                permission: 'marketplace.list_marketplace',
                             },
                             {
                                 // every push / deactivate / delete to a marketplace shop (MarketplacePushHistoryController)
                                 title: t('pushHistory'),
                                 url: '/catalog/marketplace/push-history',
-                                permission: 'products.list_products',
+                                permission: 'marketplace.list_marketplace',
                             },
                             {
                                 // a shop's live products as the platform's own export file (MarketplaceExportController)
                                 title: t('marketplaceExport'),
                                 url: '/catalog/marketplace/export',
-                                permission: 'products.list_products',
+                                permission: 'marketplace.list_marketplace',
                             },
                             {
                                 // shops and their marketplace connections, every platform (SalesPlatformController::connectionSettings —
@@ -281,14 +281,12 @@ export function useMainNavItems(): NavItem[] {
                                 // Categories/Brands marketplace-sync pages, each
                                 // behind its own permission, and the page itself
                                 // hides whichever tiles the user can't reach.
-                                // Gating this entry on products.list_products
-                                // keeps it visible for the same audience as the
-                                // rest of the Catalog section rather than
-                                // requiring a brand-new "management" permission
-                                // resource just for a link list.
+                                // The hub itself has its own permission
+                                // (management.view_management), apart from
+                                // products.list_products.
                                 title: t('management'),
                                 url: '/catalog/management',
-                                permission: 'products.list_products',
+                                permission: 'management.view_management',
                                 // ลูกตัวเดียวชื่อซ้ำ wrapper — โดน unwrap() เหมือน "สินค้า"
                                 // ด้านบน icon เลยต้องมาอยู่ตรงนี้แทน
                                 icon: 'action-settings',

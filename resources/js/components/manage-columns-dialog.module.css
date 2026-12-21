@@ -89,100 +89,6 @@
     font-size: var(--sapFontSmallSize);
 }
 
-.family + .family {
-    margin-top: 0.5rem;
-}
-
-.familyBar {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.25rem 0.5rem;
-    background: var(--sapList_HeaderBackground);
-    border-radius: var(--sapElement_BorderCornerRadius, 0.25rem);
-}
-
-.familyName {
-    overflow: hidden;
-    font-weight: 700;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.group + .group {
-    border-top: 1px solid var(--sapGroup_ContentBorderColor);
-}
-
-.groupHead {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    padding: 0.25rem 0;
-}
-
-.groupToggle {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: 0.5rem;
-    min-width: 0;
-    padding: 0.25rem 0.5rem;
-    border: none;
-    border-radius: var(--sapElement_BorderCornerRadius, 0.25rem);
-    background: transparent;
-    color: var(--sapTextColor);
-    font: inherit;
-    font-weight: 600;
-    text-align: start;
-    cursor: pointer;
-}
-
-.groupToggle:hover {
-    background: var(--sapList_Hover_Background);
-}
-
-.groupLabel {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.groupCount {
-    flex-shrink: 0;
-    margin-inline-start: auto;
-    color: var(--sapContent_LabelColor);
-    font-size: var(--sapFontSmallSize);
-    font-weight: 400;
-}
-
-.productGroup + .productGroup {
-    margin-top: 0.75rem;
-}
-
-.productGroupBar {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.375rem 0.5rem;
-    margin-bottom: 0.25rem;
-    border-left: 3px solid var(--sapBrandColor);
-    background: var(--sapList_SelectionBackgroundColor);
-    border-radius: var(--sapElement_BorderCornerRadius, 0.25rem);
-}
-
-.productGroup .family {
-    margin-inline-start: 0.75rem;
-}
-
-
-.productGroupBar .groupCount {
-    flex-shrink: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .familyInfo > span {
     margin-inline-start: auto;
 }
@@ -199,4 +105,3 @@
     color: var(--sapContent_LabelColor);
     font-size: var(--sapFontSmallSize);
 }
-

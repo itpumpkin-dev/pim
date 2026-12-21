@@ -18,7 +18,9 @@ use Illuminate\Support\Facades\DB;
  * - work_grids.manage_work_grids (admins) and the grid's creator manage it, always.
  * - A user in any custom role (work_grid_roles) gets their custom roles' permissions, all of them
  *   together, and nothing from the role page: a grid none of them reaches is none.
- * - Everyone else goes by the role page (system roles): list_work_grids views every grid;
+ * - Everyone else goes by the role page (system roles): list_work_grids views every grid —
+ *   or, for a role set to "only the chosen work grids" in Advanced permissions, the grids chosen
+ *   there (systemScopeFor; several roles add up, and one without the setting opens them all);
  *   edit_work_status / edit_work_data make it Can edit, for the status / the field values.
  * The fields the role page's Attribute Access hides stay hidden either way (the caller caps).
  *
@@ -36,6 +38,9 @@ class WorkGridService
 
     /** @var array<int, Collection<int, object>> */
     private array $viewRowsCache = [];
+
+    /** @var array<int, list<int>|null> */
+    private array $systemScopeCache = [];
 
     /** The grids the user can see (view level or up), each with its `access` set on it. */
     public function visibleTo(User $user): Collection
@@ -88,8 +93,11 @@ class WorkGridService
 
         $custom = $this->customRoleIdsOf($user);
         if ($custom === []) {
+            $lists = $user->hasPermission('work_grids', 'list_work_grids');
+            $scope = $lists ? $this->systemScopeOf($user) : null;
+
             return self::systemAccess(
-                $user->hasPermission('work_grids', 'list_work_grids'),
+                $lists && ($scope === null || in_array($view->id, $scope, true)),
                 $user->hasPermission('work_grids', 'edit_work_status') || $user->hasPermission('work_grids', 'edit_work_data'),
             );
         }
@@ -287,6 +295,93 @@ class WorkGridService
         }
 
         return $out;
+    }
+
+    /** @return list<int>|null the grids the user's roles open, null = every grid (systemScopeFor) */
+    public function systemScopeOf(User $user): ?array
+    {
+        if (! array_key_exists($user->id, $this->systemScopeCache)) {
+            $this->systemScopeCache[$user->id] = self::systemScopeFor($user->id);
+        }
+
+        return $this->systemScopeCache[$user->id];
+    }
+
+    /**
+     * The grids the user's roles open by list_work_grids, as Advanced permissions narrow them:
+     * null = every grid (a listing role without "only the chosen work grids"), else the grids the
+     * listing roles chose together — [] when they chose none. No listing role found (list_work_grids
+     * came some other way): null, nothing narrows it.
+     *
+     * @return list<int>|null
+     */
+    public static function systemScopeFor(int $userId): ?array
+    {
+        $roleIds = self::listingRoleIdsOf($userId);
+        if ($roleIds === []) {
+            return null;
+        }
+        $scoped = DB::table('work_grid_role_scopes')->whereIn('role_id', $roleIds)->pluck('role_id')->map(fn ($id) => (int) $id)->all();
+        if (array_diff($roleIds, $scoped) !== []) {
+            return null;
+        }
+
+        return DB::table('work_grid_role_scope_views')->whereIn('role_id', $roleIds)->distinct()
+            ->pluck('work_grid_view_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+    }
+
+    /**
+     * Drops the work grids menu (work_grids.list_work_grids) of a user whose roles open no grid at
+     * all — every listing role set to "only the chosen work grids" with none chosen — unless they
+     * manage the grids, may create one, made one, or are in a custom role.
+     *
+     * @param  list<string>  $permissions
+     * @return list<string>
+     */
+    public static function withoutEmptyGridMenu(int $userId, array $permissions): array
+    {
+        if (! in_array('work_grids.list_work_grids', $permissions, true)
+            || in_array('work_grids.manage_work_grids', $permissions, true)
+            || in_array('work_grids.create_work_grids', $permissions, true)
+            || DB::table('work_grid_role_user')->where('user_id', $userId)->exists()
+            || DB::table('work_grid_views')->where('created_by', $userId)->exists()
+            || self::systemScopeFor($userId) !== []) {
+            return $permissions;
+        }
+
+        return array_values(array_filter($permissions, fn ($p) => $p !== 'work_grids.list_work_grids'));
+    }
+
+    /** @return list<int> the user's active roles (directly or by an active group) that give list_work_grids */
+    private static function listingRoleIdsOf(int $userId): array
+    {
+        $direct = DB::table('user_role')
+            ->join('roles', 'roles.id', '=', 'user_role.role_id')
+            ->where('user_role.user_id', $userId)
+            ->where('roles.is_active', true)
+            ->whereNull('roles.deleted_at')
+            ->pluck('roles.id');
+        $byGroup = DB::table('user_group_user as gu')
+            ->join('user_groups as g', 'g.id', '=', 'gu.group_id')
+            ->join('role_user_group as rg', 'rg.group_id', '=', 'g.id')
+            ->join('roles', 'roles.id', '=', 'rg.role_id')
+            ->where('gu.user_id', $userId)
+            ->where('g.is_active', true)
+            ->whereNull('g.deleted_at')
+            ->where('roles.is_active', true)
+            ->whereNull('roles.deleted_at')
+            ->pluck('roles.id');
+
+        return DB::table('role_permissions')
+            ->whereIn('role_id', $direct->merge($byGroup)->unique()->all())
+            ->where('resource', 'work_grids')
+            ->where('action', 'list_work_grids')
+            ->where('granted', true)
+            ->distinct()
+            ->pluck('role_id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
     }
 
     /** @return list<int> the custom roles (Advanced permissions) the user was put in */

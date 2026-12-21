@@ -1,10 +1,17 @@
 import '@ui5/webcomponents-icons/dist/add.js';
+import '@ui5/webcomponents-icons/dist/collapse-all.js';
 import '@ui5/webcomponents-icons/dist/decline.js';
+import '@ui5/webcomponents-icons/dist/expand-all.js';
+import '@ui5/webcomponents-icons/dist/less.js';
 import '@ui5/webcomponents-icons/dist/navigation-down-arrow.js';
 import '@ui5/webcomponents-icons/dist/navigation-right-arrow.js';
 import '@ui5/webcomponents-icons/dist/search.js';
 import '@ui5/webcomponents-icons/dist/vertical-grip.js';
 import {
+    AnalyticalTable,
+    type AnalyticalTableCellInstance,
+    type AnalyticalTableColumnDefinition,
+    type AnalyticalTableInstance,
     Bar,
     BusyIndicator,
     Button,
@@ -16,9 +23,11 @@ import {
     ListItemStandard,
     SegmentedButton,
     SegmentedButtonItem,
+    Tag,
+    Text,
     Title,
 } from '@ui5/webcomponents-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './manage-columns-dialog.module.css';
@@ -72,13 +81,28 @@ interface ManageColumnsDialogProps {
     loadProductGroups?: () => Promise<ManageColumnProductGroup[]>;
 }
 
+/** one row of the family tree (sap.ui.table.TreeTable) */
+interface TreeRow {
+    id: string;
+    kind: 'productGroup' | 'family' | 'group' | 'attribute' | 'loading';
+    label: string;
+    code?: string;
+    /** the column keys under this row (an attribute: its own) */
+    keys: string[];
+    subRows?: TreeRow[];
+}
+
+const KIND_COLOR: Record<Exclude<TreeRow['kind'], 'loading'>, '1' | '5' | '6' | '8'> = { productGroup: '6', family: '5', group: '1', attribute: '8' };
+
 const FAMILY_PAGE = 50;
 /** families per groups request */
 const FAMILY_BATCH = 300;
-/** family / product group blocks shown before "show more" */
-const BLOCK_PAGE = 30;
-/** groups start open while no more families than this show */
+/** the tree starts fully open while no more families than this show */
 const OPEN_FAMILIES = 3;
+
+// the large dialog (Customize Field): nearly the whole window, so long family/group lists fit
+const LARGE_WIDTH = 'min(1600px, calc(100vw - 2rem))';
+const LARGE_HEIGHT = 'min(94vh, 1200px)';
 
 export function ManageColumnsDialog({
     open,
@@ -93,7 +117,7 @@ export function ManageColumnsDialog({
 }: ManageColumnsDialogProps) {
     const large = size === 'large';
     // the lists fill a large dialog: the viewport less the header, titles, search box and footer
-    const listHeight = (extra: number) => (large ? `calc(min(85vh, 900px) - ${extra}rem)` : undefined);
+    const listHeight = (extra: number) => (large ? `calc(${LARGE_HEIGHT} - ${extra}rem)` : undefined);
     const { t } = useTranslation('catalog');
     const [search, setSearch] = useState('');
     const [localSelected, setLocalSelected] = useState<string[]>(selected);
@@ -104,10 +128,6 @@ export function ManageColumnsDialog({
     // by family (sap.m List "Selection & Search"): several families ticked, their groups loaded once each
     const [familyIds, setFamilyIds] = useState<number[]>([]);
     const [groupsByFamily, setGroupsByFamily] = useState<Record<number, ManageColumnGroup[] | 'loading'>>({});
-    // groups start open while few families show, folded past that; a click flips one
-    const [toggled, setToggled] = useState<Set<string>>(new Set());
-    // with Select All, hundreds of blocks: shown a page at a time
-    const [blockLimit, setBlockLimit] = useState(BLOCK_PAGE);
     // by product group: the groups (loaded on first use), the ticked ones
     const [productGroups, setProductGroups] = useState<ManageColumnProductGroup[] | 'loading' | null>(null);
     const [productGroupIds, setProductGroupIds] = useState<number[]>([]);
@@ -141,18 +161,15 @@ export function ManageColumnsDialog({
     };
     const pickFamilies = (ids: number[]) => {
         setFamilyIds(ids);
-        setBlockLimit(BLOCK_PAGE);
         loadFamilies(ids);
     };
     const pickProductGroups = (ids: number[]) => {
         setProductGroupIds(ids);
-        setBlockLimit(BLOCK_PAGE);
         const all = productGroups && productGroups !== 'loading' ? productGroups : [];
         loadFamilies([...new Set(all.filter((g) => ids.includes(g.id)).flatMap((g) => g.familyIds))]);
     };
     const switchMode = (next: 'attribute' | 'family' | 'productGroup') => {
         setMode(next);
-        setBlockLimit(BLOCK_PAGE);
         if (next === 'productGroup' && productGroups === null && loadProductGroups) {
             setProductGroups('loading');
             loadProductGroups()
@@ -160,13 +177,6 @@ export function ManageColumnsDialog({
                 .catch(() => setProductGroups([]));
         }
     };
-    const toggleGroup = (key: string) =>
-        setToggled((prev) => {
-            const next = new Set(prev);
-            if (next.has(key)) next.delete(key);
-            else next.add(key);
-            return next;
-        });
 
     useEffect(() => {
         if (open) {
@@ -176,7 +186,7 @@ export function ManageColumnsDialog({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
 
-    const labelByKey = new Map(columns.map((c) => [c.key, c.label]));
+    const labelByKey = useMemo(() => new Map(columns.map((c) => [c.key, c.label])), [columns]);
 
     const availableColumns = columns.filter((c) => !localSelected.includes(c.key) && c.label.toLowerCase().includes(search.toLowerCase()));
     const selectedColumns = localSelected.map((key) => ({ key, label: labelByKey.get(key) ?? key }));
@@ -185,7 +195,6 @@ export function ManageColumnsDialog({
     // keys unknown to `columns` (e.g. an attribute deleted since) are skipped
     const addColumns = (keys: string[]) =>
         setLocalSelected((prev) => [...prev, ...keys.filter((k, i) => labelByKey.has(k) && !prev.includes(k) && keys.indexOf(k) === i)]);
-    const matches = (key: string) => (labelByKey.get(key) ?? '').toLowerCase().includes(search.toLowerCase());
     const notAdded = (keys: string[]) => keys.filter((k) => labelByKey.has(k) && !localSelected.includes(k));
     const removeColumn = (key: string) => setLocalSelected((prev) => prev.filter((k) => k !== key));
 
@@ -240,75 +249,174 @@ export function ManageColumnsDialog({
             const loaded = groupsByFamily[id];
             return loaded && loaded !== 'loading' ? loaded.flatMap((g) => g.columnKeys) : [];
         });
-    const pickedGroups =
-        productGroups && productGroups !== 'loading' ? productGroupIds.map((id) => productGroups.find((g) => g.id === id)).filter((g) => !!g) : [];
-    // the families the current tab shows, for "add everything" and how open the groups start
+    const pickedGroups = useMemo(
+        () =>
+            productGroups && productGroups !== 'loading'
+                ? productGroupIds.map((id) => productGroups.find((g) => g.id === id)).filter((g) => !!g)
+                : [],
+        [productGroups, productGroupIds],
+    );
+    // the families the current tab shows, for "add everything" and how open the tree starts
     const shownFamilyIds = mode === 'family' ? familyIds : [...new Set(pickedGroups.flatMap((g) => g.familyIds))];
     const allKeys = keysOf(shownFamilyIds);
     const stillLoading = shownFamilyIds.some((id) => groupsByFamily[id] === 'loading');
-    const openByDefault = (mode === 'family' ? familyIds.length : pickedGroups.reduce((n, g) => n + g.familyIds.length, 0)) <= OPEN_FAMILIES;
-    const blockCount = mode === 'family' ? familyIds.length : pickedGroups.length;
 
-    /** a family's block: its name, add-all, then its groups (each foldable, with add-group) */
-    const renderFamily = (familyId: number, prefix: string) => {
-        const family = familyById.get(familyId);
-        const groups = groupsByFamily[familyId];
-        const familyKeys = groups && groups !== 'loading' ? groups.flatMap((g) => g.columnKeys) : [];
-        return (
-            <div key={`${prefix}:${familyId}`} className={styles.family}>
-                <div className={styles.familyBar}>
-                    <span className={styles.familyName}>{family ? family.name || family.code : familyId}</span>
-                    {groups && groups !== 'loading' && (
-                        <span className={styles.groupCount}>
-                            {t('manageColumnsFamilySummary', { groups: groups.length, columns: familyKeys.length })}
+    // sap.ui.table.TreeTable: product group › family › attribute group › attribute. Built without the
+    // picked columns (hundreds of product groups make a big tree): the cells read those themselves.
+    const tree = useMemo<TreeRow[]>(() => {
+        if (mode === 'attribute') return [];
+        const term = search.trim().toLowerCase();
+        const known = (key: string) => labelByKey.has(key) && (!term || (labelByKey.get(key) ?? '').toLowerCase().includes(term));
+        const familyRow = (familyId: number, prefix: string): TreeRow | null => {
+            const family = familyById.get(familyId);
+            const id = `${prefix}/f${familyId}`;
+            const label = family ? family.name || family.code : String(familyId);
+            const groups = groupsByFamily[familyId];
+            if (!groups || groups === 'loading') {
+                return {
+                    id,
+                    kind: 'family',
+                    label,
+                    code: family?.code,
+                    keys: [],
+                    subRows: [{ id: `${id}/loading`, kind: 'loading', label: '', keys: [] }],
+                };
+            }
+            const groupRows = groups
+                .map((g): TreeRow => {
+                    const keys = g.columnKeys.filter(known);
+                    return {
+                        id: `${id}/g${g.key}`,
+                        kind: 'group',
+                        label: g.label || t('manageColumnsNoGroup'),
+                        code: g.key,
+                        keys,
+                        subRows: keys.map((key) => ({
+                            id: `${id}/g${g.key}/a${key}`,
+                            kind: 'attribute',
+                            label: labelByKey.get(key) ?? key,
+                            keys: [key],
+                        })),
+                    };
+                })
+                .filter((g) => !term || g.keys.length > 0);
+            if (term && groupRows.length === 0) return null;
+            return { id, kind: 'family', label, code: family?.code, keys: groupRows.flatMap((g) => g.keys), subRows: groupRows };
+        };
+        if (mode === 'family') return familyIds.map((id) => familyRow(id, 'f')).filter((r): r is TreeRow => !!r);
+        return pickedGroups
+            .map((group): TreeRow | null => {
+                const families = group.familyIds.map((id) => familyRow(id, `pg${group.id}`)).filter((r): r is TreeRow => !!r);
+                if (term && families.length === 0) return null;
+                return {
+                    id: `pg${group.id}`,
+                    kind: 'productGroup',
+                    label: group.name || group.code,
+                    code: group.code,
+                    keys: [...new Set(families.flatMap((f) => f.keys))],
+                    subRows: families,
+                };
+            })
+            .filter((r): r is TreeRow => !!r);
+    }, [mode, search, labelByKey, familyById, groupsByFamily, familyIds, pickedGroups, t]);
+
+    const treeRef = useRef<AnalyticalTableInstance>(null);
+    // few families on screen, or a search: open the whole tree; otherwise it starts folded
+    const shownFamilyCount = mode === 'family' ? familyIds.length : pickedGroups.reduce((n, g) => n + g.familyIds.length, 0);
+    const openAll = !stillLoading && (shownFamilyCount <= OPEN_FAMILIES || search.trim() !== '');
+    useEffect(() => {
+        if (openAll) treeRef.current?.toggleAllRowsExpanded?.(true);
+    }, [openAll, tree]);
+
+    const selectedSet = useMemo(() => new Set(localSelected), [localSelected]);
+    const treeColumns = useMemo<AnalyticalTableColumnDefinition[]>(
+        () => [
+            {
+                id: 'label',
+                Header: t('manageColumnsTreeName'),
+                accessor: 'label',
+                Cell: ({ row }: AnalyticalTableCellInstance) => {
+                    const r = row.original as TreeRow;
+                    if (r.kind === 'loading') return <BusyIndicator active delay={0} size="S" />;
+                    return (
+                        <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                            <Text maxLines={1} style={{ fontWeight: r.kind === 'productGroup' ? 700 : r.kind === 'attribute' ? 400 : 600 }}>
+                                {r.label}
+                            </Text>
+                            {r.kind !== 'attribute' && r.code && (
+                                <Text maxLines={1} style={{ fontSize: 'var(--sapFontSmallSize)', color: 'var(--sapContent_LabelColor)' }}>
+                                    {r.code}
+                                </Text>
+                            )}
                         </span>
-                    )}
-                    <Button design="Transparent" icon="add" disabled={notAdded(familyKeys).length === 0} onClick={() => addColumns(familyKeys)}>
-                        {t('manageColumnsAddFamily')}
-                    </Button>
-                </div>
-                {groups === 'loading' || !groups ? (
-                    <BusyIndicator active delay={0} style={{ display: 'block', margin: '0.5rem auto' }} />
-                ) : groups.length === 0 ? (
-                    <span className={styles.empty}>{t('manageColumnsFamilyEmpty')}</span>
-                ) : (
-                    groups.map((group) => {
-                        const groupKey = `${prefix}:${familyId}:${group.key}`;
-                        const known = group.columnKeys.filter((k) => labelByKey.has(k));
-                        const left = notAdded(group.columnKeys);
-                        const expanded = openByDefault !== toggled.has(groupKey);
-                        return (
-                            <div key={groupKey} className={styles.group}>
-                                <div className={styles.groupHead}>
-                                    <button
-                                        type="button"
-                                        className={styles.groupToggle}
-                                        aria-expanded={expanded}
-                                        onClick={() => toggleGroup(groupKey)}
-                                    >
-                                        <Icon name={expanded ? 'navigation-down-arrow' : 'navigation-right-arrow'} className={styles.grip} />
-                                        <span className={styles.groupLabel}>{group.label || t('manageColumnsNoGroup')}</span>
-                                        <span className={styles.groupCount}>{`${known.length - left.length}/${known.length}`}</span>
-                                    </button>
-                                    <Button design="Transparent" icon="add" disabled={left.length === 0} onClick={() => addColumns(group.columnKeys)}>
-                                        {t('manageColumnsAddGroup')}
-                                    </Button>
-                                </div>
-                                {expanded &&
-                                    left.filter(matches).map((key) => renderItem({ key, label: labelByKey.get(key) ?? key }, () => addColumn(key)))}
-                            </div>
+                    );
+                },
+            },
+            {
+                id: 'level',
+                Header: t('manageColumnsTreeLevel'),
+                accessor: 'kind',
+                width: 130,
+                Cell: ({ row }: AnalyticalTableCellInstance) => {
+                    const kind = (row.original as TreeRow).kind;
+                    return kind === 'loading' ? null : <Tag colorScheme={KIND_COLOR[kind]}>{t(`manageColumnsTreeKind_${kind}`)}</Tag>;
+                },
+            },
+            {
+                id: 'added',
+                Header: t('manageColumnsTreeAdded'),
+                accessor: 'id',
+                width: 120,
+                hAlign: 'Center',
+                Cell: ({ row }: AnalyticalTableCellInstance) => {
+                    const r = row.original as TreeRow;
+                    if (r.kind === 'loading') return null;
+                    const added = r.keys.filter((k) => selectedSet.has(k)).length;
+                    if (r.kind === 'attribute') {
+                        return added ? <Tag design="Positive">{t('manageColumnsTreeAddedTag')}</Tag> : <Text>—</Text>;
+                    }
+                    const design = r.keys.length > 0 && added === r.keys.length ? 'Positive' : added > 0 ? 'Critical' : 'Neutral';
+                    return <Tag design={design}>{`${added} / ${r.keys.length}`}</Tag>;
+                },
+            },
+            {
+                id: 'action',
+                Header: '',
+                accessor: 'code',
+                width: 150,
+                Cell: ({ row }: AnalyticalTableCellInstance) => {
+                    const r = row.original as TreeRow;
+                    if (r.kind === 'loading') return null;
+                    if (r.kind === 'attribute') {
+                        const key = r.keys[0];
+                        return selectedSet.has(key) ? (
+                            <Button design="Transparent" icon="less" onClick={() => removeColumn(key)}>
+                                {t('manageColumnsTreeRemove')}
+                            </Button>
+                        ) : (
+                            <Button design="Transparent" icon="add" onClick={() => addColumn(key)}>
+                                {t('manageColumnsTreeAdd')}
+                            </Button>
                         );
-                    })
-                )}
-            </div>
-        );
-    };
+                    }
+                    return (
+                        <Button design="Transparent" icon="add" disabled={r.keys.every((k) => selectedSet.has(k))} onClick={() => addColumns(r.keys)}>
+                            {t('manageColumnsTreeAddAll')}
+                        </Button>
+                    );
+                },
+            },
+        ],
+        // addColumn / addColumns / removeColumn only set state
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [selectedSet, t],
+    );
 
     return (
         <Dialog
             open={open}
             onClose={onClose}
-            style={large ? { width: 'min(1100px, calc(100vw - 2rem))', height: 'min(85vh, 900px)' } : { width: 'min(600px, calc(100vw - 2rem))' }}
+            style={large ? { width: LARGE_WIDTH, height: LARGE_HEIGHT } : { width: 'min(600px, calc(100vw - 2rem))' }}
             header={
                 <Bar
                     startContent={
@@ -395,81 +503,75 @@ export function ManageColumnsDialog({
                         icon={<Icon name="search" />}
                         style={{ width: '100%', marginBottom: '0.5rem' }}
                     />
-                    <div
-                        className={styles.list}
-                        style={{ maxHeight: listHeight(mode === 'attribute' ? 13.5 : 34) ?? 340, overflowX: 'hidden' }}
-                        onDragOver={(e) => e.preventDefault()}
-                        onDrop={() => {
-                            if (dragKey) removeColumn(dragKey);
-                            setDragKey(null);
-                        }}
-                    >
-                        {mode === 'attribute' && (
-                            <>
-                                {availableColumns.map((col) => renderItem(col, () => addColumn(col.key)))}
-                                {availableColumns.length === 0 && <span className={styles.empty}>—</span>}
-                            </>
-                        )}
-                        {mode !== 'attribute' && shownFamilyIds.length > 0 && (
+                    {mode === 'attribute' ? (
+                        <div
+                            className={styles.list}
+                            style={{ maxHeight: listHeight(13.5) ?? 340, overflowX: 'hidden' }}
+                            onDragOver={(e) => e.preventDefault()}
+                            onDrop={() => {
+                                if (dragKey) removeColumn(dragKey);
+                                setDragKey(null);
+                            }}
+                        >
+                            {availableColumns.map((col) => renderItem(col, () => addColumn(col.key)))}
+                            {availableColumns.length === 0 && <span className={styles.empty}>—</span>}
+                        </div>
+                    ) : shownFamilyIds.length === 0 ? (
+                        <span className={styles.empty}>
+                            {t(mode === 'family' ? 'manageColumnsPickFamilyFirst' : 'manageColumnsPickProductGroupFirst')}
+                        </span>
+                    ) : (
+                        <>
                             <div className={styles.selectionBar}>
                                 <span>
                                     {stillLoading
                                         ? t('manageColumnsLoadingFamilies')
                                         : t('manageColumnsSelectionSummary', { families: shownFamilyIds.length, columns: notAdded(allKeys).length })}
                                 </span>
-                                <Button
-                                    design="Emphasized"
-                                    icon="add"
-                                    disabled={stillLoading || notAdded(allKeys).length === 0}
-                                    onClick={() => addColumns(allKeys)}
-                                >
-                                    {t('manageColumnsAddEverything')}
-                                </Button>
+                                <span style={{ display: 'inline-flex', gap: '0.25rem' }}>
+                                    <Button
+                                        design="Transparent"
+                                        icon="expand-all"
+                                        tooltip={t('manageColumnsExpandAll')}
+                                        accessibleName={t('manageColumnsExpandAll')}
+                                        onClick={() => treeRef.current?.toggleAllRowsExpanded?.(true)}
+                                    />
+                                    <Button
+                                        design="Transparent"
+                                        icon="collapse-all"
+                                        tooltip={t('manageColumnsCollapseAll')}
+                                        accessibleName={t('manageColumnsCollapseAll')}
+                                        onClick={() => treeRef.current?.toggleAllRowsExpanded?.(false)}
+                                    />
+                                    <Button
+                                        design="Emphasized"
+                                        icon="add"
+                                        disabled={stillLoading || notAdded(allKeys).length === 0}
+                                        onClick={() => addColumns(allKeys)}
+                                    >
+                                        {t('manageColumnsAddEverything')}
+                                    </Button>
+                                </span>
                             </div>
-                        )}
-                        {mode === 'family' &&
-                            (familyIds.length === 0 ? (
-                                <span className={styles.empty}>{t('manageColumnsPickFamilyFirst')}</span>
-                            ) : (
-                                familyIds.slice(0, blockLimit).map((familyId) => renderFamily(familyId, 'f'))
-                            ))}
-                        {mode === 'productGroup' &&
-                            (productGroupIds.length === 0 ? (
-                                <span className={styles.empty}>{t('manageColumnsPickProductGroupFirst')}</span>
-                            ) : (
-                                pickedGroups.slice(0, blockLimit).map((group) => {
-                                    const keys = keysOf(group.familyIds);
-                                    return (
-                                        <div key={group.id} className={styles.productGroup}>
-                                            <div className={styles.productGroupBar}>
-                                                <span className={styles.familyName}>{group.name || group.code}</span>
-                                                <span className={styles.groupCount}>
-                                                    {group.familyIds.length === 0
-                                                        ? t('manageColumnsProductGroupNoFamily')
-                                                        : group.familyIds
-                                                              .map((id) => familyById.get(id)?.name || familyById.get(id)?.code || id)
-                                                              .join(', ')}
-                                                </span>
-                                                <Button
-                                                    design="Transparent"
-                                                    icon="add"
-                                                    disabled={notAdded(keys).length === 0}
-                                                    onClick={() => addColumns(keys)}
-                                                >
-                                                    {t('manageColumnsAddAllFamilies')}
-                                                </Button>
-                                            </div>
-                                            {group.familyIds.map((familyId) => renderFamily(familyId, `pg${group.id}`))}
-                                        </div>
-                                    );
-                                })
-                            ))}
-                        {mode !== 'attribute' && blockCount > blockLimit && (
-                            <Button design="Transparent" style={{ width: '100%' }} onClick={() => setBlockLimit((n) => n + BLOCK_PAGE)}>
-                                {t('manageColumnsShowMoreBlocks', { count: blockCount - blockLimit })}
-                            </Button>
-                        )}
-                    </div>
+                            <div style={{ height: listHeight(36) ?? 340 }}>
+                                <AnalyticalTable
+                                    tableInstance={treeRef}
+                                    data={tree as unknown as Record<string, unknown>[]}
+                                    columns={treeColumns}
+                                    isTreeTable
+                                    visibleRowCountMode="Auto"
+                                    rowHeight={44}
+                                    scaleWidthMode="Default"
+                                    sortable={false}
+                                    filterable={false}
+                                    groupable={false}
+                                    selectionMode="None"
+                                    noDataText={t('noResultsFound')}
+                                    reactTableOptions={{ getRowId: (row: TreeRow) => row.id, autoResetExpanded: false }}
+                                />
+                            </div>
+                        </>
+                    )}
                 </div>
 
                 {/* Selected */}

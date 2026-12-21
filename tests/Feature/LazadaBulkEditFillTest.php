@@ -206,7 +206,7 @@ it('stores the uploaded files, unzipping a zip, and queues the fill', function (
     $user = User::factory()->create();
     $role = Role::create(['label' => 'Role '.uniqid()]);
     $user->roles()->attach($role->id);
-    DB::table('role_permissions')->insert(['role_id' => $role->id, 'resource' => 'products', 'action' => 'list_products', 'granted' => true]);
+    DB::table('role_permissions')->insert(['role_id' => $role->id, 'resource' => 'marketplace', 'action' => 'list_marketplace', 'granted' => true]);
     $user->forceFill(['enabled' => true])->save();
     $user = $user->fresh();
     $this->actingAs($user)->withSession(['permissions_version' => $user->permissions_version]);
@@ -281,7 +281,7 @@ it('queues the Lazada product list export', function () {
     $user = User::factory()->create();
     $role = Role::create(['label' => 'Role '.uniqid()]);
     $user->roles()->attach($role->id);
-    DB::table('role_permissions')->insert(['role_id' => $role->id, 'resource' => 'products', 'action' => 'list_products', 'granted' => true]);
+    DB::table('role_permissions')->insert(['role_id' => $role->id, 'resource' => 'marketplace', 'action' => 'list_marketplace', 'granted' => true]);
     $user->forceFill(['enabled' => true])->save();
     $user = $user->fresh();
     $this->actingAs($user)->withSession(['permissions_version' => $user->permissions_version]);

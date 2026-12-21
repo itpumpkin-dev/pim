@@ -271,7 +271,8 @@ class User extends Authenticatable
                     \App\Services\Catalog\WorkGridService::customPermissionsFor($this->id),
                 );
 
-                return array_values(array_unique($permissions));
+                // a role set to "only the chosen work grids" with none chosen: no work grids menu
+                return \App\Services\Catalog\WorkGridService::withoutEmptyGridMenu($this->id, array_values(array_unique($permissions)));
             }
         );
     }

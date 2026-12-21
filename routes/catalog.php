@@ -57,9 +57,10 @@ use Inertia\Inertia;
 Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function () {
     // หน้ารวม static ที่ลิงก์ไปหน้ารายการคำแปลที่ขาดหาย และหน้า
     // marketplace-sync ของ Categories/Brands — route พวกนั้นมีการเช็คสิทธิ์
-    // ของตัวเองอยู่แล้ว หน้ารวมนี้เลยไม่ต้องมี middleware อะไรเพิ่มนอกจาก auth
-    // ฝั่ง frontend จะซ่อน tile ที่ user คนนั้นเข้าไม่ได้เองอยู่แล้ว
-    Route::get('management', fn () => Inertia::render('catalog/management/index'))->name('management');
+    // ของตัวเองอยู่แล้ว ฝั่ง frontend จะซ่อน tile ที่ user คนนั้นเข้าไม่ได้เอง
+    // ตัวหน้ารวมใช้สิทธิ์ของมันเอง (management.view_management) แยกจาก
+    // products.list_products — ดู migration split_marketplace_and_management_permissions
+    Route::get('management', fn () => Inertia::render('catalog/management/index'))->name('management')->middleware('permission:management,view_management');
     Route::get('products', [ProductController::class, 'index'])->name('products.index')->middleware('permission:products,list_products,work_grids,view_products');
     Route::get('products/summary', [ProductController::class, 'summary'])->name('products.summary')->middleware('permission:products,list_products,work_grids,view_products');
     Route::get('products/search', [ProductController::class, 'search'])->name('products.search')->middleware('permission:products,list_products,work_grids,view_products');
@@ -230,10 +231,10 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // เพราะ /catalog/attributes/... ก็ขึ้นต้นด้วย /catalog/attributes เหมือนกัน
     Route::get('marketplace/attribute-mapping/export', [MarketplaceAttributeMappingController::class, 'export'])->name('marketplace.attributeMapping.export')->middleware('permission:attributes,edit_attributes');
     Route::get('marketplace/woocommerce/attribute-mapping', [MarketplaceAttributeMappingController::class, 'woocommerce'])->name('marketplace.woocommerce.attributeMapping')->middleware('permission:marketplace_woocommerce,edit_attribute_mapping_woocommerce');
-    Route::get('marketplace/woocommerce/products', [WooCommerceAttributeMappingController::class, 'woocommerceProducts'])->name('marketplace.woocommerce.products')->middleware('permission:products,list_products');
+    Route::get('marketplace/woocommerce/products', [WooCommerceAttributeMappingController::class, 'woocommerceProducts'])->name('marketplace.woocommerce.products')->middleware('permission:marketplace,list_marketplace');
     Route::get('marketplace/shopee/attribute-mapping', [MarketplaceAttributeMappingController::class, 'shopee'])->name('marketplace.shopee.attributeMapping')->middleware('permission:marketplace_shopee,edit_attribute_mapping_shopee');
-    Route::get('marketplace/lazada/products', [LazadaAttributeMappingController::class, 'lazadaProducts'])->name('marketplace.lazada.products')->middleware('permission:products,list_products');
-    Route::get('marketplace/lazada/products/{product}/detail', [LazadaAttributeMappingController::class, 'productDetail'])->name('marketplace.lazada.products.detail')->middleware('permission:products,list_products');
+    Route::get('marketplace/lazada/products', [LazadaAttributeMappingController::class, 'lazadaProducts'])->name('marketplace.lazada.products')->middleware('permission:marketplace,list_marketplace');
+    Route::get('marketplace/lazada/products/{product}/detail', [LazadaAttributeMappingController::class, 'productDetail'])->name('marketplace.lazada.products.detail')->middleware('permission:marketplace,list_marketplace');
     // ปุ่ม "แนะนำหมวดหมู่จาก Lazada" ของ Section 1 (Category Mapping) —
     // สิทธิ์เดียวกับที่ใช้บันทึกการแมป (categories,edit_categories) เพราะเป็น
     // ส่วนหนึ่งของ workflow เดียวกัน ไม่ใช่แค่ดูข้อมูล
@@ -247,26 +248,26 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // ProductMatchingController / MarketplaceListingSyncService
     // มาสเตอร์ > มาร์เก็ตเพลส: หน้ารวม (การ์ดเดียว) + "Marketplace Product Master" ตารางสินค้าทุก
     // platform (อ่านอย่างเดียว) — ดู MarketplaceProductMasterController
-    Route::get('marketplace', fn () => Inertia::render('catalog/marketplace/marketplace-hub'))->name('marketplace.hub')->middleware('permission:products,list_products');
-    Route::get('marketplace/product-master', [MarketplaceProductMasterController::class, 'index'])->name('marketplace.productMaster')->middleware('permission:products,list_products');
-    Route::get('marketplace/product-master/export', [MarketplaceProductMasterController::class, 'export'])->name('marketplace.productMaster.export')->middleware('permission:products,list_products');
+    Route::get('marketplace', fn () => Inertia::render('catalog/marketplace/marketplace-hub'))->name('marketplace.hub')->middleware('permission:marketplace,list_marketplace');
+    Route::get('marketplace/product-master', [MarketplaceProductMasterController::class, 'index'])->name('marketplace.productMaster')->middleware('permission:marketplace,list_marketplace');
+    Route::get('marketplace/product-master/export', [MarketplaceProductMasterController::class, 'export'])->name('marketplace.productMaster.export')->middleware('permission:marketplace,list_marketplace');
     // "สินค้า (Product Mapping)" ทุก platform ในตารางเดียว — ดู MarketplaceProductMappingController
-    Route::get('marketplace/product-mapping', [MarketplaceProductMappingController::class, 'index'])->name('marketplace.productMapping')->middleware('permission:products,list_products');
-    Route::get('marketplace/product-matching', [ProductMatchingController::class, 'index'])->name('marketplace.productMatching')->middleware('permission:products,list_products');
+    Route::get('marketplace/product-mapping', [MarketplaceProductMappingController::class, 'index'])->name('marketplace.productMapping')->middleware('permission:marketplace,list_marketplace');
+    Route::get('marketplace/product-matching', [ProductMatchingController::class, 'index'])->name('marketplace.productMatching')->middleware('permission:marketplace,list_marketplace');
     // "ซิงค์สินค้ามาร์เก็ตเพลส" + "ประวัติการซิงค์สินค้ามาร์เก็ตเพลส" — ดู MarketplaceListingSyncController
-    Route::get('marketplace/listing-sync', [MarketplaceListingSyncController::class, 'index'])->name('marketplace.listingSync')->middleware('permission:products,list_products');
-    Route::get('marketplace/listing-sync/history', [MarketplaceListingSyncController::class, 'history'])->name('marketplace.listingSync.history')->middleware('permission:products,list_products');
+    Route::get('marketplace/listing-sync', [MarketplaceListingSyncController::class, 'index'])->name('marketplace.listingSync')->middleware('permission:marketplace,list_marketplace');
+    Route::get('marketplace/listing-sync/history', [MarketplaceListingSyncController::class, 'history'])->name('marketplace.listingSync.history')->middleware('permission:marketplace,list_marketplace');
     // ประวัติการแชร์สินค้า (push / ปิดการขาย / ลบ) ไปมาร์เก็ตเพลส — ProductMarketplaceSyncJob ทุกแถว (อ่านอย่างเดียว)
-    Route::get('marketplace/push-history', [MarketplacePushHistoryController::class, 'index'])->name('marketplace.pushHistory')->middleware('permission:products,list_products');
+    Route::get('marketplace/push-history', [MarketplacePushHistoryController::class, 'index'])->name('marketplace.pushHistory')->middleware('permission:marketplace,list_marketplace');
     // "Export สินค้า" — a shop's live products as the platform's own export file (WooCommerce first)
-    Route::get('marketplace/export', [MarketplaceExportController::class, 'index'])->name('marketplace.export')->middleware('permission:products,list_products');
-    Route::post('marketplace/export/woocommerce', [MarketplaceExportController::class, 'storeWooCommerce'])->name('marketplace.export.woocommerce')->middleware(['permission:products,list_products', 'throttle:10,1']);
-    Route::post('marketplace/export/shopee', [MarketplaceExportController::class, 'storeShopee'])->name('marketplace.export.shopee')->middleware(['permission:products,list_products', 'throttle:10,1']);
-    Route::post('marketplace/export/lazada/products', [MarketplaceExportController::class, 'storeLazadaList'])->name('marketplace.export.lazada.products')->middleware(['permission:products,list_products', 'throttle:10,1']);
-    Route::post('marketplace/export/lazada', [MarketplaceExportController::class, 'storeLazada'])->name('marketplace.export.lazada')->middleware(['permission:products,list_products', 'throttle:10,1']);
-    Route::post('marketplace/export/tiktok/products', [MarketplaceExportController::class, 'storeTikTokList'])->name('marketplace.export.tiktok.products')->middleware(['permission:products,list_products', 'throttle:10,1']);
-    Route::post('marketplace/export/tiktok', [MarketplaceExportController::class, 'storeTikTok'])->name('marketplace.export.tiktok')->middleware(['permission:products,list_products', 'throttle:10,1']);
-    Route::get('marketplace/export/{jobTracker}/download', [MarketplaceExportController::class, 'download'])->name('marketplace.export.download')->middleware('permission:products,list_products');
+    Route::get('marketplace/export', [MarketplaceExportController::class, 'index'])->name('marketplace.export')->middleware('permission:marketplace,list_marketplace');
+    Route::post('marketplace/export/woocommerce', [MarketplaceExportController::class, 'storeWooCommerce'])->name('marketplace.export.woocommerce')->middleware(['permission:marketplace,list_marketplace', 'throttle:10,1']);
+    Route::post('marketplace/export/shopee', [MarketplaceExportController::class, 'storeShopee'])->name('marketplace.export.shopee')->middleware(['permission:marketplace,list_marketplace', 'throttle:10,1']);
+    Route::post('marketplace/export/lazada/products', [MarketplaceExportController::class, 'storeLazadaList'])->name('marketplace.export.lazada.products')->middleware(['permission:marketplace,list_marketplace', 'throttle:10,1']);
+    Route::post('marketplace/export/lazada', [MarketplaceExportController::class, 'storeLazada'])->name('marketplace.export.lazada')->middleware(['permission:marketplace,list_marketplace', 'throttle:10,1']);
+    Route::post('marketplace/export/tiktok/products', [MarketplaceExportController::class, 'storeTikTokList'])->name('marketplace.export.tiktok.products')->middleware(['permission:marketplace,list_marketplace', 'throttle:10,1']);
+    Route::post('marketplace/export/tiktok', [MarketplaceExportController::class, 'storeTikTok'])->name('marketplace.export.tiktok')->middleware(['permission:marketplace,list_marketplace', 'throttle:10,1']);
+    Route::get('marketplace/export/{jobTracker}/download', [MarketplaceExportController::class, 'download'])->name('marketplace.export.download')->middleware('permission:marketplace,list_marketplace');
     Route::post('marketplace/listing-sync', [MarketplaceListingSyncController::class, 'sync'])->name('marketplace.listingSync.sync')->middleware('permission:products,edit_products');
     // phase 2 — ผูก/ชุดรวม/ยืนยันคำแนะนำ/ยกเลิกการผูก/ซ่อน (แก้แค่ DB ไม่ยิง API
     // marketplace) — ดู ProductMatchingActionsController
@@ -278,11 +279,11 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::post('marketplace/product-matching/listings/{listing}/ignore', [ProductMatchingActionsController::class, 'ignore'])->name('marketplace.productMatching.ignore')->middleware('permission:products,edit_products');
     // "รายละเอียด" dialog (JSON) — full listing detail, fetched read-only on
     // demand into marketplace_listing_details — ดู ProductMatchingDetailController
-    Route::get('marketplace/product-matching/listings/{listing}/detail', [ProductMatchingDetailController::class, 'show'])->name('marketplace.productMatching.detail')->middleware('permission:products,list_products');
+    Route::get('marketplace/product-matching/listings/{listing}/detail', [ProductMatchingDetailController::class, 'show'])->name('marketplace.productMatching.detail')->middleware('permission:marketplace,list_marketplace');
     Route::post('marketplace/product-matching/listings/{listing}/detail/refresh', [ProductMatchingDetailController::class, 'refresh'])->name('marketplace.productMatching.detail.refresh')->middleware('permission:products,edit_products');
-    Route::get('marketplace/product-matching/listings/{listing}/raw', [ProductMatchingDetailController::class, 'raw'])->name('marketplace.productMatching.raw')->middleware('permission:products,list_products');
+    Route::get('marketplace/product-matching/listings/{listing}/raw', [ProductMatchingDetailController::class, 'raw'])->name('marketplace.productMatching.raw')->middleware('permission:marketplace,list_marketplace');
     Route::post('marketplace/product-matching/listings/{listing}/raw/refresh', [ProductMatchingDetailController::class, 'rawRefresh'])->name('marketplace.productMatching.raw.refresh')->middleware('permission:products,edit_products');
-    Route::post('marketplace/product-matching/listings/{listing}/postman', [ProductMatchingDetailController::class, 'postman'])->name('marketplace.productMatching.postman')->middleware(['permission:products,list_products', 'throttle:5,1']);
+    Route::post('marketplace/product-matching/listings/{listing}/postman', [ProductMatchingDetailController::class, 'postman'])->name('marketplace.productMatching.postman')->middleware(['permission:marketplace,list_marketplace', 'throttle:5,1']);
     // "นำเข้าและแก้ไขข้อมูลจาก {platform}" (Product Mapping object page) — ดู ListingImportController
     Route::get('marketplace/products/{product}/platform-edit/{platform}', [ListingImportController::class, 'form'])->name('marketplace.platformEdit.form')->middleware('permission:products,edit_products');
     Route::post('marketplace/products/{product}/platform-edit/{platform}', [ListingImportController::class, 'save'])->name('marketplace.platformEdit.save')->middleware('permission:products,edit_products');
@@ -292,16 +293,16 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // step "Push ไป {platform}" ของหน้า Map สินค้า — ที่เดียวที่ push/ปิดการขาย/ลบ ได้ (ดู PlatformPushController)
     Route::get('marketplace/products/{product}/push/{platform}', [PlatformPushController::class, 'status'])->name('marketplace.platformPush.status')->middleware('permission:products,list_products');
     Route::post('marketplace/product-matching/listings/{listing}/unignore', [ProductMatchingActionsController::class, 'unignore'])->name('marketplace.productMatching.unignore')->middleware('permission:products,edit_products');
-    Route::get('marketplace/shopee/products', [ShopeeAttributeMappingController::class, 'shopeeProducts'])->name('marketplace.shopee.products')->middleware('permission:products,list_products');
-    Route::get('marketplace/shopee/products/{product}/detail', [ShopeeAttributeMappingController::class, 'productDetail'])->name('marketplace.shopee.products.detail')->middleware('permission:products,list_products');
+    Route::get('marketplace/shopee/products', [ShopeeAttributeMappingController::class, 'shopeeProducts'])->name('marketplace.shopee.products')->middleware('permission:marketplace,list_marketplace');
+    Route::get('marketplace/shopee/products/{product}/detail', [ShopeeAttributeMappingController::class, 'productDetail'])->name('marketplace.shopee.products.detail')->middleware('permission:marketplace,list_marketplace');
     // ปุ่ม "แนะนำหมวดหมู่จาก Shopee" ของ Section 1 (Category Mapping) — mirror
     // ของ marketplace.lazada.products.categorySuggestions เป๊ะ เหตุผลสิทธิ์
     // เดียวกัน (เป็นส่วนหนึ่งของ workflow แมปหมวดหมู่ ไม่ใช่แค่ดูข้อมูล)
     Route::get('marketplace/shopee/products/{product}/category-suggestions', [ShopeeAttributeMappingController::class, 'categorySuggestions'])->name('marketplace.shopee.products.categorySuggestions')->middleware('permission:marketplace_shopee,edit_category_mapping_shopee');
     Route::get('marketplace/lazada/attribute-mapping', [MarketplaceAttributeMappingController::class, 'lazada'])->name('marketplace.lazada.attributeMapping')->middleware('permission:marketplace_lazada,edit_attribute_mapping_lazada');
     Route::get('marketplace/tiktok/attribute-mapping', [MarketplaceAttributeMappingController::class, 'tiktok'])->name('marketplace.tiktok.attributeMapping')->middleware('permission:marketplace_tiktok,edit_attribute_mapping_tiktok');
-    Route::get('marketplace/tiktok/products', [TikTokAttributeMappingController::class, 'tiktokProducts'])->name('marketplace.tiktok.products')->middleware('permission:products,list_products');
-    Route::get('marketplace/tiktok/products/{product}/detail', [TikTokAttributeMappingController::class, 'productDetail'])->name('marketplace.tiktok.products.detail')->middleware('permission:products,list_products');
+    Route::get('marketplace/tiktok/products', [TikTokAttributeMappingController::class, 'tiktokProducts'])->name('marketplace.tiktok.products')->middleware('permission:marketplace,list_marketplace');
+    Route::get('marketplace/tiktok/products/{product}/detail', [TikTokAttributeMappingController::class, 'productDetail'])->name('marketplace.tiktok.products.detail')->middleware('permission:marketplace,list_marketplace');
     // ปุ่ม "แนะนำหมวดหมู่จาก TikTok" ของ Section 1 (Category Mapping) — mirror
     // ของ marketplace.lazada/shopee.products.categorySuggestions เป๊ะ
     Route::get('marketplace/tiktok/products/{product}/category-suggestions', [TikTokAttributeMappingController::class, 'categorySuggestions'])->name('marketplace.tiktok.products.categorySuggestions')->middleware('permission:marketplace_tiktok,edit_category_mapping_tiktok');

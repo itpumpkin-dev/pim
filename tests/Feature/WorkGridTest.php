@@ -12,6 +12,7 @@ use App\Models\WorkGridRole;
 use App\Models\WorkGridView;
 use App\Services\Catalog\AttributeAccessPolicy;
 use App\Services\Catalog\WorkGridService;
+use App\Services\SessionInvalidator;
 use Illuminate\Support\Facades\DB;
 
 /** "ตารางงานแผนก": grid views over the products, shared by role, with a work status per product. */
@@ -437,4 +438,74 @@ it('signs custom role members in again when a grid they reach through is deleted
     $member = $member->fresh();
     expect($member->permissions_version)->not->toBe($version)
         ->and($member->hasPermission('work_grids', 'view_products'))->toBeFalse();
+});
+
+it('narrows a system role to the chosen work grids (Advanced permissions › System roles)', function () {
+    $other = WorkGridView::create(['name' => 'Other', 'columns' => []]);
+    $viewer = workGridUser(['list_work_grids', 'products.list_products'], $viewerRole);
+    $manager = workGridUser(['list_work_grids', 'manage_work_grids'], $managerRole);
+    $version = $viewer->permissions_version;
+    $this->actingAs($manager)->withSession(['permissions_version' => $manager->permissions_version]);
+
+    $save = fn (array $system) => $this->put('/catalog/work-grids/permissions', ['deleted' => [], 'roles' => [], 'system' => $system])
+        ->assertSessionHasNoErrors();
+    $save([
+        ['role_id' => $viewerRole->id, 'scoped' => true, 'grids' => [$this->grid->id]],
+        // a Manage Work Grids role can't be narrowed: left as is
+        ['role_id' => $managerRole->id, 'scoped' => true, 'grids' => []],
+    ]);
+
+    $service = new WorkGridService;
+    expect($service->visibleTo($viewer->fresh())->pluck('id')->all())->toBe([$this->grid->id])
+        ->and($service->accessFor($viewer->fresh(), $other))->toBe('none')
+        ->and($service->visibleTo($manager->fresh())->pluck('id')->sort()->values()->all())->toBe([$this->grid->id, $other->id])
+        ->and(DB::table('work_grid_role_scopes')->where('role_id', $managerRole->id)->exists())->toBeFalse()
+        // its users sign in again
+        ->and($viewer->fresh()->permissions_version)->not->toBe($version);
+
+    $roles = collect($this->getJson('/catalog/work-grids/permissions')->json('systemRoles'))->keyBy('id');
+    expect($roles[$viewerRole->id]['scoped'])->toBeTrue()
+        ->and($roles[$viewerRole->id]['scope'])->toBe([$this->grid->id]);
+
+    // a grid made later isn't in it
+    $later = WorkGridView::create(['name' => 'Later', 'columns' => []]);
+    expect((new WorkGridService)->accessFor($viewer->fresh(), $later))->toBe('none');
+
+    // another role without the setting opens every grid again
+    $open = Role::create(['label' => 'Open '.uniqid()]);
+    DB::table('role_permissions')->insert(['role_id' => $open->id, 'resource' => 'work_grids', 'action' => 'list_work_grids', 'granted' => true]);
+    $viewer->roles()->attach($open->id);
+    expect((new WorkGridService)->accessFor($viewer->fresh(), $later))->toBe('view');
+    $viewer->roles()->detach($open->id);
+
+    // turned off: every grid, as before
+    $save([['role_id' => $viewerRole->id, 'scoped' => false, 'grids' => []]]);
+    expect((new WorkGridService)->visibleTo($viewer->fresh())->count())->toBe(3)
+        ->and(DB::table('work_grid_role_scope_views')->where('role_id', $viewerRole->id)->count())->toBe(0);
+});
+
+it('hides the work grids menu when the chosen grids are none, unless the user can make or reach one otherwise', function () {
+    $viewer = workGridUser(['list_work_grids'], $viewerRole);
+    $creator = workGridUser(['list_work_grids'], $creatorRole);
+    DB::table('role_permissions')->insert(['role_id' => $creatorRole->id, 'resource' => 'work_grids', 'action' => 'create_work_grids', 'granted' => true]);
+    DB::table('work_grid_role_scopes')->insert([['role_id' => $viewerRole->id], ['role_id' => $creatorRole->id]]);
+    SessionInvalidator::users([$viewer->id, $creator->id]);
+
+    expect($viewer->fresh()->hasPermission('work_grids', 'list_work_grids'))->toBeFalse()
+        ->and($creator->fresh()->hasPermission('work_grids', 'list_work_grids'))->toBeTrue();
+    $this->actingAs($viewer->fresh())->withSession(['permissions_version' => $viewer->fresh()->permissions_version]);
+    $this->get('/catalog/work-grids')->assertForbidden();
+
+    // one grid chosen: the menu is back
+    DB::table('work_grid_role_scope_views')->insert(['role_id' => $viewerRole->id, 'work_grid_view_id' => $this->grid->id]);
+    SessionInvalidator::users([$viewer->id]);
+    expect($viewer->fresh()->hasPermission('work_grids', 'list_work_grids'))->toBeTrue();
+
+    // deleting that grid signs the role's users in again (their menu goes)
+    $version = $viewer->fresh()->permissions_version;
+    $admin = workGridUser(['list_work_grids', 'delete_work_grids']);
+    $this->actingAs($admin)->withSession(['permissions_version' => $admin->permissions_version]);
+    $this->delete("/catalog/work-grids/{$this->grid->id}")->assertRedirect();
+    expect($viewer->fresh()->permissions_version)->not->toBe($version)
+        ->and($viewer->fresh()->hasPermission('work_grids', 'list_work_grids'))->toBeFalse();
 });

@@ -1,6 +1,5 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
 import { ManageColumnsDialog } from '@/components/manage-columns-dialog';
 import AppLayout from '@/layouts/app-layout';
 import { formatDateTime } from '@/lib/format';
@@ -148,10 +147,32 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
 
     const statusLabel = (s: WorkStatus) => t(`workGrids.status_${s}`);
 
+    // the status picker (or a read-only tag) — the grid and the list view both show it
+    const statusControl = (row: Row) =>
+        can.setStatus ? (
+            <Select
+                style={{ width: '10.5rem' }}
+                accessibleName={t('workGrids.workStatus')}
+                value={row.manual ? row.work_status : 'auto'}
+                onChange={(e) => setStatus(row, e.detail.selectedOption.value ?? 'auto')}
+            >
+                <Option value="auto">{t('workGrids.statusAuto', { status: statusLabel(row.work_status) })}</Option>
+                {STATUSES.map((s) => (
+                    <Option key={s} value={s}>
+                        {statusLabel(s)}
+                    </Option>
+                ))}
+            </Select>
+        ) : (
+            <Tag design={STATUS_DESIGN[row.work_status]} hideStateIcon>
+                {statusLabel(row.work_status)}
+            </Tag>
+        );
+
     // memoized: a grid can have hundreds of columns, and the table lays them all out again
     // whenever it gets new column objects (any re-render: busy indicator, a dialog opening)
     const shownSet = useMemo(() => new Set(shownIds), [shownIds]);
-    const columns: FioriResponsiveColumn<Row>[] = useMemo(
+    const columns: SmartTableColumn<Row>[] = useMemo(
         () =>
             current
                 ? [
@@ -159,7 +180,7 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                           key: 'image',
                           header: t('workGrids.image'),
                           priority: 'medium',
-                          width: '4rem',
+                          width: 64,
                           render: (row) =>
                               row.image ? (
                                   <img
@@ -176,6 +197,7 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                           key: 'sku',
                           header: t('workGrids.sku'),
                           priority: 'always',
+                          width: 150,
                           render: (row) =>
                               can.openProduct ? (
                                   <Link href={`/catalog/products/${row.id}`} style={{ fontWeight: 600 }}>
@@ -189,35 +211,30 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                           key: 'name',
                           header: t('workGrids.productName'),
                           priority: 'high',
-                          minWidth: '14rem',
+                          minWidth: 220,
                           render: (row) => <StrongText>{row.name ?? '-'}</StrongText>,
                       },
                       {
                           key: 'work_status',
                           header: t('workGrids.workStatus'),
                           priority: 'always',
-                          minWidth: '11rem',
+                          width: 210,
+                          // grid rows are one line high: who set the status goes in the tooltip there
+                          renderGrid: (row) => (
+                              <span
+                                  style={{ display: 'inline-flex' }}
+                                  title={
+                                      row.manual
+                                          ? t('workGrids.statusSetBy', { name: row.status_by ?? '-', at: formatDateTime(row.status_at) })
+                                          : undefined
+                                  }
+                              >
+                                  {statusControl(row)}
+                              </span>
+                          ),
                           render: (row) => (
                               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.125rem', padding: '0.25rem 0' }}>
-                                  {can.setStatus ? (
-                                      <Select
-                                          style={{ width: '10.5rem' }}
-                                          accessibleName={t('workGrids.workStatus')}
-                                          value={row.manual ? row.work_status : 'auto'}
-                                          onChange={(e) => setStatus(row, e.detail.selectedOption.value ?? 'auto')}
-                                      >
-                                          <Option value="auto">{t('workGrids.statusAuto', { status: statusLabel(row.work_status) })}</Option>
-                                          {STATUSES.map((s) => (
-                                              <Option key={s} value={s}>
-                                                  {statusLabel(s)}
-                                              </Option>
-                                          ))}
-                                      </Select>
-                                  ) : (
-                                      <Tag design={STATUS_DESIGN[row.work_status]} hideStateIcon>
-                                          {statusLabel(row.work_status)}
-                                      </Tag>
-                                  )}
+                                  {statusControl(row)}
                                   {row.manual && (
                                       <span className={masterStyles.secondary} style={{ fontSize: 'var(--sapFontSmallSize)' }}>
                                           {t('workGrids.statusSetBy', { name: row.status_by ?? '-', at: formatDateTime(row.status_at) })}
@@ -231,40 +248,45 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                           header: t('workGrids.progress'),
                           priority: 'medium',
                           align: 'right',
+                          width: 90,
                           render: (row) => <span className={masterStyles.secondary}>{`${row.filled}/${current.total_columns}`}</span>,
                       },
                       {
                           key: 'created_by',
                           header: t('workGrids.createdBy'),
                           priority: 'low',
+                          width: 140,
                           render: (row) => row.created_by ?? <span className={masterStyles.dash}>-</span>,
                       },
                       {
                           key: 'created_at',
                           header: t('workGrids.createdAt'),
                           priority: 'low',
+                          width: 180,
                           render: (row) => <span className={masterStyles.secondary}>{formatDateTime(row.created_at)}</span>,
                       },
                       {
                           key: 'updated_by',
                           header: t('workGrids.updatedBy'),
                           priority: 'low',
+                          width: 140,
                           render: (row) => row.updated_by ?? <span className={masterStyles.dash}>-</span>,
                       },
                       {
                           key: 'updated_at',
                           header: t('workGrids.updatedAt'),
                           priority: 'low',
+                          width: 180,
                           render: (row) => <span className={masterStyles.secondary}>{formatDateTime(row.updated_at)}</span>,
                       },
                       ...current.columns
                           .filter((col) => shownSet.has(col.id))
                           .map(
-                              (col): FioriResponsiveColumn<Row> => ({
+                              (col): SmartTableColumn<Row> => ({
                                   key: `attr_${col.id}`,
                                   header: col.name,
                                   priority: 'low',
-                                  minWidth: '10rem',
+                                  width: 170,
                                   render: (row) => <CellView cell={row.cells[col.id]} />,
                               }),
                           ),

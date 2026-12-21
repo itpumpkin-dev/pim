@@ -73,6 +73,19 @@ class PermissionCatalog
                 'manage_marketplace_connections' => 'Manage app keys & connect / refresh / disconnect shops, WooCommerce API key',
             ],
         ],
+        // split off products.list_products (2026_12_21_000001_split_marketplace_and_management_permissions)
+        'marketplace' => [
+            'label' => 'Marketplace (menu: Product Master, Product Matching, Category Mapping, Listing Sync, Push History, Export)',
+            'actions' => [
+                'list_marketplace' => 'View the Marketplace menu and its pages (changes there still need products: edit)',
+            ],
+        ],
+        'management' => [
+            'label' => 'Management (Catalog › Management hub page)',
+            'actions' => [
+                'view_management' => 'View the Management hub page (each tile keeps its own permission)',
+            ],
+        ],
     ];
 
     private function applyLabelOverrides(array &$modules): void

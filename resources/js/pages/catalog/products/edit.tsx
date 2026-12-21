@@ -2376,22 +2376,35 @@ export default function ProductEdit({
                                                                 </div>
                                                             )}
 
-                                                            {assignedAttrs.length === 0 && isGeneral && assignedGroups.length === 1 && (
-                                                                <FioriMessageStrip severity="information">
-                                                                    <Trans
-                                                                        t={t}
-                                                                        i18nKey="noAttributeFamilyBoundYet"
-                                                                        components={{
-                                                                            groupLink: (
-                                                                                <Link
-                                                                                    style={{ fontWeight: 700 }}
-                                                                                    onClick={() => setMasterCategoryPickerOpen(true)}
-                                                                                />
-                                                                            ),
-                                                                        }}
-                                                                    />
-                                                                </FioriMessageStrip>
-                                                            )}
+                                                            {assignedAttrs.length === 0 &&
+                                                                isGeneral &&
+                                                                assignedGroups.length === 1 &&
+                                                                masterCategoryAttributes.length === 0 && (
+                                                                    // the category fields are hidden from this user, so whether the product has a group isn't known here (Attribute Access /
+                                                                    // a work grids custom role): the picker would open empty
+                                                                    <FioriMessageStrip severity="information">
+                                                                        {t('noAttributeFamilyNoCategoryAccess')}
+                                                                    </FioriMessageStrip>
+                                                                )}
+                                                            {assignedAttrs.length === 0 &&
+                                                                isGeneral &&
+                                                                assignedGroups.length === 1 &&
+                                                                masterCategoryAttributes.length > 0 && (
+                                                                    <FioriMessageStrip severity="information">
+                                                                        <Trans
+                                                                            t={t}
+                                                                            i18nKey="noAttributeFamilyBoundYet"
+                                                                            components={{
+                                                                                groupLink: (
+                                                                                    <Link
+                                                                                        style={{ fontWeight: 700 }}
+                                                                                        onClick={() => setMasterCategoryPickerOpen(true)}
+                                                                                    />
+                                                                                ),
+                                                                            }}
+                                                                        />
+                                                                    </FioriMessageStrip>
+                                                                )}
 
                                                             {assignedAttrs.length === 0 &&
                                                                 !isGeneral &&

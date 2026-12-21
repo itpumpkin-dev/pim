@@ -148,10 +148,10 @@ test('a non-Administrator gets 403 even with the right password', function () {
     expect(AuditLog::where('event', 'postman_export')->count())->toBe(0);
 });
 
-test('the route is POST, needs list_products and is throttled', function () {
+test('the route is POST, needs list_marketplace and is throttled', function () {
     $route = Route::getRoutes()->getByName('catalog.marketplace.productMatching.postman');
 
     expect($route->methods())->toBe(['POST'])
-        ->and($route->gatherMiddleware())->toContain('permission:products,list_products')
+        ->and($route->gatherMiddleware())->toContain('permission:marketplace,list_marketplace')
         ->and($route->gatherMiddleware())->toContain('throttle:5,1');
 });

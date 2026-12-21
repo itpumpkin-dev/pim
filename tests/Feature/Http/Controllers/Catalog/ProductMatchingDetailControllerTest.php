@@ -185,12 +185,12 @@ test('over HTTP a user without the products permissions gets a JSON 403', functi
     expect($this->fake->calls)->toBe(0);
 });
 
-test('routes carry the products permissions', function () {
+test('routes carry the marketplace permissions', function () {
     $show = Route::getRoutes()->getByName('catalog.marketplace.productMatching.detail');
     $refresh = Route::getRoutes()->getByName('catalog.marketplace.productMatching.detail.refresh');
 
     expect($show->methods())->toContain('GET')
-        ->and($show->gatherMiddleware())->toContain('permission:products,list_products')
+        ->and($show->gatherMiddleware())->toContain('permission:marketplace,list_marketplace')
         ->and($refresh->methods())->toBe(['POST'])
         ->and($refresh->gatherMiddleware())->toContain('permission:products,edit_products');
 });
@@ -243,12 +243,12 @@ test('raw endpoints are 403 for a shop the user cannot access', function () {
     expect($this->fake->calls)->toBe(0);
 });
 
-test('raw routes carry the products permissions', function () {
+test('raw routes carry the marketplace permissions', function () {
     $raw = Route::getRoutes()->getByName('catalog.marketplace.productMatching.raw');
     $refresh = Route::getRoutes()->getByName('catalog.marketplace.productMatching.raw.refresh');
 
     expect($raw->methods())->toContain('GET')
-        ->and($raw->gatherMiddleware())->toContain('permission:products,list_products')
+        ->and($raw->gatherMiddleware())->toContain('permission:marketplace,list_marketplace')
         ->and($refresh->methods())->toBe(['POST'])
         ->and($refresh->gatherMiddleware())->toContain('permission:products,edit_products');
 });

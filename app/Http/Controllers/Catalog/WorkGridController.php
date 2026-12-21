@@ -289,8 +289,12 @@ class WorkGridController extends Controller
             ->pluck('ru.user_id')
             ->map(fn ($id) => (int) $id);
         $before = $members->mapWithKeys(fn ($id) => [$id => WorkGridService::customPermissionsFor($id)]);
+        // and the users of system roles narrowed to this grid (it may have been their only one)
+        $scoped = Role::whereIn('id', DB::table('work_grid_role_scope_views')->where('work_grid_view_id', $workGridView->id)->pluck('role_id'))
+            ->get()->flatMap(fn (Role $r) => SessionInvalidator::roleUserIds($r));
         $workGridView->delete();
-        $changed = $members->filter(fn ($id) => WorkGridService::customPermissionsFor($id) !== $before[$id]);
+        $changed = $members->filter(fn ($id) => WorkGridService::customPermissionsFor($id) !== $before[$id])
+            ->merge($scoped)->map(fn ($id) => (int) $id)->unique();
         if ($changed->isNotEmpty()) {
             SessionInvalidator::usersExceptCurrentActor($changed->values());
         }
@@ -334,6 +338,8 @@ class WorkGridController extends Controller
         $customRoles = WorkGridRole::with(['users:id', 'views'])->orderBy('position')->orderBy('id')->get();
         $ticks = DB::table('work_grid_field_permissions')->get()->groupBy(fn ($r) => $r->work_grid_role_id.'|'.$r->work_grid_view_id);
         $granted = fn (Role $r, string $action) => $r->hasPermission('work_grids', $action);
+        $scoped = DB::table('work_grid_role_scopes')->pluck('role_id')->map(fn ($id) => (int) $id)->flip();
+        $scopeViews = DB::table('work_grid_role_scope_views')->get()->groupBy('role_id');
 
         return response()->json([
             'grids' => $grids->map(fn (WorkGridView $v) => [
@@ -351,6 +357,9 @@ class WorkGridController extends Controller
                 ),
                 'edit_status' => $granted($r, 'edit_work_status'),
                 'edit_data' => $granted($r, 'edit_work_data'),
+                // "only the chosen work grids" (WorkGridService::systemScopeFor)
+                'scoped' => $scoped->has($r->id),
+                'scope' => $scopeViews->get($r->id, collect())->pluck('work_grid_view_id')->map(fn ($id) => (int) $id)->values(),
                 // the role page's Attribute Access over the grids' fields
                 'limits' => [
                     'view' => $this->access->filterAttributes($r, $attributes->values(), 'view')->pluck('id')->values(),
@@ -398,6 +407,12 @@ class WorkGridController extends Controller
             'roles.*.entries.*.fields.*.edit' => ['boolean'],
             'deleted' => ['nullable', 'array'],
             'deleted.*' => ['integer'],
+            // system roles: "only the chosen work grids"
+            'system' => ['nullable', 'array', 'max:500'],
+            'system.*.role_id' => ['required', 'integer', 'distinct', 'exists:roles,id'],
+            'system.*.scoped' => ['required', 'boolean'],
+            'system.*.grids' => ['present', 'array'],
+            'system.*.grids.*' => ['integer', 'exists:work_grid_views,id'],
         ]);
         $columns = WorkGridView::whereIn('id', collect($data['roles'])->flatMap(fn ($r) => collect($r['entries'])->pluck('grid_id'))->unique())
             ->get()->mapWithKeys(fn (WorkGridView $v) => [$v->id => array_flip($v->columnIds())]);
@@ -407,6 +422,7 @@ class WorkGridController extends Controller
         $menus = fn () => DB::table('work_grid_role_user')->distinct()->pluck('user_id')
             ->mapWithKeys(fn ($id) => [(int) $id => WorkGridService::customPermissionsFor((int) $id)]);
         $before = $menus();
+        $scopeUsers = $this->saveSystemScopes($data['system'] ?? [], $request->user()->id);
 
         DB::transaction(function () use ($data, $columns, $request) {
             WorkGridRole::whereIn('id', $data['deleted'] ?? [])->delete();
@@ -444,12 +460,58 @@ class WorkGridController extends Controller
 
         $after = $menus();
         $changed = $before->keys()->merge($after->keys())->unique()
-            ->filter(fn ($id) => ($before[$id] ?? []) !== ($after[$id] ?? []));
+            ->filter(fn ($id) => ($before[$id] ?? []) !== ($after[$id] ?? []))
+            ->merge($scopeUsers)->unique();
         if ($changed->isNotEmpty()) {
             SessionInvalidator::usersExceptCurrentActor($changed->values());
         }
 
         return back()->with('success', __('Permissions saved.'));
+    }
+
+    /**
+     * Saves each system role's "only the chosen work grids" and returns the users of the roles
+     * whose setting changed (they sign in again, for their menu). A role that manages the grids
+     * (manage_work_grids) can't be narrowed: it's left as is.
+     *
+     * @param  list<array{role_id: int, scoped: bool, grids: list<int>}>  $input
+     * @return Collection<int, int>
+     */
+    private function saveSystemScopes(array $input, int $actorId): Collection
+    {
+        $users = collect();
+        foreach ($input as $row) {
+            $role = Role::find($row['role_id']);
+            if (! $role || $role->hasPermission('work_grids', 'manage_work_grids')) {
+                continue;
+            }
+            $was = DB::table('work_grid_role_scopes')->where('role_id', $role->id)->exists();
+            $wasGrids = DB::table('work_grid_role_scope_views')->where('role_id', $role->id)->orderBy('work_grid_view_id')
+                ->pluck('work_grid_view_id')->map(fn ($id) => (int) $id)->all();
+            $grids = $row['scoped'] ? collect($row['grids'])->map(fn ($id) => (int) $id)->unique()->sort()->values()->all() : [];
+            if ($was === (bool) $row['scoped'] && $wasGrids === $grids) {
+                continue;
+            }
+
+            DB::transaction(function () use ($role, $row, $grids, $actorId) {
+                DB::table('work_grid_role_scope_views')->where('role_id', $role->id)->delete();
+                if (! $row['scoped']) {
+                    DB::table('work_grid_role_scopes')->where('role_id', $role->id)->delete();
+
+                    return;
+                }
+                DB::table('work_grid_role_scopes')->updateOrInsert(
+                    ['role_id' => $role->id],
+                    ['updated_by' => $actorId, 'updated_at' => now(), 'created_at' => now()],
+                );
+                DB::table('work_grid_role_scope_views')->insert(
+                    array_map(fn ($id) => ['role_id' => $role->id, 'work_grid_view_id' => $id], $grids),
+                );
+            });
+            $users = $users->merge(SessionInvalidator::roleUserIds($role));
+        }
+
+        return $users->map(fn ($id) => (int) $id)->unique()->values();
     }
 
     private function authorizeLevel(Request $request, WorkGridView $view, string $level): void

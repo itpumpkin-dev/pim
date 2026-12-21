@@ -53,6 +53,9 @@ interface SystemRole {
     edit_status: boolean;
     edit_data: boolean;
     limits: { view: number[]; edit: number[] };
+    /** "only the chosen work grids": sees just the grids in `scope` (else every grid) */
+    scoped: boolean;
+    scope: number[];
 }
 /** made here: its members, user by user, and per grid a level and field permissions (id < 0 = not saved yet) */
 interface CustomRole {
@@ -144,6 +147,17 @@ export function AdvancedPermissionsDialog({ open, onClose, initialGridId }: { op
         changeRole(customRole.id, (r) => ({ ...r, entries: { ...r.entries, [grid.id]: { ...entry, ...next } } }));
     };
 
+    const changeSystemRole = (id: number, next: (role: SystemRole) => SystemRole) => {
+        setSystemRoles((prev) => prev.map((r) => (r.id === id ? next(r) : r)));
+        setDirty(true);
+    };
+    const setScoped = (role: SystemRole, scoped: boolean) => changeSystemRole(role.id, (r) => ({ ...r, scoped }));
+    const setInScope = (role: SystemRole, gridId: number, on: boolean) =>
+        changeSystemRole(role.id, (r) => ({ ...r, scope: on ? [...new Set([...r.scope, gridId])] : r.scope.filter((id) => id !== gridId) }));
+    /** what a system role gets in a grid: its role-page level, or none outside its chosen grids */
+    const systemLevel = (role: SystemRole, g: GridRef): Access =>
+        role.access !== 'manage' && role.scoped && !role.scope.includes(g.id) ? 'none' : role.access;
+
     const addRole = () => {
         const id = Math.min(0, ...customRoles.map((r) => r.id)) - 1;
         setCustomRoles((prev) => [...prev, { id, name: t('workGrids.newRoleName', { n: prev.length + 1 }), members: [], entries: {} }]);
@@ -204,6 +218,9 @@ export function AdvancedPermissionsDialog({ open, onClose, initialGridId }: { op
             '/catalog/work-grids/permissions',
             {
                 deleted,
+                system: systemRoles
+                    .filter((r) => r.access !== 'manage')
+                    .map((r) => ({ role_id: r.id, scoped: r.scoped, grids: r.scoped ? r.scope.filter((id) => grids.some((g) => g.id === id)) : [] })),
                 roles: customRoles.map((r) => ({
                     id: r.id > 0 ? r.id : null,
                     name: r.name.trim(),
@@ -229,7 +246,7 @@ export function AdvancedPermissionsDialog({ open, onClose, initialGridId }: { op
     };
 
     const levelLabel = (access: Access) => t(`workGrids.access_${access}`);
-    const levelOf = (g: GridRef): Access => (systemRole ? systemRole.access : (customRole?.entries[g.id]?.access ?? 'none'));
+    const levelOf = (g: GridRef): Access => (systemRole ? systemLevel(systemRole, g) : (customRole?.entries[g.id]?.access ?? 'none'));
     const shownGrids = useMemo(() => {
         const term = gridSearch.trim().toLowerCase();
         return term ? grids.filter((g) => g.name.toLowerCase().includes(term)) : grids;
@@ -267,6 +284,7 @@ export function AdvancedPermissionsDialog({ open, onClose, initialGridId }: { op
 
     /** a system role: the role page decides — the level, and the fields its Attribute Access opens */
     const systemSettings = (role: SystemRole, g: GridRef) => {
+        const level = systemLevel(role, g);
         const limitView = new Set(role.limits.view);
         const limitEdit = new Set(role.limits.edit);
         const dataWrites = role.access === 'manage' || (role.access === 'edit' && role.edit_data);
@@ -276,19 +294,49 @@ export function AdvancedPermissionsDialog({ open, onClose, initialGridId }: { op
             role.edit_status && 'Edit Work Status',
             role.edit_data && 'Edit Work Data',
         ].filter(Boolean);
+        const chosen = role.scope.filter((id) => grids.some((x) => x.id === id)).length;
         return (
             <>
+                {role.access !== 'none' && (
+                    <section className={styles.permCard}>
+                        <span className={styles.permCardTitle}>{t('workGrids.scopeTitle')}</span>
+                        <CheckBox
+                            text={t('workGrids.scopeOnly')}
+                            checked={role.access !== 'manage' && role.scoped}
+                            disabled={role.access === 'manage'}
+                            onChange={(e) => setScoped(role, e.target.checked)}
+                        />
+                        <span className={styles.permHint}>
+                            {role.access === 'manage'
+                                ? t('workGrids.scopeManage')
+                                : role.scoped
+                                  ? t('workGrids.scopeOnHelp', { count: chosen, total: grids.length })
+                                  : t('workGrids.scopeOffHelp')}
+                        </span>
+                        {role.access !== 'manage' && role.scoped && (
+                            <CheckBox
+                                text={t('workGrids.scopeThisGrid', { name: g.name })}
+                                checked={role.scope.includes(g.id)}
+                                onChange={(e) => setInScope(role, g.id, e.target.checked)}
+                            />
+                        )}
+                    </section>
+                )}
                 <section className={styles.permCard}>
                     <span className={styles.permCardTitle}>{t('workGrids.tablePermissions')}</span>
-                    <Text style={{ fontWeight: 600 }}>{levelLabel(role.access)}</Text>
+                    <Text style={{ fontWeight: 600 }}>{levelLabel(level)}</Text>
                     <span className={styles.permHint}>
-                        {role.access === 'none' ? t('workGrids.systemNoList') : t('workGrids.systemFrom', { perms: from.join(', ') })}{' '}
+                        {role.access === 'none'
+                            ? t('workGrids.systemNoList')
+                            : level === 'none'
+                              ? t('workGrids.scopeNotChosen')
+                              : t('workGrids.systemFrom', { perms: from.join(', ') })}{' '}
                         <Link href={`/system/roles/${role.id}/edit`} target="_blank">
                             {t('workGrids.editOnRolePage')}
                         </Link>
                     </span>
                 </section>
-                {role.access !== 'none' && (
+                {level !== 'none' && (
                     <section className={styles.permCard}>
                         <span className={styles.permCardTitle}>{t('workGrids.fieldPermissions')}</span>
                         <span className={styles.permHint}>{t('workGrids.systemFields')}</span>
