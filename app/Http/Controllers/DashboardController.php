@@ -43,6 +43,7 @@ class DashboardController extends Controller
         $canFamilies = in_array('attribute_families.list_attribute_families', $permissions, true);
         $canLocales = in_array('locales.list_locales', $permissions, true);
         $canChannels = in_array('channels.list_channels', $permissions, true);
+        $canCurrencies = in_array('currencies.list_currencies', $permissions, true);
         $canJobTrackers = in_array('job_trackers.list_job_trackers', $permissions, true);
         $canActivityLogs = in_array('activity_logs.list_activity_logs', $permissions, true);
 
@@ -93,10 +94,8 @@ class DashboardController extends Controller
         $localeStat = $canLocales ? $this->cachedStat('locale', Locale::query()) : self::EMPTY_STAT;
         $channelStat = $canChannels ? $this->cachedStat('channel', Channel::query()) : self::EMPTY_STAT;
 
-        // Currencies has no dedicated management page/permission yet, so the
-        // count is informational only and visible to any signed-in user who
-        // opens the dashboard (the route carries no permission gate).
-        $currencyStat = $this->cachedStat('currency', Currency::query());
+        // the "สกุลเงิน" master page's own permission (catalog/currencies)
+        $currencyStat = $canCurrencies ? $this->cachedStat('currency', Currency::query()) : self::EMPTY_STAT;
 
         $failedJobsCount = $canJobTrackers ? $this->cacheRemember('failedJobs', fn () => JobTracker::where('status', 'failed')->count()) : 0;
 

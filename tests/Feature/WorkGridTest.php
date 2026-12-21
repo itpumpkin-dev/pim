@@ -13,6 +13,7 @@ use App\Models\WorkGridView;
 use App\Services\Catalog\AttributeAccessPolicy;
 use App\Services\Catalog\WorkGridService;
 use App\Services\SessionInvalidator;
+use Database\Seeders\WorkGridAllSeeder;
 use Illuminate\Support\Facades\DB;
 
 /** "ตารางงานแผนก": grid views over the products, shared by role, with a work status per product. */
@@ -28,6 +29,12 @@ function workGridUser(array $actions, ?Role &$role = null): User
     $user->forceFill(['enabled' => true])->save();
 
     return $user->fresh();
+}
+
+/** Advanced permissions › System roles: the grids the role sees (none until ticked) */
+function workGridTick(Role $role, array $gridIds): void
+{
+    DB::table('work_grid_role_scope_views')->insert(array_map(fn ($id) => ['role_id' => $role->id, 'work_grid_view_id' => $id], $gridIds));
 }
 
 function workGridCustomRole(string $name, array $userIds, array $grids): WorkGridRole
@@ -68,11 +75,12 @@ it('works the status out from the filled columns, unless it was set by hand', fu
         ->and($service->counts($this->grid, 'WG-'))->toBe(['all' => 3, 'not_started' => 0, 'in_progress' => 1, 'done' => 2]);
 });
 
-it('shows every grid by the role page, and only what custom roles open to their members', function () {
-    $sale = workGridUser(['list_work_grids']);
+it('shows the grids ticked for the role page\'s role, and only what custom roles open to their members', function () {
+    $sale = workGridUser(['list_work_grids'], $saleRole);
     $online = workGridUser(['list_work_grids']);
     $builder = workGridUser(['list_work_grids', 'manage_work_grids']);
     $open = WorkGridView::create(['name' => 'Everyone', 'columns' => []]);
+    workGridTick($saleRole, [$this->grid->id, $open->id]);
     workGridCustomRole('Online', [$online->id, $builder->id], [$this->grid->id => ['access' => 'edit', 'field_mode' => 'all']]);
     $service = app(WorkGridService::class);
 
@@ -93,7 +101,8 @@ it('shows every grid by the role page, and only what custom roles open to their 
 });
 
 it('leaves out the columns the role cannot view', function () {
-    $user = workGridUser(['list_work_grids', 'view_attributes.view_wg_video']);
+    $user = workGridUser(['list_work_grids', 'view_attributes.view_wg_video'], $role);
+    workGridTick($role, [$this->grid->id]);
     $this->actingAs($user)->withSession(['permissions_version' => $user->permissions_version]);
 
     $this->get('/catalog/work-grids?search=WG-3')->assertOk()
@@ -156,7 +165,8 @@ it('shows who made and last changed each product, and who set its status', funct
 it('saves custom roles with their members, table levels and field permissions (Advanced permissions)', function () {
     $manager = workGridUser(['list_work_grids', 'manage_work_grids']);
     $both = workGridUser(['list_work_grids']);
-    $saleOnly = workGridUser(['list_work_grids']);
+    $saleOnly = workGridUser(['list_work_grids'], $saleOnlyRole);
+    workGridTick($saleOnlyRole, [$this->grid->id]);
     $this->actingAs($manager)->withSession(['permissions_version' => $manager->permissions_version]);
 
     $this->put('/catalog/work-grids/permissions', ['deleted' => [], 'roles' => [
@@ -214,9 +224,12 @@ it('lets a grid\'s creator manage it', function () {
 });
 
 it('goes by the role page for users in no custom role', function () {
-    $statusOnly = workGridUser(['list_work_grids', 'edit_work_status']);
-    $dataOnly = workGridUser(['list_work_grids', 'edit_work_data']);
-    $reader = workGridUser(['list_work_grids']);
+    $statusOnly = workGridUser(['list_work_grids', 'edit_work_status'], $statusRole);
+    $dataOnly = workGridUser(['list_work_grids', 'edit_work_data'], $dataRole);
+    $reader = workGridUser(['list_work_grids'], $readerRole);
+    foreach ([$statusRole, $dataRole, $readerRole] as $role) {
+        workGridTick($role, [$this->grid->id]);
+    }
     $service = app(WorkGridService::class);
     $ids = [$this->video->id];
 
@@ -407,7 +420,8 @@ it('opens the products to custom role members, narrowed to their fields', functi
 });
 
 it('sends the cells of the columns the user shows only', function () {
-    $user = workGridUser(['list_work_grids']);
+    $user = workGridUser(['list_work_grids'], $role);
+    workGridTick($role, [$this->grid->id]);
     $this->grid->update(['columns' => [$this->video->id, $this->caption->id]]);
     $this->actingAs($user)->withSession(['permissions_version' => $user->permissions_version]);
 
@@ -440,55 +454,59 @@ it('signs custom role members in again when a grid they reach through is deleted
         ->and($member->hasPermission('work_grids', 'view_products'))->toBeFalse();
 });
 
-it('narrows a system role to the chosen work grids (Advanced permissions › System roles)', function () {
+it('shows a system role only the work grids ticked for it (Advanced permissions › System roles)', function () {
     $other = WorkGridView::create(['name' => 'Other', 'columns' => []]);
     $viewer = workGridUser(['list_work_grids', 'products.list_products'], $viewerRole);
     $manager = workGridUser(['list_work_grids', 'manage_work_grids'], $managerRole);
     $version = $viewer->permissions_version;
-    $this->actingAs($manager)->withSession(['permissions_version' => $manager->permissions_version]);
 
+    // List Work Grids alone, nothing ticked: no grid at all
+    expect((new WorkGridService)->visibleTo($viewer)->all())->toBe([])
+        ->and((new WorkGridService)->accessFor($viewer, $this->grid))->toBe('none');
+
+    $this->actingAs($manager)->withSession(['permissions_version' => $manager->permissions_version]);
     $save = fn (array $system) => $this->put('/catalog/work-grids/permissions', ['deleted' => [], 'roles' => [], 'system' => $system])
         ->assertSessionHasNoErrors();
     $save([
-        ['role_id' => $viewerRole->id, 'scoped' => true, 'grids' => [$this->grid->id]],
-        // a Manage Work Grids role can't be narrowed: left as is
-        ['role_id' => $managerRole->id, 'scoped' => true, 'grids' => []],
+        ['role_id' => $viewerRole->id, 'grids' => [$this->grid->id]],
+        // a Manage Work Grids role sees every grid anyway: left as is
+        ['role_id' => $managerRole->id, 'grids' => [$other->id]],
     ]);
 
     $service = new WorkGridService;
     expect($service->visibleTo($viewer->fresh())->pluck('id')->all())->toBe([$this->grid->id])
         ->and($service->accessFor($viewer->fresh(), $other))->toBe('none')
         ->and($service->visibleTo($manager->fresh())->pluck('id')->sort()->values()->all())->toBe([$this->grid->id, $other->id])
-        ->and(DB::table('work_grid_role_scopes')->where('role_id', $managerRole->id)->exists())->toBeFalse()
+        ->and(DB::table('work_grid_role_scope_views')->where('role_id', $managerRole->id)->exists())->toBeFalse()
         // its users sign in again
         ->and($viewer->fresh()->permissions_version)->not->toBe($version);
 
     $roles = collect($this->getJson('/catalog/work-grids/permissions')->json('systemRoles'))->keyBy('id');
-    expect($roles[$viewerRole->id]['scoped'])->toBeTrue()
-        ->and($roles[$viewerRole->id]['scope'])->toBe([$this->grid->id]);
+    expect($roles[$viewerRole->id]['scope'])->toBe([$this->grid->id])
+        ->and($roles[$viewerRole->id])->not->toHaveKey('scoped');
 
     // a grid made later isn't in it
     $later = WorkGridView::create(['name' => 'Later', 'columns' => []]);
     expect((new WorkGridService)->accessFor($viewer->fresh(), $later))->toBe('none');
 
-    // another role without the setting opens every grid again
-    $open = Role::create(['label' => 'Open '.uniqid()]);
-    DB::table('role_permissions')->insert(['role_id' => $open->id, 'resource' => 'work_grids', 'action' => 'list_work_grids', 'granted' => true]);
-    $viewer->roles()->attach($open->id);
-    expect((new WorkGridService)->accessFor($viewer->fresh(), $later))->toBe('view');
-    $viewer->roles()->detach($open->id);
+    // several roles: their ticked grids together
+    $second = Role::create(['label' => 'Second '.uniqid()]);
+    DB::table('role_permissions')->insert(['role_id' => $second->id, 'resource' => 'work_grids', 'action' => 'list_work_grids', 'granted' => true]);
+    DB::table('work_grid_role_scope_views')->insert(['role_id' => $second->id, 'work_grid_view_id' => $later->id]);
+    $viewer->roles()->attach($second->id);
+    expect((new WorkGridService)->visibleTo($viewer->fresh())->pluck('id')->sort()->values()->all())->toBe([$this->grid->id, $later->id]);
+    $viewer->roles()->detach($second->id);
 
-    // turned off: every grid, as before
-    $save([['role_id' => $viewerRole->id, 'scoped' => false, 'grids' => []]]);
-    expect((new WorkGridService)->visibleTo($viewer->fresh())->count())->toBe(3)
+    // all unticked: none again
+    $save([['role_id' => $viewerRole->id, 'grids' => []]]);
+    expect((new WorkGridService)->visibleTo($viewer->fresh())->count())->toBe(0)
         ->and(DB::table('work_grid_role_scope_views')->where('role_id', $viewerRole->id)->count())->toBe(0);
 });
 
-it('hides the work grids menu when the chosen grids are none, unless the user can make or reach one otherwise', function () {
+it('hides the work grids menu while no grid is ticked, unless the user can make or reach one otherwise', function () {
     $viewer = workGridUser(['list_work_grids'], $viewerRole);
     $creator = workGridUser(['list_work_grids'], $creatorRole);
     DB::table('role_permissions')->insert(['role_id' => $creatorRole->id, 'resource' => 'work_grids', 'action' => 'create_work_grids', 'granted' => true]);
-    DB::table('work_grid_role_scopes')->insert([['role_id' => $viewerRole->id], ['role_id' => $creatorRole->id]]);
     SessionInvalidator::users([$viewer->id, $creator->id]);
 
     expect($viewer->fresh()->hasPermission('work_grids', 'list_work_grids'))->toBeFalse()
@@ -496,7 +514,7 @@ it('hides the work grids menu when the chosen grids are none, unless the user ca
     $this->actingAs($viewer->fresh())->withSession(['permissions_version' => $viewer->fresh()->permissions_version]);
     $this->get('/catalog/work-grids')->assertForbidden();
 
-    // one grid chosen: the menu is back
+    // one grid ticked: the menu is back
     DB::table('work_grid_role_scope_views')->insert(['role_id' => $viewerRole->id, 'work_grid_view_id' => $this->grid->id]);
     SessionInvalidator::users([$viewer->id]);
     expect($viewer->fresh()->hasPermission('work_grids', 'list_work_grids'))->toBeTrue();
@@ -508,4 +526,26 @@ it('hides the work grids menu when the chosen grids are none, unless the user ca
     $this->delete("/catalog/work-grids/{$this->grid->id}")->assertRedirect();
     expect($viewer->fresh()->permissions_version)->not->toBe($version)
         ->and($viewer->fresh()->hasPermission('work_grids', 'list_work_grids'))->toBeFalse();
+});
+
+it('seeds one "ALL" grid with every attribute, owned by an Administrator, and keeps it in step on a re-run', function () {
+    $admin = workGridUser(['list_work_grids', 'manage_work_grids'], $adminRole);
+    $adminRole->update(['label' => Role::ADMINISTRATOR_LABEL]);
+
+    (new WorkGridAllSeeder)->run();
+    $all = WorkGridView::where('name', 'ALL')->sole();
+    $live = Attribute::orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+    expect($all->columnIds())->toBe($live)
+        ->and($all->created_by)->toBe($admin->id)
+        ->and($all->position)->toBeLessThan($this->grid->fresh()->position)
+        ->and(app(WorkGridService::class)->visibleTo($admin)->pluck('name')->all())->toContain('ALL');
+
+    $this->caption->delete();
+    $added = Attribute::create(['code' => 'wg_added', 'type' => 'text']);
+    (new WorkGridAllSeeder)->run();
+
+    expect(WorkGridView::where('name', 'ALL')->count())->toBe(1)
+        ->and(WorkGridView::where('name', 'ALL')->sole()->columnIds())
+        ->toBe([...array_values(array_diff($live, [$this->caption->id])), $added->id]);
 });

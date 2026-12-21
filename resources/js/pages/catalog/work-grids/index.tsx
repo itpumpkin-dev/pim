@@ -1,6 +1,5 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
 import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
-import { ManageColumnsDialog } from '@/components/manage-columns-dialog';
 import AppLayout from '@/layouts/app-layout';
 import { formatDateTime } from '@/lib/format';
 import { type BreadcrumbItem } from '@/types';
@@ -34,6 +33,7 @@ import { useTranslation } from 'react-i18next';
 import { MasterListPage, MasterListToolbar, MasterPagination, masterStyles, StrongText } from '../master-crud';
 import { AdvancedPermissionsDialog } from './advanced-permissions-dialog';
 import { ColumnFilterDialog } from './column-filter-dialog';
+import { WorkGridColumnsDialog } from './work-grid-columns-dialog';
 import styles from './work-grids.module.css';
 
 const URL = '/catalog/work-grids';
@@ -365,7 +365,7 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                         )}
                         {current.total_columns === 0 && (
                             <Text style={{ display: 'block', marginBottom: '0.5rem', color: 'var(--sapCriticalTextColor)' }}>
-                                {t(can.edit ? 'workGrids.noColumnsEdit' : 'workGrids.noColumns')}
+                                {t(can.permissions ? 'workGrids.noColumnsAdvanced' : can.edit ? 'workGrids.noColumnsEdit' : 'workGrids.noColumns')}
                             </Text>
                         )}
                         {current.hidden_columns > 0 && (
@@ -405,9 +405,12 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                                     )}
                                     {can.edit && (
                                         <>
-                                            <Button icon="action-settings" onClick={() => setColumnsOpen(true)}>
-                                                {t('workGrids.customizeField')}
-                                            </Button>
+                                            {/* Customize Field is in Advanced permissions; the grid's creator without it picks the fields here */}
+                                            {!can.permissions && (
+                                                <Button icon="action-settings" onClick={() => setColumnsOpen(true)}>
+                                                    {t('workGrids.customizeField')}
+                                                </Button>
+                                            )}
                                             <Button
                                                 design="Transparent"
                                                 icon="edit"
@@ -465,54 +468,16 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                 />
             )}
 
-            {current && (
-                <ManageColumnsDialog
+            {current && can.edit && !can.permissions && (
+                <WorkGridColumnsDialog
                     open={columnsOpen}
-                    size="large"
+                    gridId={current.id}
+                    selected={current.column_ids}
+                    attributeOptions={attributeOptions}
+                    attributeFamilies={attributeFamilies}
                     onClose={() => setColumnsOpen(false)}
-                    columns={attributeOptions.map((a) => ({ key: String(a.id), label: a.name === a.code ? a.code : `${a.name} (${a.code})` }))}
-                    families={attributeFamilies}
-                    loadProductGroups={() =>
-                        fetch(`${URL}/product-groups`, { headers: { Accept: 'application/json' } })
-                            .then((res) => res.json() as Promise<{ groups: { id: number; code: string; name: string; family_ids: number[] }[] }>)
-                            .then((body) => body.groups.map((g) => ({ id: g.id, code: g.code, name: g.name, familyIds: g.family_ids })))
-                    }
-                    loadFamilyGroups={(familyIds) =>
-                        fetch(`${URL}/family-groups?${familyIds.map((id) => `ids[]=${id}`).join('&')}`, { headers: { Accept: 'application/json' } })
-                            .then(
-                                (res) =>
-                                    res.json() as Promise<{
-                                        families: Record<
-                                            string,
-                                            { id: number | null; code: string | null; name: string | null; attribute_ids: number[] }[]
-                                        >;
-                                    }>,
-                            )
-                            .then((body) =>
-                                Object.fromEntries(
-                                    Object.entries(body.families).map(([familyId, groups]) => [
-                                        Number(familyId),
-                                        groups.map((g) => ({
-                                            key: String(g.id ?? 'none'),
-                                            label: g.code ? (g.name && g.name !== g.code ? `${g.name} (${g.code})` : g.code) : '',
-                                            columnKeys: g.attribute_ids.map(String),
-                                        })),
-                                    ]),
-                                ),
-                            )
-                    }
-                    selected={current.column_ids.map(String)}
-                    onApply={(selected) => {
-                        setColumnsError(null);
-                        router.put(
-                            `${URL}/${current.id}/columns`,
-                            { columns: selected.map(Number) },
-                            {
-                                preserveScroll: true,
-                                onError: (errors) => setColumnsError(Object.values(errors)[0] ?? t('workGrids.columnsSaveFailed')),
-                            },
-                        );
-                    }}
+                    onSaved={() => setColumnsError(null)}
+                    onError={setColumnsError}
                 />
             )}
 
@@ -527,7 +492,13 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                 />
             )}
             {can.permissions && (
-                <AdvancedPermissionsDialog open={permissionsOpen} onClose={() => setPermissionsOpen(false)} initialGridId={current?.id} />
+                <AdvancedPermissionsDialog
+                    open={permissionsOpen}
+                    onClose={() => setPermissionsOpen(false)}
+                    initialGridId={current?.id}
+                    attributeOptions={attributeOptions}
+                    attributeFamilies={attributeFamilies}
+                />
             )}
 
             <FioriMessageBox

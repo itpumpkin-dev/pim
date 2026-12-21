@@ -1,5 +1,6 @@
 import { xsrfToken } from '@/lib/csrf';
 import { router } from '@inertiajs/react';
+import '@ui5/webcomponents-icons/dist/action-settings.js';
 import '@ui5/webcomponents-icons/dist/add.js';
 import '@ui5/webcomponents-icons/dist/decline.js';
 import '@ui5/webcomponents-icons/dist/delete.js';
@@ -26,6 +27,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { WorkGridColumnsDialog, type AttributeOption } from './work-grid-columns-dialog';
 import styles from './work-grids.module.css';
 
 type Access = 'manage' | 'edit' | 'view' | 'none';
@@ -53,8 +55,7 @@ interface SystemRole {
     edit_status: boolean;
     edit_data: boolean;
     limits: { view: number[]; edit: number[] };
-    /** "only the chosen work grids": sees just the grids in `scope` (else every grid) */
-    scoped: boolean;
+    /** the grids ticked for it here: the only ones it sees (a manage role sees them all) */
     scope: number[];
 }
 /** made here: its members, user by user, and per grid a level and field permissions (id < 0 = not saved yet) */
@@ -86,7 +87,20 @@ const writes = (access: Access) => access === 'edit' || access === 'manage';
  * shown with what the role page gives them; Custom roles are made here — their members, and per
  * grid a table level and which fields they view / add / edit. Everything is kept until Save.
  */
-export function AdvancedPermissionsDialog({ open, onClose, initialGridId }: { open: boolean; onClose: () => void; initialGridId?: number }) {
+export function AdvancedPermissionsDialog({
+    open,
+    onClose,
+    initialGridId,
+    attributeOptions,
+    attributeFamilies,
+}: {
+    open: boolean;
+    onClose: () => void;
+    initialGridId?: number;
+    /** for Customize Field (the grid's columns), here with the grid's permissions */
+    attributeOptions: AttributeOption[];
+    attributeFamilies: AttributeOption[];
+}) {
     const { t } = useTranslation('catalog');
     const { t: tGrid } = useTranslation('grid');
     const [loading, setLoading] = useState(false);
@@ -102,6 +116,7 @@ export function AdvancedPermissionsDialog({ open, onClose, initialGridId }: { op
     const [fieldSearch, setFieldSearch] = useState('');
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [columnsOpen, setColumnsOpen] = useState(false);
 
     useEffect(() => {
         if (!open) return;
@@ -134,6 +149,23 @@ export function AdvancedPermissionsDialog({ open, onClose, initialGridId }: { op
     }, [open, initialGridId]);
 
     const grid = grids.find((g) => g.id === gridId) ?? null;
+    const attributeById = useMemo(() => new Map(attributeOptions.map((a) => [a.id, a])), [attributeOptions]);
+    const columnsSaved = (id: number, columns: number[]) => {
+        setError(null);
+        setGrids((prev) =>
+            prev.map((g) =>
+                g.id === id
+                    ? {
+                          ...g,
+                          columns: columns
+                              .map((c) => attributeById.get(c))
+                              .filter((a): a is AttributeOption => !!a)
+                              .map((a) => ({ ...a })),
+                      }
+                    : g,
+            ),
+        );
+    };
     const systemRole = selected?.kind === 'system' ? (systemRoles.find((r) => r.id === selected.id) ?? null) : null;
     const customRole = selected?.kind === 'custom' ? (customRoles.find((r) => r.id === selected.id) ?? null) : null;
     const entry = customRole && grid ? (customRole.entries[grid.id] ?? NO_ENTRY) : null;
@@ -151,12 +183,10 @@ export function AdvancedPermissionsDialog({ open, onClose, initialGridId }: { op
         setSystemRoles((prev) => prev.map((r) => (r.id === id ? next(r) : r)));
         setDirty(true);
     };
-    const setScoped = (role: SystemRole, scoped: boolean) => changeSystemRole(role.id, (r) => ({ ...r, scoped }));
     const setInScope = (role: SystemRole, gridId: number, on: boolean) =>
         changeSystemRole(role.id, (r) => ({ ...r, scope: on ? [...new Set([...r.scope, gridId])] : r.scope.filter((id) => id !== gridId) }));
     /** what a system role gets in a grid: its role-page level, or none outside its chosen grids */
-    const systemLevel = (role: SystemRole, g: GridRef): Access =>
-        role.access !== 'manage' && role.scoped && !role.scope.includes(g.id) ? 'none' : role.access;
+    const systemLevel = (role: SystemRole, g: GridRef): Access => (role.access !== 'manage' && !role.scope.includes(g.id) ? 'none' : role.access);
 
     const addRole = () => {
         const id = Math.min(0, ...customRoles.map((r) => r.id)) - 1;
@@ -220,7 +250,7 @@ export function AdvancedPermissionsDialog({ open, onClose, initialGridId }: { op
                 deleted,
                 system: systemRoles
                     .filter((r) => r.access !== 'manage')
-                    .map((r) => ({ role_id: r.id, scoped: r.scoped, grids: r.scoped ? r.scope.filter((id) => grids.some((g) => g.id === id)) : [] })),
+                    .map((r) => ({ role_id: r.id, grids: r.scope.filter((id) => grids.some((g) => g.id === id)) })),
                 roles: customRoles.map((r) => ({
                     id: r.id > 0 ? r.id : null,
                     name: r.name.trim(),
@@ -301,25 +331,14 @@ export function AdvancedPermissionsDialog({ open, onClose, initialGridId }: { op
                     <section className={styles.permCard}>
                         <span className={styles.permCardTitle}>{t('workGrids.scopeTitle')}</span>
                         <CheckBox
-                            text={t('workGrids.scopeOnly')}
-                            checked={role.access !== 'manage' && role.scoped}
+                            text={t('workGrids.scopeThisGrid', { name: g.name })}
+                            checked={role.access === 'manage' || role.scope.includes(g.id)}
                             disabled={role.access === 'manage'}
-                            onChange={(e) => setScoped(role, e.target.checked)}
+                            onChange={(e) => setInScope(role, g.id, e.target.checked)}
                         />
                         <span className={styles.permHint}>
-                            {role.access === 'manage'
-                                ? t('workGrids.scopeManage')
-                                : role.scoped
-                                  ? t('workGrids.scopeOnHelp', { count: chosen, total: grids.length })
-                                  : t('workGrids.scopeOffHelp')}
+                            {role.access === 'manage' ? t('workGrids.scopeManage') : t('workGrids.scopeHelp', { count: chosen, total: grids.length })}
                         </span>
-                        {role.access !== 'manage' && role.scoped && (
-                            <CheckBox
-                                text={t('workGrids.scopeThisGrid', { name: g.name })}
-                                checked={role.scope.includes(g.id)}
-                                onChange={(e) => setInScope(role, g.id, e.target.checked)}
-                            />
-                        )}
                     </section>
                 )}
                 <section className={styles.permCard}>
@@ -525,6 +544,8 @@ export function AdvancedPermissionsDialog({ open, onClose, initialGridId }: { op
         <Dialog
             open={open}
             onClose={onClose}
+            // Esc while saving: stay open until the save is done
+            onBeforeClose={(e) => saving && e.preventDefault()}
             style={{ width: 'min(1280px, calc(100vw - 2rem))', height: 'min(88vh, 960px)' }}
             header={
                 <Bar
@@ -533,7 +554,7 @@ export function AdvancedPermissionsDialog({ open, onClose, initialGridId }: { op
                             {t('workGrids.advancedPermissions')}
                         </Title>
                     }
-                    endContent={<Button design="Transparent" icon="decline" accessibleName={tGrid('cancel')} onClick={onClose} />}
+                    endContent={<Button design="Transparent" icon="decline" accessibleName={tGrid('cancel')} onClick={onClose} disabled={saving} />}
                 />
             }
             footer={
@@ -542,9 +563,9 @@ export function AdvancedPermissionsDialog({ open, onClose, initialGridId }: { op
                     endContent={
                         <>
                             <Button design="Emphasized" onClick={save} disabled={saving || loading || blankName}>
-                                {t('save')}
+                                {saving ? t('saving') : t('save')}
                             </Button>
-                            <Button design="Transparent" onClick={onClose}>
+                            <Button design="Transparent" onClick={onClose} disabled={saving}>
                                 {tGrid('cancel')}
                             </Button>
                         </>
@@ -557,71 +578,98 @@ export function AdvancedPermissionsDialog({ open, onClose, initialGridId }: { op
                     <BusyIndicator active delay={0} />
                 </div>
             ) : (
-                <div className={styles.permWrap}>
-                    <MessageStrip design="Information" hideCloseButton>
-                        {t('workGrids.rolesRule')}
-                    </MessageStrip>
-                    {error && (
-                        <MessageStrip design="Negative" hideCloseButton>
-                            {error}
+                // saving: the whole dialog busy, so nothing changes under the save
+                <BusyIndicator active={saving} delay={0} className={styles.permBusy}>
+                    <div className={styles.permWrap}>
+                        <MessageStrip design="Information" hideCloseButton>
+                            {t('workGrids.rolesRule')}
                         </MessageStrip>
-                    )}
-                    <div className={styles.perm}>
-                        {/* roles */}
-                        <div className={styles.permRoles}>
-                            <span className={styles.permHeading}>{t('workGrids.systemRoles')}</span>
-                            {systemRoles.map((r) => roleButton('system', r.id, r.label))}
-                            <div className={styles.permHeadingRow}>
-                                <span className={styles.permHeading}>{t('workGrids.customRoles')}</span>
-                                <Button design="Transparent" icon="add" onClick={addRole}>
-                                    {t('workGrids.addCustomRole')}
-                                </Button>
+                        {error && (
+                            <MessageStrip design="Negative" hideCloseButton>
+                                {error}
+                            </MessageStrip>
+                        )}
+                        <div className={styles.perm}>
+                            {/* roles */}
+                            <div className={styles.permRoles}>
+                                <span className={styles.permHeading}>{t('workGrids.systemRoles')}</span>
+                                {systemRoles.map((r) => roleButton('system', r.id, r.label))}
+                                <div className={styles.permHeadingRow}>
+                                    <span className={styles.permHeading}>{t('workGrids.customRoles')}</span>
+                                    <Button design="Transparent" icon="add" onClick={addRole}>
+                                        {t('workGrids.addCustomRole')}
+                                    </Button>
+                                </div>
+                                {customRoles.length === 0 && <span className={styles.permHint}>{t('workGrids.noCustomRoles')}</span>}
+                                {customRoles.map((r) => roleButton('custom', r.id, r.name))}
                             </div>
-                            {customRoles.length === 0 && <span className={styles.permHint}>{t('workGrids.noCustomRoles')}</span>}
-                            {customRoles.map((r) => roleButton('custom', r.id, r.name))}
-                        </div>
 
-                        {/* grids */}
-                        <div className={styles.permGrids}>
-                            <Input
-                                value={gridSearch}
-                                placeholder={t('workGrids.searchGrids')}
-                                icon={<Icon name="search" />}
-                                onInput={(e) => setGridSearch(e.target.value ?? '')}
-                                style={{ width: '100%', marginBottom: '0.5rem' }}
-                            />
-                            {grids.length === 0 && <Text>{t('workGrids.permNoGrids')}</Text>}
-                            {selected &&
-                                shownGrids.map((g) => (
-                                    <button
-                                        key={g.id}
-                                        type="button"
-                                        className={`${styles.permItem} ${g.id === gridId ? styles.permItemSelected : ''}`}
-                                        onClick={() => setGridId(g.id)}
-                                    >
-                                        <Icon name="table-view" className={styles.tabIcon} />
-                                        <span className={styles.tabText} style={{ flex: 1, textAlign: 'start' }}>
-                                            {g.name}
-                                        </span>
-                                        <span className={styles.permLevel}>{levelLabel(levelOf(g))}</span>
-                                    </button>
-                                ))}
-                        </div>
+                            {/* grids */}
+                            <div className={styles.permGrids}>
+                                <Input
+                                    value={gridSearch}
+                                    placeholder={t('workGrids.searchGrids')}
+                                    icon={<Icon name="search" />}
+                                    onInput={(e) => setGridSearch(e.target.value ?? '')}
+                                    style={{ width: '100%', marginBottom: '0.5rem' }}
+                                />
+                                {grids.length === 0 && <Text>{t('workGrids.permNoGrids')}</Text>}
+                                {selected &&
+                                    shownGrids.map((g) => (
+                                        <button
+                                            key={g.id}
+                                            type="button"
+                                            className={`${styles.permItem} ${g.id === gridId ? styles.permItemSelected : ''}`}
+                                            onClick={() => setGridId(g.id)}
+                                        >
+                                            <Icon name="table-view" className={styles.tabIcon} />
+                                            <span className={styles.tabText} style={{ flex: 1, textAlign: 'start' }}>
+                                                {g.name}
+                                            </span>
+                                            <span className={styles.permLevel}>{levelLabel(levelOf(g))}</span>
+                                        </button>
+                                    ))}
+                            </div>
 
-                        {/* settings */}
-                        <div className={styles.permSettings}>
-                            {systemRole && grid && (
-                                <>
-                                    <Title level="H5" size="H5">
-                                        {`${systemRole.label} · ${grid.name}`}
-                                    </Title>
-                                    {systemSettings(systemRole, grid)}
-                                </>
-                            )}
-                            {customRole && customSettings(customRole)}
+                            {/* settings */}
+                            <div className={styles.permSettings}>
+                                {grid && (
+                                    <section className={styles.permCard}>
+                                        <span className={styles.permCardTitle}>{t('workGrids.gridFieldsTitle', { name: grid.name })}</span>
+                                        <div className={styles.permRoleHead}>
+                                            <Text style={{ flex: 1 }}>{t('workGrids.gridFieldsCount', { count: grid.columns.length })}</Text>
+                                            <Button icon="action-settings" onClick={() => setColumnsOpen(true)}>
+                                                {t('workGrids.customizeField')}
+                                            </Button>
+                                        </div>
+                                        <span className={styles.permHint}>{t('workGrids.gridFieldsHelp')}</span>
+                                    </section>
+                                )}
+                                {systemRole && grid && (
+                                    <>
+                                        <Title level="H5" size="H5">
+                                            {`${systemRole.label} · ${grid.name}`}
+                                        </Title>
+                                        {systemSettings(systemRole, grid)}
+                                    </>
+                                )}
+                                {customRole && customSettings(customRole)}
+                            </div>
                         </div>
                     </div>
-                </div>
+                </BusyIndicator>
+            )}
+            {grid && (
+                <WorkGridColumnsDialog
+                    open={columnsOpen}
+                    gridId={grid.id}
+                    selected={grid.columns.map((c) => c.id)}
+                    attributeOptions={attributeOptions}
+                    attributeFamilies={attributeFamilies}
+                    onClose={() => setColumnsOpen(false)}
+                    onSaved={(columns) => columnsSaved(grid.id, columns)}
+                    onError={setError}
+                />
             )}
         </Dialog>
     );

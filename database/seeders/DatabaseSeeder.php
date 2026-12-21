@@ -50,6 +50,9 @@ class DatabaseSeeder extends Seeder
             ['resource' => 'dashboards', 'action' => 'list_dashboards'],
             ['granted' => true],
         );
+
+        // the "ALL" work grid, owned by the Administrator above
+        $this->call(WorkGridAllSeeder::class);
     }
 
     /**

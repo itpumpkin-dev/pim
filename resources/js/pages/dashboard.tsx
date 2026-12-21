@@ -299,10 +299,13 @@ export default function Dashboard({
                 permission: 'attribute_families.list_attribute_families',
             },
             { title: t('locales'), value: totalLocale, trend: totalLocaleTrend, link: '/system/locales', permission: 'locales.list_locales' },
-            // No currency management page (or permission) exists yet in this app,
-            // so this tile intentionally stays non-clickable (no `link`) and
-            // visible to anyone who can reach the dashboard.
-            { title: t('currencies'), value: totalCurrencies, trend: totalCurrenciesTrend },
+            {
+                title: t('currencies'),
+                value: totalCurrencies,
+                trend: totalCurrenciesTrend,
+                link: '/catalog/currencies',
+                permission: 'currencies.list_currencies',
+            },
             {
                 title: t('channels'),
                 value: totalChannels,
