@@ -1268,7 +1268,13 @@
         "recordCustomHint": "添加 = 新建 / 复制商品（商品页面的新建按钮），删除 = 删除商品 — 可填写的字段仍按字段权限",
         "recordManageHint": "可管理：始终可添加和删除记录",
         "recordNeedEdit": "需要“可编辑”及以上级别才能添加 / 删除记录",
-        "recordSystemHint": "按角色页面的 Create Products / Delete Products"
+        "recordSystemHint": "按角色页面的 Create Products / Delete Products",
+        "scopedRule": "您只能管理您拥有“可管理”权限的工作表 — 您的系统角色仅可查看 · 自定义角色：您创建的角色可完整设置（视图权限仅限您的工作表）；您所在的角色只能添加 / 移除您下属的用户",
+        "scopeMembersOnly": "此角色不是您创建的 — 只能添加 / 移除您下属的用户，其他设置仅可查看",
+        "scopeMembersLocked": "不属于您下属的成员（保留，不可更改）",
+        "scopeMembersHelp": "只能选择您下属的用户（按用户页面设置的上级，包括直接和间接下属）",
+        "scopeNoAssignable": "您还没有下属用户 — 请管理员在用户页面设置用户的上级",
+        "scopeViewsOwn": "只能选择您管理的工作表（已选 {{total}} 个中的 {{count}} 个）— 此角色可见的其他工作表保持不变"
     },
     "familyBindings": {
         "title": "按产品组绑定属性族",

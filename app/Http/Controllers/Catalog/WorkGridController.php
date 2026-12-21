@@ -75,7 +75,7 @@ class WorkGridController extends Controller
                 // Can manage: Customize Field, rename this grid
                 'edit' => $manages,
                 // Advanced permissions: every grid, custom roles
-                'permissions' => $this->grids->managesAll($user),
+                'permissions' => $this->grids->managesAll($user) || $views->contains(fn (WorkGridView $v) => $v->getAttribute('access') === 'manage'),
                 'delete' => $user->hasPermission('work_grids', 'delete_work_grids'),
                 'setStatus' => $current ? $this->grids->canSetStatus($user, $current) : false,
                 // the SKU opens the product page only for those who may edit products
@@ -326,11 +326,15 @@ class WorkGridController extends Controller
      */
     public function permissions(Request $request): JsonResponse
     {
-        abort_unless($this->grids->managesAll($request->user()), 403);
+        $user = $request->user();
+        $scope = $this->permissionScope($user);
 
-        $grids = WorkGridView::orderBy('position')->orderBy('id')->get();
+        $grids = WorkGridView::when($scope, fn ($q) => $q->whereIn('id', $scope['grids']))->orderBy('position')->orderBy('id')->get();
         $attributes = Attribute::whereIn('id', $grids->flatMap(fn (WorkGridView $v) => $v->columnIds())->unique())->get(['id', 'code', 'name'])->keyBy('id');
-        $customRoles = WorkGridRole::with(['users:id', 'visibleViews:id'])->orderBy('position')->orderBy('id')->get();
+        $customRoles = WorkGridRole::with(['users:id', 'visibleViews:id'])
+            // a grid manager: the roles they are in or made
+            ->when($scope, fn ($q) => $q->where(fn ($q) => $q->where('created_by', $user->id)->orWhereHas('users', fn ($q) => $q->where('users.id', $user->id))))
+            ->orderBy('position')->orderBy('id')->get();
         $ticks = DB::table('work_grid_role_fields')->get()->groupBy('work_grid_role_id');
         $granted = fn (Role $r, string $action) => $r->hasPermission('work_grids', $action);
         $scopeViews = DB::table('work_grid_role_scope_views')->get()->groupBy('role_id');
@@ -343,33 +347,37 @@ class WorkGridController extends Controller
                 'columns' => collect($v->columnIds())->map(fn ($id) => $attributes->get($id))->filter()
                     ->map(fn (Attribute $a) => ['id' => $a->id, 'code' => $a->code, 'name' => $a->name ?: $a->code])->values(),
             ])->values(),
-            'systemRoles' => Role::where('is_active', true)->orderBy('label')->get(['id', 'label'])->map(fn (Role $r) => [
-                'id' => $r->id,
-                'label' => $r->label,
-                'access' => $granted($r, 'manage_work_grids') ? 'manage' : WorkGridService::systemAccess(
-                    $granted($r, 'list_work_grids'),
-                    $granted($r, 'edit_work_status') || $granted($r, 'edit_work_data'),
-                ),
-                'edit_status' => $granted($r, 'edit_work_status'),
-                'edit_data' => $granted($r, 'edit_work_data'),
-                // Record permissions: the role page's Create / Delete Products
-                'add_records' => $r->hasPermission('products', 'create_products'),
-                'delete_records' => $r->hasPermission('products', 'delete_products'),
-                // its users, directly or by a user group (shown, managed on the user / group pages)
-                'members' => array_map('intval', SessionInvalidator::roleUserIds($r)),
-                // View permissions: every grid ('all') or the grids ticked in `scope` (WorkGridService::systemScopeFor)
-                'view_mode' => $viewModes[$r->id] ?? 'specific',
-                'scope' => $scopeViews->get($r->id, collect())->pluck('work_grid_view_id')->map(fn ($id) => (int) $id)->values(),
-                // the role page's Attribute Access over the grids' fields
-                'limits' => [
-                    'view' => $this->access->filterAttributes($r, $attributes->values(), 'view')->pluck('id')->values(),
-                    'edit' => $this->access->filterAttributes($r, $attributes->values(), 'edit')->pluck('id')->values(),
-                ],
-            ])->values(),
+            // a grid manager sees only their own system roles, read-only
+            'systemRoles' => Role::where('is_active', true)->when($scope, fn ($q) => $q->whereIn('id', $this->ownRoleIds($user)))
+                ->orderBy('label')->get(['id', 'label'])->map(fn (Role $r) => [
+                    'id' => $r->id,
+                    'label' => $r->label,
+                    'access' => $granted($r, 'manage_work_grids') ? 'manage' : WorkGridService::systemAccess(
+                        $granted($r, 'list_work_grids'),
+                        $granted($r, 'edit_work_status') || $granted($r, 'edit_work_data'),
+                    ),
+                    'edit_status' => $granted($r, 'edit_work_status'),
+                    'edit_data' => $granted($r, 'edit_work_data'),
+                    // Record permissions: the role page's Create / Delete Products
+                    'add_records' => $r->hasPermission('products', 'create_products'),
+                    'delete_records' => $r->hasPermission('products', 'delete_products'),
+                    // its users, directly or by a user group (shown, managed on the user / group pages)
+                    'members' => array_map('intval', SessionInvalidator::roleUserIds($r)),
+                    // View permissions: every grid ('all') or the grids ticked in `scope` (WorkGridService::systemScopeFor)
+                    'view_mode' => $viewModes[$r->id] ?? 'specific',
+                    'scope' => $scopeViews->get($r->id, collect())->pluck('work_grid_view_id')->map(fn ($id) => (int) $id)->values(),
+                    // the role page's Attribute Access over the grids' fields
+                    'limits' => [
+                        'view' => $this->access->filterAttributes($r, $attributes->values(), 'view')->pluck('id')->values(),
+                        'edit' => $this->access->filterAttributes($r, $attributes->values(), 'edit')->pluck('id')->values(),
+                    ],
+                ])->values(),
             'customRoles' => $customRoles->map(fn (WorkGridRole $r) => [
                 'id' => $r->id,
                 'name' => $r->name,
                 'members' => $r->users->pluck('id')->values(),
+                // full: every setting; members: only adding / removing the grid manager's own people
+                'edit' => ! $scope || (int) $r->created_by === $user->id ? 'full' : 'members',
                 // View permissions: every grid ('all') or the ones in `views`
                 'view_mode' => $r->view_mode ?? 'all',
                 'views' => $r->visibleViews->pluck('id')->map(fn ($id) => (int) $id)->values(),
@@ -383,7 +391,40 @@ class WorkGridController extends Controller
             ])->values(),
             'users' => User::where('enabled', true)->orderBy('username')->get(['id', 'username', 'first_name', 'last_name'])
                 ->map(fn (User $u) => ['id' => $u->id, 'name' => trim("{$u->first_name} {$u->last_name}") ?: $u->username, 'username' => $u->username])->values(),
+            // null for Manage Work Grids; a grid manager: the grids they manage, the users under them
+            'scope' => $scope,
         ]);
+    }
+
+    /**
+     * Who may open Advanced permissions, and over what: null = everything (Manage Work Grids);
+     * a grid manager (Can manage on some grid, by a custom role or as its creator) gets just those
+     * grids, and may put in custom roles only the users under them (the manager_id reporting line).
+     *
+     * @return array{grids: list<int>, assignable: list<int>}|null
+     */
+    private function permissionScope(User $user): ?array
+    {
+        if ($this->grids->managesAll($user)) {
+            return null;
+        }
+        $grids = $this->grids->visibleTo($user)
+            ->filter(fn (WorkGridView $v) => $v->getAttribute('access') === 'manage')
+            ->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+        abort_if($grids === [], 403);
+
+        return ['grids' => $grids, 'assignable' => array_values(array_map('intval', $user->descendantIds()))];
+    }
+
+    /** @return list<int> the user's active role-page roles, directly or by an active user group */
+    private function ownRoleIds(User $user): array
+    {
+        return DB::table('user_role')->where('user_id', $user->id)->pluck('role_id')
+            ->merge(DB::table('role_user_group as rg')
+                ->join('user_groups as g', 'g.id', '=', 'rg.group_id')
+                ->join('user_group_user as gu', 'gu.group_id', '=', 'rg.group_id')
+                ->where('g.is_active', true)->where('gu.user_id', $user->id)->pluck('rg.role_id'))
+            ->map(fn ($id) => (int) $id)->unique()->values()->all();
     }
 
     /**
@@ -392,7 +433,8 @@ class WorkGridController extends Controller
      */
     public function savePermissions(Request $request): RedirectResponse
     {
-        abort_unless($this->grids->managesAll($request->user()), 403);
+        $actor = $request->user();
+        $scope = $this->permissionScope($actor);
         $data = $request->validate([
             'roles' => ['present', 'array', 'max:200'],
             'roles.*.id' => ['nullable', 'integer', 'exists:work_grid_roles,id'],
@@ -421,8 +463,21 @@ class WorkGridController extends Controller
             'system.*.grids' => ['present', 'array'],
             'system.*.grids.*' => ['integer', 'exists:work_grid_views,id'],
         ]);
-        // the fields of every grid: the ones a role's field permissions can tick
-        $fieldIds = WorkGridView::all()->flatMap(fn (WorkGridView $v) => $v->columnIds())->unique()->flip();
+        // the fields of every grid (a grid manager: of their grids) — the ones field permissions can tick
+        $fieldIds = WorkGridView::when($scope, fn ($q) => $q->whereIn('id', $scope['grids']))->get()
+            ->flatMap(fn (WorkGridView $v) => $v->columnIds())->unique()->flip();
+        if ($scope) {
+            // a grid manager: only the roles they made or are in, deletes only of their own, no system roles
+            $made = WorkGridRole::where('created_by', $actor->id)->pluck('id')->map(fn ($id) => (int) $id)->flip();
+            $in = DB::table('work_grid_role_user')->where('user_id', $actor->id)->pluck('work_grid_role_id')->map(fn ($id) => (int) $id)->flip();
+            foreach ($data['deleted'] ?? [] as $id) {
+                abort_unless(isset($made[(int) $id]), 403);
+            }
+            foreach ($data['roles'] as $input) {
+                abort_unless(empty($input['id']) || isset($made[(int) $input['id']]) || isset($in[(int) $input['id']]), 403);
+            }
+            $data['system'] = [];
+        }
 
         // what custom roles give on the menu (work grids, product list / edit): whoever it changes
         // for signs in again, as after a role change; the fields themselves are read live
@@ -431,27 +486,56 @@ class WorkGridController extends Controller
         $before = $menus();
         $scopeUsers = $this->saveSystemScopes($data['system'] ?? [], $request->user()->id);
 
-        DB::transaction(function () use ($data, $fieldIds, $request) {
+        DB::transaction(function () use ($data, $fieldIds, $request, $scope) {
             WorkGridRole::whereIn('id', $data['deleted'] ?? [])->delete();
 
             foreach (array_values($data['roles']) as $position => $input) {
                 $role = ! empty($input['id']) ? WorkGridRole::findOrFail($input['id']) : new WorkGridRole(['created_by' => $request->user()->id]);
+                $members = array_values(array_unique(array_map('intval', $input['members'])));
+                if ($scope) {
+                    // a grid manager adds / removes only the users under them; the others stay as they are
+                    $assignable = array_flip($scope['assignable']);
+                    $current = $role->exists ? $role->users()->pluck('users.id')->map(fn ($id) => (int) $id)->all() : [];
+                    $members = array_values(array_unique(array_merge(
+                        array_filter($current, fn ($id) => ! isset($assignable[$id])),
+                        array_filter($members, fn ($id) => isset($assignable[$id])),
+                    )));
+                    if ($role->exists && (int) $role->created_by !== (int) $request->user()->id) {
+                        // a role they are in but didn't make: its members only
+                        $role->users()->sync($members);
+
+                        continue;
+                    }
+                }
                 $writes = in_array($input['access'], ['edit', 'manage'], true);
                 $role->fill([
                     'name' => trim($input['name']),
-                    'position' => $position,
+                    // a grid manager's roles go after the others, where they were
+                    'position' => $scope ? ($role->exists ? $role->position : (int) WorkGridRole::max('position') + 1) : $position,
                     'access' => $input['access'],
                     'field_mode' => $input['access'] === 'manage' ? 'all' : $input['field_mode'],
                     // Record permissions: add / delete records need Can edit; Can manage always may
                     'can_add_records' => $input['access'] === 'manage' || ($writes && (bool) ($input['can_add_records'] ?? false)),
                     'can_delete_records' => $input['access'] === 'manage' || ($writes && (bool) ($input['can_delete_records'] ?? false)),
-                    'view_mode' => $input['view_mode'] ?? 'all',
+                    // a grid manager: Specific views only, of their grids
+                    'view_mode' => $scope ? 'specific' : ($input['view_mode'] ?? 'all'),
                 ])->save();
-                $role->users()->sync(array_values(array_unique(array_map('intval', $input['members']))));
+                $role->users()->sync($members);
                 // View permissions › Specific views: the grids it sees (kept only while on Specific views)
-                $role->visibleViews()->sync($role->view_mode === 'specific' ? array_values(array_unique(array_map('intval', $input['views'] ?? []))) : []);
+                $views = array_values(array_unique(array_map('intval', $input['views'] ?? [])));
+                if ($scope) {
+                    // their grids as picked; any other grid it saw stays
+                    $views = array_merge(
+                        $role->visibleViews()->pluck('work_grid_views.id')->map(fn ($id) => (int) $id)->diff($scope['grids'])->all(),
+                        array_intersect($views, $scope['grids']),
+                    );
+                }
+                $role->visibleViews()->sync($role->view_mode === 'specific' ? array_values(array_unique($views)) : []);
 
-                DB::table('work_grid_role_fields')->where('work_grid_role_id', $role->id)->delete();
+                // the ticks of the fields they can set go; a grid manager keeps the rest (other grids' fields)
+                DB::table('work_grid_role_fields')->where('work_grid_role_id', $role->id)
+                    ->when($scope && $role->field_mode === 'custom', fn ($q) => $q->whereIn('attribute_id', $fieldIds->keys()->all() ?: [0]))
+                    ->delete();
                 $rows = $role->field_mode !== 'custom' ? [] : collect($input['fields'] ?? [])
                     ->filter(fn ($f) => isset($fieldIds[(int) $f['attribute_id']]))
                     ->unique('attribute_id')

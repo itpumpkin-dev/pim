@@ -1268,7 +1268,13 @@
         "recordCustomHint": "Add = create / duplicate products (the create button on the products page), delete = delete products — the fields they fill still follow Field permissions",
         "recordManageHint": "Can manage: always adds and deletes records",
         "recordNeedEdit": "Needs Can edit or higher to add / delete records",
-        "recordSystemHint": "From Create Products / Delete Products on the role page"
+        "recordSystemHint": "From Create Products / Delete Products on the role page",
+        "scopedRule": "You manage only the work grids where you have Can manage — your system roles are read-only · Custom roles: the ones you made you set fully (View permissions over your grids only); the ones you are in, you add / remove only the users under you",
+        "scopeMembersOnly": "You didn't make this role — you add / remove only the users under you; the other settings are read-only",
+        "scopeMembersLocked": "Members not under you (kept, not changeable)",
+        "scopeMembersHelp": "Only the users under you can be picked (by the manager set on the user page, direct and indirect)",
+        "scopeNoAssignable": "No users are under you yet — an administrator sets users' managers on the user page",
+        "scopeViewsOwn": "Only the work grids you manage can be picked ({{count}} of {{total}} picked) — other grids this role sees stay as they are"
     },
     "familyBindings": {
         "title": "Attribute Family Bindings by Product Group",

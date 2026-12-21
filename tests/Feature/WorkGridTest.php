@@ -651,3 +651,81 @@ it('gives custom role members Record permissions: add and delete records (produc
     $this->post('/catalog/products', ['sku' => 'WG-NO', 'type' => 'simple', 'enabled' => false])->assertForbidden();
     $this->delete("/catalog/products/{$this->some->id}")->assertForbidden();
 });
+
+it('lets a grid manager (Can manage by a custom role) set roles only within their grids and people', function () {
+    $other = WorkGridView::create(['name' => 'Other', 'columns' => [$this->caption->id]]);
+    $lead = workGridUser([], $leadRole);
+    $peer = workGridUser([]);
+    $under = workGridUser([]);
+    $under->forceFill(['manager_id' => $lead->id])->save();
+    $outsider = workGridUser([]);
+    $leads = workGridCustomRole('Lead', [$lead->id, $peer->id], [$this->grid->id => ['access' => 'manage', 'field_mode' => 'all']]);
+    $hidden = workGridCustomRole('Hidden', [$peer->id], [$other->id => ['access' => 'edit', 'field_mode' => 'all']]);
+
+    $lead = $lead->fresh();
+    $this->actingAs($lead)->withSession(['permissions_version' => $lead->permissions_version]);
+    $this->get('/catalog/work-grids')->assertOk()->assertInertia(fn ($page) => $page->where('can.permissions', true));
+
+    $body = $this->getJson('/catalog/work-grids/permissions')->assertOk()->json();
+    expect(collect($body['grids'])->pluck('id')->all())->toBe([$this->grid->id])
+        ->and(collect($body['systemRoles'])->pluck('id')->all())->toBe([$leadRole->id])
+        ->and(collect($body['customRoles'])->pluck('edit', 'name')->all())->toBe(['Lead' => 'members'])
+        ->and($body['scope'])->toBe(['grids' => [$this->grid->id], 'assignable' => [$under->id]]);
+
+    $this->put('/catalog/work-grids/permissions', [
+        'deleted' => [],
+        // ignored for a grid manager
+        'system' => [['role_id' => $leadRole->id, 'view_mode' => 'all', 'grids' => []]],
+        'roles' => [
+            // made by someone else: only their people — the peer stays, the outsider can't come in, the level stays
+            ['id' => $leads->id, 'name' => 'Renamed', 'members' => [$under->id, $outsider->id], 'access' => 'view', 'field_mode' => 'all'],
+            // their own new role: Specific views of their grids only, their people only
+            [
+                'id' => null, 'name' => 'Team', 'members' => [$under->id, $outsider->id], 'access' => 'edit', 'field_mode' => 'custom',
+                'fields' => [['attribute_id' => $this->video->id, 'view' => true, 'edit' => true], ['attribute_id' => $this->caption->id, 'view' => true]],
+                'view_mode' => 'all', 'views' => [$this->grid->id, $other->id],
+            ],
+        ],
+    ])->assertSessionHasNoErrors();
+
+    $leads->refresh();
+    $team = WorkGridRole::where('name', 'Team')->firstOrFail();
+    expect($leads->name)->toBe('Lead')
+        ->and($leads->access)->toBe('manage')
+        ->and($leads->users()->pluck('users.id')->sort()->values()->all())->toBe(collect([$lead->id, $peer->id, $under->id])->sort()->values()->all())
+        ->and($team->created_by)->toBe($lead->id)
+        ->and($team->view_mode)->toBe('specific')
+        ->and($team->visibleViews()->pluck('work_grid_views.id')->all())->toBe([$this->grid->id])
+        ->and($team->users()->pluck('users.id')->all())->toBe([$under->id])
+        ->and(DB::table('work_grid_system_role_settings')->where('role_id', $leadRole->id)->exists())->toBeFalse();
+
+    // only their own roles go; a role they can't see can't be touched
+    $this->put('/catalog/work-grids/permissions', ['deleted' => [$leads->id], 'roles' => []])->assertForbidden();
+    $this->put('/catalog/work-grids/permissions', ['deleted' => [], 'roles' => [
+        ['id' => $hidden->id, 'name' => 'Hidden', 'members' => [], 'access' => 'none', 'field_mode' => 'all'],
+    ]])->assertForbidden();
+    $this->put('/catalog/work-grids/permissions', ['deleted' => [$team->id], 'roles' => []])->assertSessionHasNoErrors();
+    expect(WorkGridRole::find($team->id))->toBeNull();
+
+    // no grid to manage: no Advanced permissions
+    $this->actingAs($peer = $peer->fresh())->withSession(['permissions_version' => $peer->permissions_version]);
+    $this->getJson('/catalog/work-grids/permissions')->assertOk();
+    $this->actingAs($outsider = $outsider->fresh())->withSession(['permissions_version' => $outsider->permissions_version]);
+    $this->getJson('/catalog/work-grids/permissions')->assertForbidden();
+});
+
+it('narrows the product list to a custom role member\'s Field permissions', function () {
+    $member = workGridUser([]);
+    $role = workGridCustomRole('SR', [$member->id], [$this->grid->id => ['access' => 'view', 'field_mode' => 'custom']]);
+    DB::table('work_grid_role_fields')->insert(['work_grid_role_id' => $role->id, 'attribute_id' => $this->video->id, 'can_view' => true, 'can_add' => false, 'can_edit' => false]);
+
+    $member = $member->fresh();
+    $this->actingAs($member)->withSession(['permissions_version' => $member->permissions_version]);
+    $this->get('/catalog/products?per_page=100')->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('attributes', fn ($attributes) => collect($attributes)->pluck('id')->all() === [$this->video->id])
+            ->where('gridData.data', fn ($rows) => collect($rows)->every(fn ($row) => collect($row['attribute_values'] ?? [])->keys()->diff([(string) $this->video->id, $this->video->id])->isEmpty())));
+
+    $summary = $this->getJson('/catalog/products/summary')->assertOk()->json('products');
+    expect(collect($summary)->flatMap(fn ($p) => collect($p['attributes'])->pluck('id'))->unique()->values()->all())->toBe([$this->video->id]);
+});

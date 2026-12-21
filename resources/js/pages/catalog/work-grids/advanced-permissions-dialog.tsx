@@ -80,6 +80,8 @@ interface CustomRole {
     can_delete_records: boolean;
     view_mode: ViewMode;
     views: number[];
+    /** full: every setting; members: a grid manager's role made by someone else — only their people in / out */
+    edit?: 'full' | 'members';
 }
 interface UserRef {
     id: number;
@@ -91,6 +93,8 @@ interface Payload {
     systemRoles: SystemRole[];
     customRoles: CustomRole[];
     users: UserRef[];
+    /** null for Manage Work Grids; a grid manager: the grids they manage, the users under them */
+    scope: { grids: number[]; assignable: number[] } | null;
 }
 type Selected = { kind: 'system' | 'custom'; id: number } | null;
 type Section = 'table' | 'record' | 'field' | 'view';
@@ -127,6 +131,8 @@ export function AdvancedPermissionsDialog({
     const [systemRoles, setSystemRoles] = useState<SystemRole[]>([]);
     const [customRoles, setCustomRoles] = useState<CustomRole[]>([]);
     const [users, setUsers] = useState<UserRef[]>([]);
+    /** a grid manager's limits (null = Manage Work Grids: everything) */
+    const [limits, setLimits] = useState<Payload['scope']>(null);
     const [deleted, setDeleted] = useState<number[]>([]);
     const [dirty, setDirty] = useState(false);
     const [selected, setSelected] = useState<Selected>(null);
@@ -156,6 +162,7 @@ export function AdvancedPermissionsDialog({
                 setSystemRoles(body.systemRoles);
                 setCustomRoles(body.customRoles.map((r) => ({ ...r, fields: { ...r.fields } })));
                 setUsers(body.users);
+                setLimits(body.scope ?? null);
                 setSelected(
                     body.customRoles[0]
                         ? { kind: 'custom', id: body.customRoles[0].id }
@@ -227,8 +234,10 @@ export function AdvancedPermissionsDialog({
                 fields: {},
                 can_add_records: false,
                 can_delete_records: false,
-                view_mode: 'all',
+                // a grid manager: Specific views, of their grids
+                view_mode: limits ? 'specific' : 'all',
                 views: [],
+                edit: 'full',
             },
         ]);
         setSelected({ kind: 'custom', id });
@@ -294,7 +303,8 @@ export function AdvancedPermissionsDialog({
             '/catalog/work-grids/permissions',
             {
                 deleted,
-                system: systemRoles
+                // a grid manager sees system roles read-only
+                system: (limits ? [] : systemRoles)
                     .filter((r) => r.access !== 'manage')
                     .map((r) => ({ role_id: r.id, view_mode: r.view_mode, grids: r.scope.filter((id) => grids.some((g) => g.id === id)) })),
                 roles: customRoles.map((r) => ({
@@ -432,10 +442,15 @@ export function AdvancedPermissionsDialog({
         mode: ViewMode;
         chosen: number[];
         locked?: boolean;
+        /** shown as set, not changeable */
+        readOnly?: boolean;
+        /** false: Specific views only (a grid manager, over their grids) */
+        allowAll?: boolean;
         onMode: (mode: ViewMode) => void;
         onChosen: (ids: number[]) => void;
     }) => {
         const specific = !opts.locked && opts.mode === 'specific';
+        const fixed = opts.locked || opts.readOnly;
         const count = liveCount(opts.chosen);
         const summary = specific ? t('workGrids.viewSpecificCount', { count, total: grids.length }) : t('workGrids.viewAll');
         return section(
@@ -449,23 +464,25 @@ export function AdvancedPermissionsDialog({
                         name={opts.name}
                         text={t('workGrids.viewAll')}
                         checked={!specific}
-                        disabled={opts.locked}
+                        disabled={fixed || opts.allowAll === false}
                         onChange={() => opts.onMode('all')}
                     />
                     <RadioButton
                         name={opts.name}
                         text={t('workGrids.viewSpecific')}
                         checked={specific}
-                        disabled={opts.locked}
+                        disabled={fixed}
                         onChange={() => opts.onMode('specific')}
                     />
                 </div>
                 <span className={styles.permHint}>
                     {opts.locked
                         ? t('workGrids.scopeManage')
-                        : specific
-                          ? t('workGrids.viewSpecificHelp', { count, total: grids.length })
-                          : t('workGrids.viewAllHelp')}
+                        : opts.allowAll === false && !opts.readOnly
+                          ? t('workGrids.scopeViewsOwn', { count, total: grids.length })
+                          : specific
+                            ? t('workGrids.viewSpecificHelp', { count, total: grids.length })
+                            : t('workGrids.viewAllHelp')}
                 </span>
                 {specific &&
                     (grids.length === 0 ? (
@@ -476,6 +493,7 @@ export function AdvancedPermissionsDialog({
                                 text={t('workGrids.selectAll')}
                                 checked={count === grids.length}
                                 indeterminate={count > 0 && count < grids.length}
+                                disabled={opts.readOnly}
                                 onChange={(e) => opts.onChosen(e.target.checked ? grids.map((g) => g.id) : [])}
                             />
                             {grids.map((g) => (
@@ -483,6 +501,7 @@ export function AdvancedPermissionsDialog({
                                     key={g.id}
                                     text={g.name}
                                     checked={opts.chosen.includes(g.id)}
+                                    disabled={opts.readOnly}
                                     onChange={(e) => opts.onChosen(toggled(opts.chosen, g.id, e.target.checked))}
                                 />
                             ))}
@@ -601,6 +620,7 @@ export function AdvancedPermissionsDialog({
                             mode: role.view_mode,
                             chosen: role.scope,
                             locked: role.access === 'manage',
+                            readOnly: !!limits,
                             onMode: (mode) => changeSystemRole(role.id, (r) => ({ ...r, view_mode: mode })),
                             onChosen: (ids) => changeSystemRole(role.id, (r) => ({ ...r, scope: ids })),
                         })}
@@ -613,6 +633,12 @@ export function AdvancedPermissionsDialog({
     /** Permissions Config › a custom role: name, members, its one level, and its Specific permissions */
     const customPermissions = (role: CustomRole) => {
         const canWrite = writes(role.access);
+        /** a grid manager's role made by someone else: only their people in / out */
+        const ro = role.edit === 'members';
+        const assignable = new Set(limits?.assignable ?? []);
+        // a grid manager: members not under them stay, shown apart
+        const lockedMembers = limits ? role.members.filter((id) => !assignable.has(id)) : [];
+        const pickable = limits ? users.filter((u) => assignable.has(u.id)) : users;
         const keys = (['view', 'add', 'edit'] as const).filter((k) => k === 'view' || canWrite);
         const viewable = allColumns.filter((c) => role.fields[c.id]?.view).length;
         const allChecked = (key: keyof FieldTick) => shownColumns.length > 0 && shownColumns.every((c) => role.fields[c.id]?.[key]);
@@ -631,29 +657,43 @@ export function AdvancedPermissionsDialog({
                         maxlength={100}
                         accessibleName={t('workGrids.roleName')}
                         valueState={role.name.trim() === '' ? 'Negative' : 'None'}
+                        readonly={ro}
                         onInput={(e) => changeRole(role.id, (r) => ({ ...r, name: e.target.value ?? '' }))}
                         style={{ flex: 1, maxWidth: '24rem' }}
                     />
                     <span className={styles.permHint}>{t('workGrids.memberCount', { count: role.members.length })}</span>
-                    <Button design="Transparent" icon="delete" onClick={() => removeRole(role)}>
-                        {t('workGrids.deleteRole')}
-                    </Button>
+                    {!ro && (
+                        <Button design="Transparent" icon="delete" onClick={() => removeRole(role)}>
+                            {t('workGrids.deleteRole')}
+                        </Button>
+                    )}
                 </div>
+                {ro && (
+                    <MessageStrip design="Information" hideCloseButton>
+                        {t('workGrids.scopeMembersOnly')}
+                    </MessageStrip>
+                )}
 
                 <section className={styles.permCard}>
                     <span className={styles.permCardTitle}>{t('workGrids.members')}</span>
+                    {lockedMembers.length > 0 && (
+                        <>
+                            <span className={styles.permHint}>{t('workGrids.scopeMembersLocked')}</span>
+                            {memberChips(members(lockedMembers))}
+                        </>
+                    )}
                     <MultiComboBox
                         style={{ width: '100%' }}
                         placeholder={t('workGrids.membersPlaceholder')}
-                        selectedValues={role.members.map(String)}
+                        selectedValues={role.members.filter((id) => !limits || assignable.has(id)).map(String)}
                         onSelectionChange={(e) =>
                             changeRole(role.id, (r) => ({
                                 ...r,
-                                members: e.detail.items.map((item) => Number(item.value)).filter((id) => !Number.isNaN(id)),
+                                members: [...lockedMembers, ...e.detail.items.map((item) => Number(item.value)).filter((id) => !Number.isNaN(id))],
                             }))
                         }
                     >
-                        {users.map((u) => (
+                        {pickable.map((u) => (
                             <MultiComboBoxItem
                                 key={u.id}
                                 value={String(u.id)}
@@ -662,7 +702,11 @@ export function AdvancedPermissionsDialog({
                             />
                         ))}
                     </MultiComboBox>
-                    <span className={styles.permHint}>{t('workGrids.membersHelp')}</span>
+                    <span className={styles.permHint}>
+                        {limits && pickable.length === 0
+                            ? t('workGrids.scopeNoAssignable')
+                            : t(limits ? 'workGrids.scopeMembersHelp' : 'workGrids.membersHelp')}
+                    </span>
                 </section>
 
                 {section(
@@ -678,6 +722,7 @@ export function AdvancedPermissionsDialog({
                                         name={`level-${role.id}`}
                                         text={levelLabel(level)}
                                         checked={role.access === level}
+                                        disabled={ro}
                                         onChange={() => setAccess(role, level)}
                                     />
                                     <span className={styles.permLevelHelp}>{t(`workGrids.access_${level}_help`)}</span>
@@ -694,7 +739,7 @@ export function AdvancedPermissionsDialog({
                             name: `records-custom-${role.id}`,
                             add: role.access === 'manage' || (canWrite && role.can_add_records),
                             remove: role.access === 'manage' || (canWrite && role.can_delete_records),
-                            locked: !canWrite || role.access === 'manage',
+                            locked: ro || !canWrite || role.access === 'manage',
                             hint: t(
                                 role.access === 'manage'
                                     ? 'workGrids.recordManageHint'
@@ -718,12 +763,14 @@ export function AdvancedPermissionsDialog({
                                             name={`fields-${role.id}`}
                                             text={t(canWrite ? 'workGrids.fieldsAllEdit' : 'workGrids.fieldsAllView')}
                                             checked={role.field_mode === 'all'}
+                                            disabled={ro}
                                             onChange={() => setFieldMode(role, 'all')}
                                         />
                                         <RadioButton
                                             name={`fields-${role.id}`}
                                             text={t('workGrids.fieldsCustom')}
                                             checked={role.field_mode === 'custom'}
+                                            disabled={ro}
                                             onChange={() => setFieldMode(role, 'custom')}
                                         />
                                     </div>
@@ -744,6 +791,7 @@ export function AdvancedPermissionsDialog({
                                                                         text={t(`workGrids.can_${k}_all`)}
                                                                         checked={allChecked(k)}
                                                                         indeterminate={!allChecked(k) && someChecked(k)}
+                                                                        disabled={ro}
                                                                         onChange={(e) => tickAll(role, k, e.target.checked)}
                                                                     />
                                                                 </th>
@@ -761,6 +809,7 @@ export function AdvancedPermissionsDialog({
                                                                         <CheckBox
                                                                             accessibleName={`${t(`workGrids.can_${k}_all`)} ${c.name}`}
                                                                             checked={!!role.fields[c.id]?.[k]}
+                                                                            disabled={ro}
                                                                             onChange={(e) => tick(role, c.id, k, e.target.checked)}
                                                                         />
                                                                     </td>
@@ -778,6 +827,8 @@ export function AdvancedPermissionsDialog({
                             name: `views-custom-${role.id}`,
                             mode: role.view_mode,
                             chosen: role.views,
+                            readOnly: ro,
+                            allowAll: !limits,
                             onMode: (mode) => setCustomViewMode(role, mode),
                             onChosen: (ids) => changeRole(role.id, (r) => ({ ...r, views: ids })),
                         })}
@@ -846,7 +897,7 @@ export function AdvancedPermissionsDialog({
                             ))}
                         </div>
                         <MessageStrip design="Information" hideCloseButton>
-                            {t(tab === 'permissions' ? 'workGrids.rolesRule' : 'workGrids.fieldsRule')}
+                            {t(tab === 'permissions' ? (limits ? 'workGrids.scopedRule' : 'workGrids.rolesRule') : 'workGrids.fieldsRule')}
                         </MessageStrip>
                         {error && (
                             <MessageStrip design="Negative" hideCloseButton>

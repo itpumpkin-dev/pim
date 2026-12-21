@@ -193,13 +193,20 @@ class ProductController extends Controller
         $grid = new GridManager('product_grid');
 
         $nameAttributeId = Attribute::idForCode('pname');
+        // only the fields the user may view (Attribute Access on the role page, and a work grids
+        // custom role's Field permissions): their values, columns and filters — the rest never leaves
+        $allAttributes = Attribute::cachedList()->filter(fn (Attribute $attribute) => $this->attributeAccess->canViewAttribute($request->user(), $attribute))->values();
+        $viewableIds = $allAttributes->pluck('id')->flip();
+        if ($nameAttributeId && ! isset($viewableIds[$nameAttributeId])) {
+            $nameAttributeId = null;
+        }
 
         // `name` และ filter attribute แบบไดนามิกจาก "Add Filter" เป็นแบบ EAV
         // (ProductValue) ไม่ใช่คอลัมน์จริงบน `products` เพราะงั้น applyFilters()
         // ของ GridManager ที่ทำงานกับคอลัมน์ธรรมดาจะจัดการให้ไม่ได้ — เลยต้อง
         // เพิ่มเป็นเงื่อนไข query แยกก่อน paginate แทน
         $filtersInput = $request->input('filters', []);
-        $attributeFilters = $request->input('attribute_filters', []);
+        $attributeFilters = array_values(array_filter((array) $request->input('attribute_filters', []), fn ($filter) => is_array($filter) && isset($viewableIds[(int) ($filter['attribute_id'] ?? 0)])));
         $categoryId = $request->input('category_id');
 
         $gridData = $grid->getData($request, fn ($query) => $this->applyListFilters($query, (array) $filtersInput, $attributeFilters, $categoryId));
@@ -229,8 +236,6 @@ class ProductController extends Controller
         $parentSkus = $parentIds->isNotEmpty()
             ? Product::whereIn('id', $parentIds)->pluck('sku', 'id')
             : collect();
-
-        $allAttributes = Attribute::cachedList();
 
         // attribute แบบอิงตาม locale (pname, spec_* ฯลฯ) จะเก็บ ProductValue
         // ไว้แถวละ 1 locale ส่วนแบบอิงตาม channel ก็เก็บแถวละ 1 channel เหมือนกัน
@@ -330,7 +335,7 @@ class ProductController extends Controller
             ->get(['id', 'attribute_id', 'code', 'admin_label'])
             ->mapWithKeys(fn ($o) => [$o->attribute_id.'|'.$o->code => $o->translations->firstWhere('locale_id', $activeLocaleId)?->label ?: ($o->admin_label ?: $o->code)]);
 
-        $items = $gridData->getCollection()->map(function ($product) use ($valueByKey, $nameAttributeId, $imageAttributeIdByFamily, $allAttributes, $parentSkus, $familyAttributeIdsByFamily, $salesChannelsByProduct, $publishedShopIdsByProduct, $translationCompletenessByProduct, $lastEditorByProduct, $optionLabelByKey) {
+        $items = $gridData->getCollection()->map(function ($product) use ($valueByKey, $nameAttributeId, $imageAttributeIdByFamily, $allAttributes, $viewableIds, $parentSkus, $familyAttributeIdsByFamily, $salesChannelsByProduct, $publishedShopIdsByProduct, $translationCompletenessByProduct, $lastEditorByProduct, $optionLabelByKey) {
             $product->family_code = $product->family ? ($product->family->name ?: $product->family->code) : '-';
 
             $familyAttributeIds = $familyAttributeIdsByFamily->get($product->family_id) ?? collect();
@@ -353,7 +358,7 @@ class ProductController extends Controller
                 : null;
 
             $imageAttributeId = $imageAttributeIdByFamily->get($product->family_id);
-            $imagePath = $imageAttributeId
+            $imagePath = $imageAttributeId && isset($viewableIds[$imageAttributeId])
                 ? ($valueByKey[$product->id.'-'.$imageAttributeId] ?? null)
                 : null;
             $product->image_url = AttributeValueFormatter::resolveStorageUrl($imagePath);
@@ -429,12 +434,14 @@ class ProductController extends Controller
             'id', 'sku', 'family_id', 'type', 'enabled', 'created_at', 'updated_at',
         ]);
 
-        $allAttributes = Attribute::with('options')->get();
+        // only the fields the user may view (Attribute Access, a work grids custom role's Field permissions)
+        $canView = fn (Attribute $attribute) => $this->attributeAccess->canViewAttribute(auth()->user(), $attribute);
+        $allAttributes = Attribute::with('options')->get()->filter($canView)->values();
 
         $attributesByFamily = FamilyAttribute::with('attribute.options')
             ->get()
             ->groupBy('family_id')
-            ->map(fn ($rows) => $rows->pluck('attribute')->filter());
+            ->map(fn ($rows) => $rows->pluck('attribute')->filter()->filter($canView));
 
         $values = ProductValue::whereIn('product_id', $products->pluck('id'))
             ->get(['product_id', 'attribute_id', 'value']);
