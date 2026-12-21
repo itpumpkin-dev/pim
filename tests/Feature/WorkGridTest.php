@@ -37,11 +37,22 @@ function workGridTick(Role $role, array $gridIds): void
     DB::table('work_grid_role_scope_views')->insert(array_map(fn ($id) => ['role_id' => $role->id, 'work_grid_view_id' => $id], $gridIds));
 }
 
+/**
+ * A custom role with one level / field mode, seeing just the given grids (Specific views):
+ * [gridId => ['access' => …, 'field_mode' => …]] — the highest level and the first field mode count.
+ */
 function workGridCustomRole(string $name, array $userIds, array $grids): WorkGridRole
 {
-    $role = WorkGridRole::create(['name' => $name]);
+    $levels = ['none' => 0, 'view' => 1, 'edit' => 2, 'manage' => 3];
+    $access = collect($grids)->pluck('access')->sortByDesc(fn ($a) => $levels[$a])->first() ?? 'none';
+    $role = WorkGridRole::create([
+        'name' => $name,
+        'access' => $access,
+        'field_mode' => collect($grids)->first()['field_mode'] ?? 'all',
+        'view_mode' => 'specific',
+    ]);
     $role->users()->sync($userIds);
-    $role->views()->sync($grids);
+    $role->visibleViews()->sync(array_keys($grids));
 
     return $role;
 }
@@ -170,14 +181,10 @@ it('saves custom roles with their members, table levels and field permissions (A
     $this->actingAs($manager)->withSession(['permissions_version' => $manager->permissions_version]);
 
     $this->put('/catalog/work-grids/permissions', ['deleted' => [], 'roles' => [
-        ['id' => null, 'name' => 'Online', 'members' => [$both->id], 'entries' => [
-            ['grid_id' => $this->grid->id, 'access' => 'edit', 'field_mode' => 'custom', 'fields' => [
-                ['attribute_id' => $this->video->id, 'view' => true, 'add' => true, 'edit' => false],
-            ]],
+        ['id' => null, 'name' => 'Online', 'members' => [$both->id], 'access' => 'edit', 'field_mode' => 'custom', 'fields' => [
+            ['attribute_id' => $this->video->id, 'view' => true, 'add' => true, 'edit' => false],
         ]],
-        ['id' => null, 'name' => 'Sale', 'members' => [$both->id, $saleOnly->id], 'entries' => [
-            ['grid_id' => $this->grid->id, 'access' => 'view', 'field_mode' => 'all'],
-        ]],
+        ['id' => null, 'name' => 'Sale', 'members' => [$both->id, $saleOnly->id], 'access' => 'view', 'field_mode' => 'all'],
     ]])->assertSessionHasNoErrors();
 
     $service = app(WorkGridService::class);
@@ -195,12 +202,13 @@ it('saves custom roles with their members, table levels and field permissions (A
     $online = collect($body['customRoles'])->firstWhere('name', 'Online');
     $sale = collect($body['customRoles'])->firstWhere('name', 'Sale');
     expect($online['members'])->toBe([$both->id])
-        ->and($online['entries'][$this->grid->id]['fields'][$this->video->id])->toBe(['view' => true, 'add' => true, 'edit' => false])
+        ->and($online)->toMatchArray(['access' => 'edit', 'field_mode' => 'custom', 'view_mode' => 'all'])
+        ->and($online['fields'][$this->video->id])->toBe(['view' => true, 'add' => true, 'edit' => false])
         ->and(collect($body['grids'])->pluck('id')->all())->toContain($this->grid->id);
 
     // rename one, delete the other
     $this->put('/catalog/work-grids/permissions', ['deleted' => [$sale['id']], 'roles' => [
-        ['id' => $online['id'], 'name' => 'Online team', 'members' => [$both->id], 'entries' => []],
+        ['id' => $online['id'], 'name' => 'Online team', 'members' => [$both->id], 'access' => 'none', 'field_mode' => 'all'],
     ]])->assertSessionHasNoErrors();
     expect(WorkGridRole::pluck('name')->all())->toBe(['Online team'])
         ->and(app(WorkGridService::class)->accessFor($both, $this->grid))->toBe('none')
@@ -270,10 +278,8 @@ it('opens the work grids page to a custom role member with no role at all', func
 
     $this->actingAs($manager)->withSession(['permissions_version' => $manager->permissions_version]);
     $this->put('/catalog/work-grids/permissions', ['deleted' => [], 'roles' => [
-        ['id' => null, 'name' => 'SR', 'members' => [$member->id], 'entries' => [
-            ['grid_id' => $this->grid->id, 'access' => 'edit', 'field_mode' => 'custom', 'fields' => [
-                ['attribute_id' => $this->video->id, 'view' => true, 'add' => true, 'edit' => true],
-            ]],
+        ['id' => null, 'name' => 'SR', 'members' => [$member->id], 'access' => 'edit', 'field_mode' => 'custom', 'fields' => [
+            ['attribute_id' => $this->video->id, 'view' => true, 'add' => true, 'edit' => true],
         ]],
     ]])->assertSessionHasNoErrors();
 
@@ -374,9 +380,9 @@ it('opens the products to custom role members, narrowed to their fields', functi
     $member = workGridUser([]);
     $viewer = workGridUser([]);
     $editRole = workGridCustomRole('SR', [$member->id], [$this->grid->id => ['access' => 'edit', 'field_mode' => 'custom']]);
-    DB::table('work_grid_field_permissions')->insert([
-        ['work_grid_role_id' => $editRole->id, 'work_grid_view_id' => $this->grid->id, 'attribute_id' => $this->video->id, 'can_view' => true, 'can_add' => true, 'can_edit' => true],
-        ['work_grid_role_id' => $editRole->id, 'work_grid_view_id' => $this->grid->id, 'attribute_id' => $this->caption->id, 'can_view' => false, 'can_add' => true, 'can_edit' => false],
+    DB::table('work_grid_role_fields')->insert([
+        ['work_grid_role_id' => $editRole->id, 'attribute_id' => $this->video->id, 'can_view' => true, 'can_add' => true, 'can_edit' => true],
+        ['work_grid_role_id' => $editRole->id, 'attribute_id' => $this->caption->id, 'can_view' => false, 'can_add' => true, 'can_edit' => false],
     ]);
     workGridCustomRole('Look', [$viewer->id], [$this->grid->id => ['access' => 'view', 'field_mode' => 'all']]);
 
@@ -548,4 +554,52 @@ it('seeds one "ALL" grid with every attribute, owned by an Administrator, and ke
     expect(WorkGridView::where('name', 'ALL')->count())->toBe(1)
         ->and(WorkGridView::where('name', 'ALL')->sole()->columnIds())
         ->toBe([...array_values(array_diff($live, [$this->caption->id])), $added->id]);
+});
+
+it('applies View permissions: All views or Specific views, for system and custom roles', function () {
+    $other = WorkGridView::create(['name' => 'Other', 'columns' => []]);
+    $viewer = workGridUser(['list_work_grids'], $viewerRole);
+    $member = workGridUser([]);
+    $manager = workGridUser(['list_work_grids', 'manage_work_grids']);
+    $custom = WorkGridRole::create(['name' => 'Online', 'access' => 'edit']);
+    $custom->users()->sync([$member->id]);
+    $this->actingAs($manager)->withSession(['permissions_version' => $manager->permissions_version]);
+
+    // the defaults: system roles on Specific views (nothing ticked), custom roles on All views
+    $body = $this->getJson('/catalog/work-grids/permissions')->assertOk()->json();
+    expect(collect($body['systemRoles'])->firstWhere('id', $viewerRole->id)['view_mode'])->toBe('specific')
+        ->and(collect($body['systemRoles'])->firstWhere('id', $viewerRole->id)['members'])->toBe([$viewer->id])
+        ->and(collect($body['customRoles'])->firstWhere('id', $custom->id))->toMatchArray(['access' => 'edit', 'view_mode' => 'all', 'views' => []])
+        // one level, in every grid it sees
+        ->and((new WorkGridService)->visibleTo($member->fresh())->pluck('access', 'id')->all())->toBe([$this->grid->id => 'edit', $other->id => 'edit']);
+
+    $version = $viewer->permissions_version;
+    $this->put('/catalog/work-grids/permissions', [
+        'deleted' => [],
+        'system' => [['role_id' => $viewerRole->id, 'view_mode' => 'all', 'grids' => [$this->grid->id]]],
+        'roles' => [[
+            'id' => $custom->id, 'name' => 'Online', 'members' => [$member->id], 'access' => 'view', 'field_mode' => 'all',
+            'view_mode' => 'specific', 'views' => [$other->id],
+        ]],
+    ])->assertSessionHasNoErrors();
+
+    // All views: every grid, one made later too; the ticks are kept for a switch back
+    $later = WorkGridView::create(['name' => 'Later', 'columns' => []]);
+    expect((new WorkGridService)->visibleTo($viewer->fresh())->pluck('id')->sort()->values()->all())->toBe([$this->grid->id, $other->id, $later->id])
+        ->and($viewer->fresh()->permissions_version)->not->toBe($version)
+        ->and(DB::table('work_grid_role_scope_views')->where('role_id', $viewerRole->id)->pluck('work_grid_view_id')->all())->toBe([$this->grid->id]);
+
+    // Specific views on a custom role: only the picked grid, at the role's level
+    $service = new WorkGridService;
+    expect($service->visibleTo($member->fresh())->pluck('access', 'id')->all())->toBe([$other->id => 'view'])
+        ->and($service->accessFor($member->fresh(), $this->grid))->toBe('none')
+        ->and(WorkGridService::customPermissionsFor($member->id))->toBe(['work_grids.list_work_grids', 'work_grids.view_products'])
+        ->and($service->customFieldsOf($member->fresh()))->toBe(['view' => [], 'edit' => [], 'add' => []]);
+
+    // back to Specific views on the system role: the kept ticks again
+    $this->put('/catalog/work-grids/permissions', [
+        'deleted' => [], 'roles' => [],
+        'system' => [['role_id' => $viewerRole->id, 'view_mode' => 'specific', 'grids' => [$this->grid->id]]],
+    ])->assertSessionHasNoErrors();
+    expect((new WorkGridService)->visibleTo($viewer->fresh())->pluck('id')->all())->toBe([$this->grid->id]);
 });

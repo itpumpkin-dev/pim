@@ -17,10 +17,13 @@ use Illuminate\Support\Facades\DB;
  * Access (Advanced permissions, Lark Base style): manage > edit > view > none.
  * - work_grids.manage_work_grids (admins) and the grid's creator manage it, always.
  * - A user in any custom role (work_grid_roles) gets their custom roles' permissions, all of them
- *   together, and nothing from the role page: a grid none of them reaches is none.
- * - Everyone else goes by the role page (system roles): list_work_grids views the grids ticked
- *   for the role in Advanced permissions, and none until one is (systemScopeFor; several roles
- *   add up); edit_work_status / edit_work_data make it Can edit, for the status / field values.
+ *   together, and nothing from the role page. A custom role has one table level and one set of
+ *   field permissions, in every grid it sees: all of them (View permissions › All views) or the
+ *   ones picked (Specific views, work_grid_role_visible_views); a grid none of them sees is none.
+ * - Everyone else goes by the role page (system roles): list_work_grids views every grid when the
+ *   role is on View permissions › All views, else (the default) only the grids ticked for it — none
+ *   until one is (systemScopeFor; several roles add up); edit_work_status / edit_work_data make it
+ *   Can edit, for the status / field values.
  * The fields the role page's Attribute Access hides stay hidden either way (the caller caps).
  *
  * Status: the one set by hand (work_grid_statuses), else worked out from the grid's columns —
@@ -35,10 +38,10 @@ class WorkGridService
     /** @var array<int, list<int>> */
     private array $customRoleIdsCache = [];
 
-    /** @var array<int, Collection<int, object>> */
-    private array $viewRowsCache = [];
+    /** @var array<int, object> custom roles by id: id, access, field_mode, view_mode, views (list<int>) */
+    private array $customRoleCache = [];
 
-    /** @var array<int, list<int>> */
+    /** @var array<int, list<int>|null> */
     private array $systemScopeCache = [];
 
     /** The grids the user can see (view level or up), each with its `access` set on it. */
@@ -95,15 +98,15 @@ class WorkGridService
             $lists = $user->hasPermission('work_grids', 'list_work_grids');
 
             return self::systemAccess(
-                $lists && in_array($view->id, $this->systemScopeOf($user), true),
+                $lists && (($scope = $this->systemScopeOf($user)) === null || in_array($view->id, $scope, true)),
                 $user->hasPermission('work_grids', 'edit_work_status') || $user->hasPermission('work_grids', 'edit_work_data'),
             );
         }
 
         $best = 'none';
-        foreach ($this->viewRows($view)->whereIn('work_grid_role_id', $custom) as $row) {
-            if ((self::LEVELS[$row->access] ?? 0) > self::LEVELS[$best]) {
-                $best = $row->access;
+        foreach ($this->customRolesOf($custom) as $role) {
+            if (self::roleSees($role, $view->id) && (self::LEVELS[$role->access] ?? 0) > self::LEVELS[$best]) {
+                $best = $role->access;
             }
         }
 
@@ -142,11 +145,10 @@ class WorkGridService
         }
 
         $out = array_fill_keys($attributeIds, $none);
-        $mine = $this->viewRows($view)->whereIn('work_grid_role_id', $customIds)
-            ->filter(fn ($row) => (self::LEVELS[$row->access] ?? 0) >= self::LEVELS['view']);
-        $ticks = DB::table('work_grid_field_permissions')
-            ->where('work_grid_view_id', $view->id)
-            ->whereIn('work_grid_role_id', $mine->where('field_mode', 'custom')->pluck('work_grid_role_id')->all() ?: [0])
+        $mine = $this->customRolesOf($customIds)
+            ->filter(fn ($role) => self::roleSees($role, $view->id) && (self::LEVELS[$role->access] ?? 0) >= self::LEVELS['view']);
+        $ticks = DB::table('work_grid_role_fields')
+            ->whereIn('work_grid_role_id', $mine->where('field_mode', 'custom')->pluck('id')->all() ?: [0])
             ->whereIn('attribute_id', $attributeIds === [] ? [0] : $attributeIds)
             ->get()
             ->groupBy('work_grid_role_id');
@@ -160,7 +162,7 @@ class WorkGridService
 
                 continue;
             }
-            foreach ($ticks->get($row->work_grid_role_id, collect()) as $tick) {
+            foreach ($ticks->get($row->id, collect()) as $tick) {
                 $id = (int) $tick->attribute_id;
                 $out[$id] = [
                     'view' => $out[$id]['view'] || (bool) $tick->can_view || ($writes && ($tick->can_add || $tick->can_edit)),
@@ -202,8 +204,8 @@ class WorkGridService
                 'access' => $view->getAttribute('access'),
                 'source' => $source,
                 'via' => $source === 'custom'
-                    ? $this->viewRows($view)->whereIn('work_grid_role_id', $customIds)->where('access', '!=', 'none')
-                        ->map(fn ($row) => $names[$row->work_grid_role_id] ?? null)->filter()->values()->all()
+                    ? $this->customRolesOf($customIds)->filter(fn ($role) => $role->access !== 'none' && self::roleSees($role, $view->id))
+                        ->map(fn ($role) => $names[$role->id] ?? null)->filter()->values()->all()
                     : [],
                 'set_status' => $this->canSetStatus($user, $view),
                 'fields_view' => $visible->count(),
@@ -224,16 +226,19 @@ class WorkGridService
      */
     public static function customPermissionsFor(int $userId): array
     {
-        $levels = DB::table('work_grid_role_user as ru')
-            ->join('work_grid_role_view as rv', 'rv.work_grid_role_id', '=', 'ru.work_grid_role_id')
+        $roles = DB::table('work_grid_role_user as ru')
+            ->join('work_grid_roles as r', 'r.id', '=', 'ru.work_grid_role_id')
             ->where('ru.user_id', $userId)
-            ->distinct()
-            ->pluck('rv.access');
-        $isMember = $levels->isNotEmpty() || DB::table('work_grid_role_user')->where('user_id', $userId)->exists();
-        if (! $isMember) {
+            ->get(['r.id', 'r.access', 'r.view_mode']);
+        if ($roles->isEmpty()) {
             return [];
         }
-        $best = $levels->map(fn ($a) => self::LEVELS[$a] ?? 0)->max() ?? 0;
+        // a level counts where the role sees a grid: any grid on All views, a picked one on Specific views
+        $anyGrid = DB::table('work_grid_views')->exists();
+        $picks = DB::table('work_grid_role_visible_views')->whereIn('work_grid_role_id', $roles->pluck('id')->all())
+            ->distinct()->pluck('work_grid_role_id')->map(fn ($id) => (int) $id)->flip();
+        $best = $roles->filter(fn ($r) => $r->view_mode === 'specific' ? isset($picks[(int) $r->id]) : $anyGrid)
+            ->map(fn ($r) => self::LEVELS[$r->access] ?? 0)->max() ?? 0;
 
         return array_values(array_filter([
             'work_grids.list_work_grids',
@@ -255,20 +260,22 @@ class WorkGridService
             return null;
         }
         $out = ['view' => [], 'edit' => [], 'add' => []];
-        $rows = DB::table('work_grid_role_view as rv')
-            ->join('work_grid_views as v', 'v.id', '=', 'rv.work_grid_view_id')
-            ->whereIn('rv.work_grid_role_id', $this->customRoleIdsOf($user))
-            ->where('rv.access', '!=', 'none')
-            ->get(['rv.work_grid_role_id', 'rv.work_grid_view_id', 'rv.access', 'rv.field_mode', 'v.columns']);
-        $ticks = DB::table('work_grid_field_permissions')
-            ->whereIn('work_grid_role_id', $this->customRoleIdsOf($user))
+        $roles = $this->customRolesOf($this->customRoleIdsOf($user))->filter(fn ($role) => $role->access !== 'none');
+        $columns = DB::table('work_grid_views')->pluck('columns', 'id')
+            ->map(fn ($c) => array_map('intval', json_decode($c ?? '[]', true) ?: []));
+        $ticks = DB::table('work_grid_role_fields')
+            ->whereIn('work_grid_role_id', $roles->pluck('id')->all() ?: [0])
             ->get()
-            ->groupBy(fn ($t) => $t->work_grid_role_id.'|'.$t->work_grid_view_id);
+            ->groupBy('work_grid_role_id');
 
-        foreach ($rows as $row) {
-            $writes = (self::LEVELS[$row->access] ?? 0) >= self::LEVELS['edit'];
-            if ($row->access === 'manage' || $row->field_mode !== 'custom') {
-                foreach (json_decode($row->columns ?? '[]', true) ?: [] as $id) {
+        foreach ($roles as $role) {
+            $seen = $columns->filter(fn ($c, $gridId) => self::roleSees($role, (int) $gridId));
+            if ($seen->isEmpty()) {
+                continue;
+            }
+            $writes = (self::LEVELS[$role->access] ?? 0) >= self::LEVELS['edit'];
+            if ($role->access === 'manage' || $role->field_mode !== 'custom') {
+                foreach ($seen->flatten() as $id) {
                     $out['view'][(int) $id] = true;
                     if ($writes) {
                         $out['edit'][(int) $id] = true;
@@ -277,7 +284,7 @@ class WorkGridService
 
                 continue;
             }
-            foreach ($ticks->get($row->work_grid_role_id.'|'.$row->work_grid_view_id, collect()) as $tick) {
+            foreach ($ticks->get($role->id, collect()) as $tick) {
                 $id = (int) $tick->attribute_id;
                 // editing / filling a field means seeing it, ticked or not
                 if ($tick->can_view || ($writes && ($tick->can_edit || $tick->can_add))) {
@@ -295,8 +302,8 @@ class WorkGridService
         return $out;
     }
 
-    /** @return list<int> the grids the user's roles open (systemScopeFor) */
-    public function systemScopeOf(User $user): array
+    /** @return list<int>|null the grids the user's roles open, null = every grid (systemScopeFor) */
+    public function systemScopeOf(User $user): ?array
     {
         if (! array_key_exists($user->id, $this->systemScopeCache)) {
             $this->systemScopeCache[$user->id] = self::systemScopeFor($user->id);
@@ -306,16 +313,20 @@ class WorkGridService
     }
 
     /**
-     * The grids the user's roles open by list_work_grids: the ones ticked for those roles in
-     * Advanced permissions, all of them together — [] until one is.
+     * The grids the user's roles open by list_work_grids (View permissions): null = every grid (a
+     * listing role on All views), else the grids ticked for the roles on Specific views, all of them
+     * together — [] until one is. A role without a settings row is on Specific views.
      *
-     * @return list<int>
+     * @return list<int>|null
      */
-    public static function systemScopeFor(int $userId): array
+    public static function systemScopeFor(int $userId): ?array
     {
         $roleIds = self::listingRoleIdsOf($userId);
         if ($roleIds === []) {
             return [];
+        }
+        if (DB::table('work_grid_system_role_settings')->whereIn('role_id', $roleIds)->where('view_mode', 'all')->exists()) {
+            return null;
         }
 
         return DB::table('work_grid_role_scope_views')->whereIn('role_id', $roleIds)->distinct()
@@ -324,8 +335,8 @@ class WorkGridService
 
     /**
      * Drops the work grids menu (work_grids.list_work_grids) of a user whose roles open no grid at
-     * all — none ticked for them in Advanced permissions — unless they manage the grids, may create
-     * one, made one, or are in a custom role.
+     * all — on Specific views with none ticked — unless they manage the grids, may create one, made
+     * one, or are in a custom role.
      *
      * @param  list<string>  $permissions
      * @return list<string>
@@ -383,11 +394,26 @@ class WorkGridService
             ->where('user_id', $user->id)->pluck('work_grid_role_id')->map(fn ($id) => (int) $id)->all();
     }
 
-    /** @return Collection<int, object> the grid's custom role rows */
-    private function viewRows(WorkGridView $view): Collection
+    /** @return Collection<int, object> the custom roles (id, access, field_mode, view_mode, views), loaded once */
+    private function customRolesOf(array $roleIds): Collection
     {
-        return $this->viewRowsCache[$view->id] ??= DB::table('work_grid_role_view')
-            ->where('work_grid_view_id', $view->id)->get(['work_grid_role_id', 'access', 'field_mode']);
+        $missing = array_values(array_diff($roleIds, array_keys($this->customRoleCache)));
+        if ($missing !== []) {
+            $views = DB::table('work_grid_role_visible_views')->whereIn('work_grid_role_id', $missing)->get()->groupBy('work_grid_role_id');
+            foreach (DB::table('work_grid_roles')->whereIn('id', $missing)->get(['id', 'access', 'field_mode', 'view_mode']) as $role) {
+                $role->id = (int) $role->id;
+                $role->views = $views->get($role->id, collect())->pluck('work_grid_view_id')->map(fn ($id) => (int) $id)->all();
+                $this->customRoleCache[$role->id] = $role;
+            }
+        }
+
+        return collect($roleIds)->map(fn ($id) => $this->customRoleCache[$id] ?? null)->filter()->values();
+    }
+
+    /** View permissions: every grid on All views, the picked ones on Specific views */
+    private static function roleSees(object $role, int $gridId): bool
+    {
+        return $role->view_mode !== 'specific' || in_array($gridId, $role->views, true);
     }
 
     /**

@@ -7,11 +7,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
  * A custom role of the work grids' Advanced permissions (Lark Base style): its members, user by
- * user, and per grid a table level and field permissions. See WorkGridService.
+ * user, one table level (access), its field permissions (field_mode, work_grid_role_fields) and
+ * the grids it sees (view_mode, visibleViews). See WorkGridService.
  */
 class WorkGridRole extends Model
 {
-    protected $fillable = ['name', 'position', 'created_by'];
+    protected $fillable = ['name', 'position', 'created_by', 'view_mode', 'access', 'field_mode'];
 
     protected $casts = ['position' => 'integer'];
 
@@ -20,8 +21,9 @@ class WorkGridRole extends Model
         return $this->belongsToMany(User::class, 'work_grid_role_user');
     }
 
-    public function views(): BelongsToMany
+    /** View permissions › Specific views: the grids (views) the role sees; unused with view_mode 'all' */
+    public function visibleViews(): BelongsToMany
     {
-        return $this->belongsToMany(WorkGridView::class, 'work_grid_role_view')->withPivot('access', 'field_mode');
+        return $this->belongsToMany(WorkGridView::class, 'work_grid_role_visible_views');
     }
 }

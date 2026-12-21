@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
  * A "ตารางงานแผนก" grid view: its attribute columns, and the custom roles of Advanced
@@ -21,11 +20,6 @@ class WorkGridView extends Model
         'columns' => 'array',
         'position' => 'integer',
     ];
-
-    public function customRoles(): BelongsToMany
-    {
-        return $this->belongsToMany(WorkGridRole::class, 'work_grid_role_view')->withPivot('access', 'field_mode');
-    }
 
     /** @return list<int> */
     public function columnIds(): array
