@@ -16,6 +16,7 @@ use App\Models\TikTokAttribute;
 use App\Models\TikTokAttributeMapping;
 use App\Models\TikTokCategory;
 use App\Services\Marketplace\Listings\Details\MarketplaceListingDetailService;
+use App\Services\Marketplace\Listings\ListingBindingStatus;
 use App\Services\Marketplace\Listings\ListingPayloadPreview;
 use App\Services\Marketplace\Listings\MarketplaceListingFetcherResolver;
 use Illuminate\Http\JsonResponse;
@@ -84,9 +85,6 @@ class MarketplaceListingAttributeController extends Controller
             'video' => 'video.id',
         ],
     ];
-
-    /** LazadaAttributeMappingController::MAPPABLE_INPUT_TYPES */
-    private const LAZADA_MAPPABLE = ['text', 'numeric', 'richText', 'date', 'img', 'singleSelect', 'multiSelect', 'enumInput', 'multiEnumInput'];
 
     private const FIELD_LABELS = [
         'name' => 'ชื่อสินค้า',
@@ -191,7 +189,9 @@ class MarketplaceListingAttributeController extends Controller
                 'type' => $typeLabel,
                 'mandatory' => (bool) $row['mandatory'],
                 // false: a type the platform's mapping endpoint refuses (Lazada: e.g. a package field)
-                'mappable' => $platform !== 'lazada' || in_array((string) $row['input_type'], self::LAZADA_MAPPABLE, true),
+                'mappable' => $platform !== 'lazada' || in_array((string) $row['input_type'], ListingBindingStatus::LAZADA_MAPPABLE, true),
+                // filled by a push from its fixed fields (payload fields), not from an attribute mapping
+                'fixed' => in_array($key, ListingBindingStatus::FIXED_ATTRIBUTES[$platform], true),
                 'select' => $select,
                 'multi' => $multi,
                 // the PIM attribute types the platform's mapping endpoint accepts here (null: any)

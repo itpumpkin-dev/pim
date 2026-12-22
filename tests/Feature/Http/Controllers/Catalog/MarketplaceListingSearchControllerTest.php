@@ -1,6 +1,13 @@
 <?php
 
 use App\Http\Controllers\Catalog\MarketplaceListingSearchController;
+use App\Models\Attribute;
+use App\Models\Brand;
+use App\Models\Category;
+use App\Models\LazadaAttribute;
+use App\Models\LazadaAttributeMapping;
+use App\Models\LazadaBrand;
+use App\Models\LazadaCategory;
 use App\Models\MarketplaceListing;
 use App\Models\MarketplaceListingComponent;
 use App\Models\MarketplaceListingDetail;
@@ -150,4 +157,56 @@ test('the route needs the marketplace list permission', function () {
 
     expect($route->uri())->toBe('catalog/marketplace/listing-search')
         ->and($route->gatherMiddleware())->toContain('permission:marketplace,list_marketplace');
+});
+
+test('each row says whether what "จัดการ" binds is all in place, and what is missing', function () {
+    LazadaCategory::updateOrCreate(['id' => 12131], ['name' => 'Grinders', 'is_leaf' => true]);
+    LazadaBrand::updateOrCreate(['id' => 930], ['name' => 'Bosch']);
+    LazadaAttribute::updateOrCreate(['name' => 'mls_power'], ['label' => 'Power', 'input_type' => 'singleSelect', 'attribute_type' => 'normal']);
+    LazadaAttribute::updateOrCreate(['name' => 'price'], ['label' => 'Price', 'input_type' => 'numeric', 'attribute_type' => 'sku']);
+    DB::table('lazada_category_attributes')->where('category_id', 12131)->delete();
+    DB::table('lazada_category_attributes')->insert([
+        // price is sent from the fixed price field: never "missing"
+        ['category_id' => 12131, 'lazada_attribute_name' => 'price', 'mandatory' => true, 'created_at' => now(), 'updated_at' => now()],
+        ['category_id' => 12131, 'lazada_attribute_name' => 'mls_power', 'mandatory' => true, 'created_at' => now(), 'updated_at' => now()],
+    ]);
+    $lazada = mlsrShop('Lazada');
+    $product = Product::create(['sku' => 'MLS-B-'.uniqid(), 'type' => 'simple', 'enabled' => true]);
+    $detail = fn (MarketplaceListing $l, array $attrs = []) => MarketplaceListingDetail::create(array_merge([
+        'sales_platform_shop_id' => $lazada->id, 'platform' => 'lazada', 'item_id' => $l->item_id,
+        'category_id' => '12131', 'brand_name' => 'bosch', 'fetched_at' => now(),
+    ], $attrs));
+
+    $bare = mlsrListing($lazada, ['seller_sku' => 'MLS-BIND']);
+    $detail($bare);
+    $notFetched = mlsrListing($lazada, ['seller_sku' => 'MLS-BIND', 'product_id' => $product->id]);
+    $noBrand = mlsrListing($lazada, ['seller_sku' => 'MLS-BIND', 'product_id' => $product->id]);
+    $detail($noBrand, ['brand_name' => 'No Brand']);
+    $woo = mlsrListing(mlsrShop('WooCommerce'), ['seller_sku' => 'MLS-BIND', 'product_id' => $product->id]);
+
+    $status = fn () => collect(mlsrProps($this->user, 'mls-bind')['results']['rows'])->pluck('binding', 'id');
+
+    expect($status()[$bare->id])->toBe(['state' => 'incomplete', 'missing' => ['สินค้า PIM', 'หมวดหมู่', 'แบรนด์', 'แอตทริบิวต์บังคับ 1 รายการ']])
+        ->and($status()[$notFetched->id]['state'])->toBe('unknown')
+        ->and($status()[$noBrand->id]['missing'])->toBe(['หมวดหมู่', 'แอตทริบิวต์บังคับ 1 รายการ'])
+        // WooCommerce binds the rest per site: only the product link counts
+        ->and($status()[$woo->id])->toBe(['state' => 'complete', 'missing' => []]);
+
+    // bind everything
+    Category::create(['code' => 'MLS-C-'.uniqid(), 'name' => 'เครื่องเจียร', 'slug' => 'mls-'.uniqid(), 'is_active' => true, 'lazada_category_id' => 12131]);
+    Brand::create(['code' => 'MLS-BR-'.uniqid(), 'name' => 'Bosch', 'lazada_brand_id' => 930]);
+    $power = Attribute::create(['code' => 'mls_power_'.uniqid(), 'name' => 'กำลังไฟ', 'type' => 'select']);
+    LazadaAttributeMapping::create(['attribute_id' => $power->id, 'target_field' => 'lazada_attribute', 'lazada_attribute_name' => 'mls_power', 'sort_order' => 0]);
+    $bare->update(['product_id' => $product->id]);
+
+    expect($status()[$bare->id])->toBe(['state' => 'complete', 'missing' => []])
+        ->and($status()[$noBrand->id])->toBe(['state' => 'complete', 'missing' => []]);
+
+    // a category whose attributes were never synced is not complete
+    $other = mlsrListing($lazada, ['seller_sku' => 'MLS-BIND', 'product_id' => $product->id]);
+    LazadaCategory::updateOrCreate(['id' => 12132], ['name' => 'Saws', 'is_leaf' => true]);
+    DB::table('lazada_category_attributes')->where('category_id', 12132)->delete();
+    Category::create(['code' => 'MLS-C2-'.uniqid(), 'name' => 'เลื่อย', 'slug' => 'mls-'.uniqid(), 'is_active' => true, 'lazada_category_id' => 12132]);
+    $detail($other, ['category_id' => '12132']);
+    expect($status()[$other->id]['missing'])->toBe(['แอตทริบิวต์ (ยังไม่ได้ซิงค์ของหมวดหมู่นี้)']);
 });

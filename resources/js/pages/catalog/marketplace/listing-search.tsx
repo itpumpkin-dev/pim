@@ -7,13 +7,16 @@ import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/action-settings.js';
+import '@ui5/webcomponents-icons/dist/alert.js';
+import '@ui5/webcomponents-icons/dist/question-mark.js';
 import '@ui5/webcomponents-icons/dist/search.js';
+import '@ui5/webcomponents-icons/dist/sys-enter-2.js';
 import { Button, Input, Label, ObjectStatus } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ListingMappingDialog } from './listing-mapping-dialog';
-import { type Platform, PlatformBadge } from './listing-sync-ui';
+import { PlatformBadge, type Platform } from './listing-sync-ui';
 import { Body, Caption } from './marketplace-ui';
 import pm from './product-matching.module.css';
 
@@ -32,9 +35,17 @@ interface Row {
     is_active: boolean;
     price: string | null;
     quantity: number | null;
+    /** whether what the "จัดการ" dialog binds is all in place (ListingBindingStatus) */
+    binding: { state: 'complete' | 'incomplete' | 'unknown'; missing: string[] };
     /** null: the item's detail was never fetched — category / brand unknown */
     detail: { category: string | null; category_id: string | null; brand: string | null } | null;
 }
+
+const BINDING: Record<Row['binding']['state'], { icon: string; label: string; color: string }> = {
+    complete: { icon: 'sys-enter-2', label: 'ผูกครบแล้ว', color: 'var(--sapPositiveElementColor)' },
+    incomplete: { icon: 'alert', label: 'ยังผูกไม่ครบ', color: 'var(--sapCriticalElementColor)' },
+    unknown: { icon: 'question-mark', label: 'ยังไม่รู้', color: 'var(--sapNeutralElementColor)' },
+};
 
 interface Props {
     q: string;
@@ -85,6 +96,30 @@ export default function ListingSearch({ q, hasShops, results }: Props) {
     };
 
     const columns: FioriResponsiveColumn<Row>[] = [
+        {
+            key: 'binding',
+            header: 'สถานะ',
+            priority: 'always',
+            minWidth: 64,
+            render: (row) => {
+                const b = BINDING[row.binding.state];
+                const tip = row.binding.state === 'complete' ? b.label : `${b.label}: ${row.binding.missing.join(', ')}`;
+                return (
+                    <Button
+                        design="Transparent"
+                        icon={b.icon}
+                        tooltip={`${tip} — คลิกเพื่อจัดการ`}
+                        accessibleName={tip}
+                        // the Transparent button draws its icon in its text color
+                        style={{ '--sapButton_Lite_TextColor': b.color, '--sapButton_Hover_TextColor': b.color } as CSSProperties}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setManaging(row);
+                        }}
+                    />
+                );
+            },
+        },
         {
             key: 'image',
             header: 'รูปภาพสินค้า',

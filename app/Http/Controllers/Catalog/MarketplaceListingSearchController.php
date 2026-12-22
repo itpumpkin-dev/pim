@@ -6,6 +6,7 @@ use App\Http\Controllers\Catalog\Concerns\ListsMarketplaceListingShops;
 use App\Http\Controllers\Controller;
 use App\Models\MarketplaceListing;
 use App\Models\MarketplaceListingDetail;
+use App\Services\Marketplace\Listings\ListingBindingStatus;
 use App\Services\Marketplace\Listings\MarketplaceListingFetcherResolver;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -27,6 +28,8 @@ class MarketplaceListingSearchController extends Controller
 
     /** more than this is not one product any more — the page says the list was cut */
     public const LIMIT = 500;
+
+    public function __construct(private readonly ListingBindingStatus $bindingStatus) {}
 
     public function index(Request $request): Response
     {
@@ -74,13 +77,19 @@ class MarketplaceListingSearchController extends Controller
         $details = MarketplaceListingDetail::query()
             ->whereIn('sales_platform_shop_id', $listings->pluck('sales_platform_shop_id')->unique()->values())
             ->whereIn('item_id', $listings->pluck('item_id')->unique()->values())
-            ->get(['sales_platform_shop_id', 'item_id', 'brand_name', 'category_id', 'category_name', 'fetched_at'])
+            ->get(['sales_platform_shop_id', 'item_id', 'brand_id', 'brand_name', 'category_id', 'category_name', 'fetched_at'])
             ->keyBy(fn (MarketplaceListingDetail $d) => $d->sales_platform_shop_id.':'.$d->item_id);
 
-        $rows = $listings
-            ->map(function (MarketplaceListing $l) use ($details) {
-                $detail = $details->get($l->sales_platform_shop_id.':'.$l->item_id);
-                $platform = ($l->shop ? MarketplaceListingFetcherResolver::platformKey($l->shop) : null) ?? $l->platform;
+        $entries = $listings->map(fn (MarketplaceListing $l) => [
+            'listing' => $l,
+            'platform' => ($l->shop ? MarketplaceListingFetcherResolver::platformKey($l->shop) : null) ?? (string) $l->platform,
+            'detail' => $details->get($l->sales_platform_shop_id.':'.$l->item_id),
+        ])->values()->all();
+        $binding = $this->bindingStatus->forListings($entries);
+
+        $rows = collect($entries)
+            ->map(function (array $entry) use ($binding) {
+                ['listing' => $l, 'platform' => $platform, 'detail' => $detail] = $entry;
 
                 return [
                     'id' => $l->id,
@@ -96,6 +105,8 @@ class MarketplaceListingSearchController extends Controller
                     'is_active' => (bool) $l->is_active,
                     'price' => $l->price,
                     'quantity' => $l->quantity,
+                    // what the "จัดการ" dialog binds: all in place, or what is still missing
+                    'binding' => $binding[$l->id],
                     // null: the item's detail was never fetched, so its category / brand are not known yet
                     'detail' => $detail ? [
                         'category' => $detail->category_name,

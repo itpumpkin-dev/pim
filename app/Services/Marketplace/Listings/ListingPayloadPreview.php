@@ -52,12 +52,17 @@ class ListingPayloadPreview
             'woocommerce' => WooCommerceProductSyncService::forShop($listing->shop),
             default => throw new RuntimeException("ยังไม่รองรับแพลตฟอร์ม {$platform}"),
         };
-        ['payload' => $payload, 'problems' => $problems] = $service->previewPayload($product, $listing->shop);
+        try {
+            ['payload' => $payload, 'problems' => $problems] = $service->previewPayload($product, $listing->shop);
+        } catch (RuntimeException $e) {
+            // what stops the payload being built at all (no platform category, …), in Thai
+            throw new RuntimeException(PushProblemTranslator::th($e->getMessage()), 0, $e);
+        }
 
         return [
             'product' => ['id' => $product->id, 'sku' => $product->sku],
             'category_source' => $categorySource,
-            'problems' => $problems,
+            'problems' => array_map(PushProblemTranslator::th(...), $problems),
             'payload' => $payload,
         ];
     }

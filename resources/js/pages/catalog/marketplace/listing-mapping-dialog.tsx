@@ -281,7 +281,9 @@ export function ListingMappingDialog({
         const category = categoryProblem(data);
         if (category) list.push({ type: 'Critical', group: PART_LABEL.category, title: category });
         const brand = brandProblem(data);
-        if (brand) list.push({ type: 'Critical', group: PART_LABEL.brand, title: brand });
+        // No Brand: nothing to bind, not a problem
+        if (brand)
+            list.push({ type: !data.brand.synced && isNoBrand(data.brand.name) ? 'Information' : 'Critical', group: PART_LABEL.brand, title: brand });
         if (!data.product.can_edit) {
             list.push({
                 type: 'Information',

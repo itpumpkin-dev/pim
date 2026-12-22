@@ -41,6 +41,8 @@ interface PlatformAttribute {
     mandatory: boolean;
     /** false: the platform takes no PIM value here */
     mappable: boolean;
+    /** filled by a push from a fixed field (ฟิลด์หลัก), not from a mapping */
+    fixed: boolean;
     select: boolean;
     multi: boolean;
     /** the PIM attribute types the platform takes here; null: any */
@@ -239,7 +241,7 @@ export const ListingAttributeMapping = forwardRef<
                 list.push({ type: 'Critical', group: ATTRIBUTE_GROUP, title: 'ยังไม่ได้ซิงค์แอตทริบิวต์ของหมวดหมู่นี้' });
             }
             // a mandatory one sent anyway (from a payload field, e.g. Lazada's name / price) is not missing
-            const unmapped = attributes.filter((a) => a.mandatory && a.mappable && !a.mapped && !a.value);
+            const unmapped = attributes.filter((a) => a.mandatory && a.mappable && !a.fixed && !a.mapped && !a.value);
             if (unmapped.length > 0) {
                 list.push({
                     type: 'Critical',
@@ -587,10 +589,12 @@ export const ListingAttributeMapping = forwardRef<
                                                         )}
                                                     </span>
                                                 ) : (
-                                                    <Text className={styles.muted}>{a.mappable ? 'ยังไม่ได้ผูก' : 'ผูกกับ PIM ไม่ได้'}</Text>
+                                                    <Text className={styles.muted}>
+                                                        {a.fixed ? 'ส่งจากฟิลด์หลัก' : a.mappable ? 'ยังไม่ได้ผูก' : 'ผูกกับ PIM ไม่ได้'}
+                                                    </Text>
                                                 )}
                                             </div>
-                                            {canEdit && (a.mappable || current) && (
+                                            {canEdit && ((a.mappable && !a.fixed) || current) && (
                                                 <Button
                                                     design="Transparent"
                                                     icon={current ? 'edit' : 'add'}
