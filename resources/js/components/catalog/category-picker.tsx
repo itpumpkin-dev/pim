@@ -22,10 +22,13 @@ export function CategoryPicker({
     value,
     onChange,
     placeholder,
+    searchUrl = '/catalog/categories/search',
 }: {
     value: CategoryOption | null;
     onChange: (next: CategoryOption | null) => void;
     placeholder?: string;
+    /** where the options are searched (?q=) — a page whose users may lack the default's permission passes its own */
+    searchUrl?: string;
 }) {
     const [query, setQuery] = useState(value?.name ?? '');
     const [results, setResults] = useState<CategoryOption[]>([]);
@@ -41,14 +44,14 @@ export function CategoryPicker({
         const timer = setTimeout(() => {
             const params = new URLSearchParams({ q: query });
 
-            fetch(`/catalog/categories/search?${params.toString()}`, { headers: { Accept: 'application/json' } })
+            fetch(`${searchUrl}?${params.toString()}`, { headers: { Accept: 'application/json' } })
                 .then((res) => (res.ok ? res.json() : { data: [] }))
                 .then((body: { data: CategoryOption[] }) => setResults(body.data))
                 .finally(() => setLoading(false));
         }, 300);
 
         return () => clearTimeout(timer);
-    }, [query]);
+    }, [query, searchUrl]);
 
     // keep the selected option in the item list so the ComboBox can show it as selected
     const items = value && !results.some((r) => r.id === value.id) ? [value, ...results] : results;

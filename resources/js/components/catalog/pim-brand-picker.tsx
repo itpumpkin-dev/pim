@@ -27,11 +27,14 @@ export function PimBrandPicker({
     value,
     onChange,
     placeholder,
+    searchUrl = '/catalog/brands/search-pim',
     disabled,
 }: {
     value: PimBrandOption | null;
     onChange: (next: PimBrandOption | null) => void;
     placeholder?: string;
+    /** where the options are searched (?q=) — a page whose users may lack the default's permission passes its own */
+    searchUrl?: string;
     disabled?: boolean;
 }) {
     const [active, setActive] = useState(false);
@@ -46,7 +49,7 @@ export function PimBrandPicker({
         const timer = setTimeout(() => {
             const params = new URLSearchParams({ q: query });
 
-            fetch(`/catalog/brands/search-pim?${params.toString()}`, { headers: { Accept: 'application/json' } })
+            fetch(`${searchUrl}?${params.toString()}`, { headers: { Accept: 'application/json' } })
                 .then((res) => (res.ok ? res.json() : { data: [] }))
                 .then((body: { data: PimBrandOption[] }) => setResults(body.data))
                 .finally(() => setLoading(false));

@@ -28,7 +28,7 @@ test('listing products no longer opens the marketplace pages or the management h
 
     $this->get('/catalog/products')->assertOk();
     foreach (['/catalog/marketplace', '/catalog/marketplace/product-master', '/catalog/marketplace/product-matching',
-        '/catalog/marketplace/product-mapping', '/catalog/marketplace/listing-sync', '/catalog/marketplace/push-history',
+        '/catalog/marketplace/product-mapping', '/catalog/marketplace/listing-sync', '/catalog/marketplace/push-history', '/catalog/marketplace/listing-search',
         '/catalog/marketplace/export', '/catalog/management'] as $url) {
         $this->get($url)->assertForbidden();
     }
@@ -39,6 +39,7 @@ test('the marketplace permission opens the marketplace pages without the product
 
     $this->get('/catalog/marketplace/product-master')->assertOk();
     $this->get('/catalog/marketplace/push-history')->assertOk();
+    $this->get('/catalog/marketplace/listing-search?q=ANY')->assertOk();
     $this->get('/catalog/products')->assertForbidden();
     $this->get('/catalog/management')->assertForbidden();
 });

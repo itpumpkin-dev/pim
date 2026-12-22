@@ -21,6 +21,9 @@ use App\Http\Controllers\Catalog\LazadaMasterProductsController;
 use App\Http\Controllers\Catalog\ListingImportController;
 use App\Http\Controllers\Catalog\MarketplaceAttributeMappingController;
 use App\Http\Controllers\Catalog\MarketplaceExportController;
+use App\Http\Controllers\Catalog\MarketplaceListingAttributeController;
+use App\Http\Controllers\Catalog\MarketplaceListingMappingController;
+use App\Http\Controllers\Catalog\MarketplaceListingSearchController;
 use App\Http\Controllers\Catalog\MarketplaceListingSyncController;
 use App\Http\Controllers\Catalog\MarketplaceProductMappingController;
 use App\Http\Controllers\Catalog\MarketplaceProductMasterController;
@@ -258,6 +261,19 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::get('marketplace/listing-sync', [MarketplaceListingSyncController::class, 'index'])->name('marketplace.listingSync')->middleware('permission:marketplace,list_marketplace');
     Route::get('marketplace/listing-sync/history', [MarketplaceListingSyncController::class, 'history'])->name('marketplace.listingSync.history')->middleware('permission:marketplace,list_marketplace');
     // ประวัติการแชร์สินค้า (push / ปิดการขาย / ลบ) ไปมาร์เก็ตเพลส — ProductMarketplaceSyncJob ทุกแถว (อ่านอย่างเดียว)
+    // "ค้นหารายการสินค้ามาร์เกตเพลส": one product number → its listings on every shop
+    Route::get('marketplace/listing-search', [MarketplaceListingSearchController::class, 'index'])->name('marketplace.listingSearch')->middleware('permission:marketplace,list_marketplace');
+    // its "จัดการ" dialog: the listing's marketplace category / brand ↔ the PIM ones bound to them — saving
+    // also needs the platform's edit_category_mapping_* / edit_brand_mapping_* (checked in the controller)
+    Route::get('marketplace/listing-search/listings/{listing}/mapping', [MarketplaceListingMappingController::class, 'show'])->name('marketplace.listingSearch.mapping')->middleware('permission:marketplace,list_marketplace');
+    Route::put('marketplace/listing-search/listings/{listing}/mapping/product', [MarketplaceListingMappingController::class, 'updateProduct'])->name('marketplace.listingSearch.mapping.product')->middleware('permission:products,edit_products');
+    Route::put('marketplace/listing-search/listings/{listing}/mapping/category', [MarketplaceListingMappingController::class, 'updateCategory'])->name('marketplace.listingSearch.mapping.category')->middleware('permission:marketplace,list_marketplace');
+    Route::put('marketplace/listing-search/listings/{listing}/mapping/brand', [MarketplaceListingMappingController::class, 'updateBrand'])->name('marketplace.listingSearch.mapping.brand')->middleware('permission:marketplace,list_marketplace');
+    // the dialog's PIM category / brand pickers (the same search as categories/search and brands/search-pim)
+    Route::get('marketplace/listing-search/pim-categories', [CategoryController::class, 'searchCategories'])->name('marketplace.listingSearch.pimCategories')->middleware('permission:marketplace,list_marketplace');
+    Route::get('marketplace/listing-search/listings/{listing}/attributes', [MarketplaceListingAttributeController::class, 'show'])->name('marketplace.listingSearch.attributes')->middleware('permission:marketplace,list_marketplace');
+    Route::get('marketplace/listing-search/pim-attributes', [ShopeeAttributeMappingController::class, 'listAllPimAttributes'])->name('marketplace.listingSearch.pimAttributes')->middleware('permission:marketplace,list_marketplace');
+    Route::get('marketplace/listing-search/pim-brands', [BrandController::class, 'searchPimBrands'])->name('marketplace.listingSearch.pimBrands')->middleware('permission:marketplace,list_marketplace');
     Route::get('marketplace/push-history', [MarketplacePushHistoryController::class, 'index'])->name('marketplace.pushHistory')->middleware('permission:marketplace,list_marketplace');
     // "Export สินค้า" — a shop's live products as the platform's own export file (WooCommerce first)
     Route::get('marketplace/export', [MarketplaceExportController::class, 'index'])->name('marketplace.export')->middleware('permission:marketplace,list_marketplace');

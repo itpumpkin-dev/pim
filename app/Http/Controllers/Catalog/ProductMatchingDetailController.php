@@ -10,15 +10,12 @@ use App\Services\Catalog\AttributeValueFormatter;
 use App\Services\Catalog\LocaleFallback;
 use App\Services\Catalog\ProductNameLookup;
 use App\Services\Lazada\LazadaClient;
-use App\Services\Lazada\LazadaProductSyncService;
 use App\Services\Marketplace\Listings\Details\MarketplaceListingDetailService;
 use App\Services\Marketplace\Listings\Details\MarketplaceListingPostmanExport;
+use App\Services\Marketplace\Listings\ListingPayloadPreview;
 use App\Services\Marketplace\Listings\MarketplaceListingFetcherResolver;
 use App\Services\Shopee\ShopeeClient;
-use App\Services\Shopee\ShopeeProductSyncService;
 use App\Services\TikTok\TikTokClient;
-use App\Services\TikTok\TikTokProductSyncService;
-use App\Services\WooCommerce\WooCommerceProductSyncService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -142,34 +139,13 @@ class ProductMatchingDetailController extends Controller
     public function rawPushPayload(Request $request, MarketplaceListing $listing): JsonResponse
     {
         $this->authorizeShop($request, $listing);
-        $platform = MarketplaceListingFetcherResolver::platformKey($listing->shop) ?? $listing->platform;
-        $product = $listing->product;
-        if (! $product) {
+        if (! $listing->product) {
             return response()->json(['message' => 'รายการนี้ยังไม่ได้จับคู่กับสินค้าใน PIM — จับคู่ก่อนจึงจะดู Payload ได้'], 422);
-        }
-        // a variant goes out with its parent
-        $product = $product->parent ?? $product;
-
-        // no platform category in PIM yet (neither on the product nor through its categories): use
-        // the one the item has on the platform — on this in-memory copy only, never saved
-        $categorySource = 'pim';
-        $listingCategory = $listing->detail?->category_id;
-        if ($platform !== 'woocommerce' && ! $product->{"{$platform}_category_id"} && $listingCategory
-            && ! $product->categories()->whereNotNull("{$platform}_category_id")->exists()) {
-            $product->{"{$platform}_category_id"} = (int) $listingCategory;
-            $categorySource = 'listing';
         }
 
         try {
-            $service = match ($platform) {
-                'lazada' => LazadaProductSyncService::forShop($listing->shop),
-                'shopee' => ShopeeProductSyncService::forShop($listing->shop),
-                'tiktok' => TikTokProductSyncService::forShop($listing->shop),
-                'woocommerce' => WooCommerceProductSyncService::forShop($listing->shop),
-                default => throw new RuntimeException("ยังไม่รองรับแพลตฟอร์ม {$platform}"),
-            };
             // what is still missing (name, price, brand, a mandatory attribute, …) is listed, not fatal
-            ['payload' => $payload, 'problems' => $problems] = $service->previewPayload($product, $listing->shop);
+            $result = app(ListingPayloadPreview::class)->preview($listing);
         } catch (Throwable $e) {
             report($e);
 
@@ -177,12 +153,12 @@ class ProductMatchingDetailController extends Controller
         }
 
         return response()->json([
-            'product' => ['id' => $product->id, 'sku' => $product->sku],
+            'product' => $result['product'],
             // 'listing': the category came from the platform item, PIM has none set yet
-            'category_source' => $categorySource,
+            'category_source' => $result['category_source'],
             // what a push would still stop on
-            'problems' => $problems,
-            'payload' => $this->redact($payload),
+            'problems' => $result['problems'],
+            'payload' => $this->redact($result['payload']),
         ]);
     }
 

@@ -66,12 +66,13 @@ const SOURCE_FILTERS: { value: SourceFilter; label: string }[] = [
  * ดู ShopeeAttributeMappingController::listAllPimAttributes()'s docblock)
  * แล้วกรองด้วยคำค้นหา/แหล่งที่มาแบบ client-side ทั้งหมด ไม่ยิง request ซ้ำ
  */
-function PimAttributeBrowserDialog({
+export function PimAttributeBrowserDialog({
     open,
     onClose,
     onSelect,
     typeFilter,
     selectedId = null,
+    listUrl = '/catalog/attributes/list-all-pim',
 }: {
     open: boolean;
     onClose: () => void;
@@ -79,6 +80,8 @@ function PimAttributeBrowserDialog({
     typeFilter?: string[];
     /** attribute ที่เลือกอยู่ตอนนี้ — มีเครื่องหมาย ✓ ในรายการ */
     selectedId?: number | null;
+    /** endpoint ของรายการ (listAllPimAttributes()) — หน้าที่ไม่มีสิทธิ์ attributes.edit_attributes ใช้ route ของตัวเอง */
+    listUrl?: string;
 }) {
     const [loading, setLoading] = useState(false);
     const [attributes, setAttributes] = useState<PimAttributeRow[]>([]);
@@ -94,12 +97,12 @@ function PimAttributeBrowserDialog({
             params.set('type', typeFilter.join(','));
         }
 
-        fetch(`/catalog/attributes/list-all-pim?${params.toString()}`, { headers: { Accept: 'application/json' } })
+        fetch(`${listUrl}?${params.toString()}`, { headers: { Accept: 'application/json' } })
             .then((res) => (res.ok ? res.json() : { data: [] }))
             .then((body: { data: PimAttributeRow[] }) => setAttributes(body.data))
             .finally(() => setLoading(false));
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [open, typeFilter?.join(',')]);
+    }, [open, typeFilter?.join(','), listUrl]);
 
     // เคลียร์ตัวกรองทุกครั้งที่ปิด ไม่งั้นเปิดใหม่รอบหน้าจะเห็นตัวกรองเดิมค้าง
     // อยู่โดยไม่ได้ตั้งใจ
@@ -207,6 +210,7 @@ export function PimAttributePicker({
     placeholder,
     disabled,
     typeFilter,
+    listUrl,
 }: {
     value: PimAttributeOption | null;
     onChange: (next: PimAttributeOption | null) => void;
@@ -216,6 +220,8 @@ export function PimAttributePicker({
     // สำหรับ Lazada `img`-type attribute — ดู LazadaAttributeMappingController's
     // update() ที่บังคับเงื่อนไขเดียวกันฝั่ง backend) ไม่ระบุ = ทุก type
     typeFilter?: string[];
+    /** ดู PimAttributeBrowserDialog's listUrl */
+    listUrl?: string;
 }) {
     const [browserOpen, setBrowserOpen] = useState(false);
 
@@ -248,6 +254,7 @@ export function PimAttributePicker({
                 onSelect={onChange}
                 typeFilter={typeFilter}
                 selectedId={value?.id ?? null}
+                listUrl={listUrl}
             />
         </div>
     );

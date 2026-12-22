@@ -73,7 +73,7 @@ function useProductSearch() {
     return { results, loading, setQuery };
 }
 
-function ProductSearch({
+export function ProductSearch({
     value,
     onChange,
     placeholder,

@@ -5,8 +5,8 @@ namespace App\Http\Controllers\Catalog;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\MarketplaceListing;
-use App\Models\MarketplaceListingComponent;
 use App\Models\Product;
+use App\Services\Marketplace\Listings\ListingLinker;
 use App\Services\Marketplace\Listings\ListingMatchSuggester;
 use App\Services\Marketplace\Listings\ListingScoreSuggester;
 use Illuminate\Http\RedirectResponse;
@@ -19,17 +19,16 @@ use Illuminate\Support\Facades\DB;
  *
  * Every action requires products.edit_products (route middleware) and that
  * the user can access the listing's shop (403 otherwise), and writes one
- * AuditLog row per changed listing (MarketplaceListing itself isn't
- * Auditable — the sync touches thousands of rows).
- *
- * Unlink resets match_method to NULL, so the next sync may auto-match the
- * listing again by exact SKU; to keep a listing out of matching, ignore it.
+ * AuditLog row per changed listing. Linking / unlinking: ListingLinker.
  */
 class ProductMatchingActionsController extends Controller
 {
     private const MAX_QTY = 9999;
 
-    public function __construct(private readonly ListingMatchSuggester $suggester) {}
+    public function __construct(
+        private readonly ListingMatchSuggester $suggester,
+        private readonly ListingLinker $linker,
+    ) {}
 
     public function link(Request $request, MarketplaceListing $listing): RedirectResponse
     {
@@ -151,20 +150,7 @@ class ProductMatchingActionsController extends Controller
     public function unlink(Request $request, MarketplaceListing $listing): RedirectResponse
     {
         $this->authorizeShop($request, $listing);
-        $before = $this->snapshot($listing);
-
-        DB::transaction(function () use ($listing) {
-            $listing->components()->delete();
-            $listing->forceFill([
-                'product_id' => null,
-                'pack_quantity' => null,
-                'match_method' => null,
-                'matched_at' => null,
-                'matched_by' => null,
-            ])->save();
-        });
-
-        AuditLog::record('marketplace_listing_unlinked', $listing, $before, $this->snapshot($listing->fresh()));
+        $this->linker->unlink($listing);
 
         return back()->with('success', "ยกเลิกการผูก {$this->label($listing)} แล้ว — การซิงค์ครั้งถัดไปอาจจับคู่อัตโนมัติอีกถ้า SKU ตรงกับ PIM (ถ้าไม่ต้องการ ให้ใช้ \"ซ่อน\")");
     }
@@ -227,69 +213,15 @@ class ProductMatchingActionsController extends Controller
 
     private function applySingle(Request $request, MarketplaceListing $listing, int $productId, ?int $packQuantity, string $method, ?string $suggestionType = null, array $auditExtra = []): void
     {
-        $before = $this->snapshot($listing);
-
-        DB::transaction(function () use ($request, $listing, $productId, $packQuantity, $method) {
-            $listing->components()->delete();
-            $listing->forceFill([
-                'product_id' => $productId,
-                'pack_quantity' => $packQuantity,
-                'match_method' => $method,
-                'matched_at' => now(),
-                'matched_by' => $request->user()?->id,
-                'ignored_at' => null,
-                'ignored_by' => null,
-                'ignore_reason' => null,
-            ])->save();
-        });
-
-        AuditLog::record('marketplace_listing_linked', $listing, $before, $this->snapshot($listing->fresh()) + array_filter(['suggestion_type' => $suggestionType]) + $auditExtra);
+        $this->linker->linkSingle($listing, $productId, $packQuantity, $method, $request->user()?->id, $suggestionType, $auditExtra);
     }
 
     /**
-     * A bundle = component rows + product_id NULL; match_method is 'bundle'
-     * (by hand) or 'suggested' (accepted suggestion).
-     *
      * @param  list<array{product_id: int, quantity: int}>  $components
      */
     private function applyBundle(Request $request, MarketplaceListing $listing, array $components, string $method, ?string $suggestionType = null): void
     {
-        $before = $this->snapshot($listing);
-
-        DB::transaction(function () use ($request, $listing, $components, $method) {
-            $listing->components()->delete();
-            foreach ($components as $component) {
-                MarketplaceListingComponent::create([
-                    'marketplace_listing_id' => $listing->id,
-                    'product_id' => $component['product_id'],
-                    'quantity' => $component['quantity'],
-                ]);
-            }
-            $listing->forceFill([
-                'product_id' => null,
-                'pack_quantity' => null,
-                'match_method' => $method,
-                'matched_at' => now(),
-                'matched_by' => $request->user()?->id,
-                'ignored_at' => null,
-                'ignored_by' => null,
-                'ignore_reason' => null,
-            ])->save();
-        });
-
-        AuditLog::record('marketplace_listing_linked', $listing, $before, $this->snapshot($listing->fresh()) + array_filter(['suggestion_type' => $suggestionType]));
-    }
-
-    private function snapshot(MarketplaceListing $listing): array
-    {
-        return [
-            'seller_sku' => $listing->seller_sku,
-            'product_id' => $listing->product_id,
-            'pack_quantity' => $listing->pack_quantity,
-            'match_method' => $listing->match_method,
-            'components' => $listing->components()->orderBy('product_id')->get(['product_id', 'quantity'])
-                ->map(fn ($c) => ['product_id' => $c->product_id, 'quantity' => $c->quantity])->all(),
-        ];
+        $this->linker->linkBundle($listing, $components, $method, $request->user()?->id, $suggestionType);
     }
 
     private function label(MarketplaceListing $listing): string

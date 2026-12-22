@@ -185,6 +185,12 @@ export function useMainNavItems(): NavItem[] {
                                 permission: 'marketplace.list_marketplace',
                             },
                             {
+                                // one product number → its listings on every shop (MarketplaceListingSearchController)
+                                title: t('marketplaceListingSearch'),
+                                url: '/catalog/marketplace/listing-search',
+                                permission: 'marketplace.list_marketplace',
+                            },
+                            {
                                 // listings of every shop / platform ↔ PIM (ProductMatchingController)
                                 title: t('productMatching'),
                                 url: '/catalog/marketplace/product-matching',
