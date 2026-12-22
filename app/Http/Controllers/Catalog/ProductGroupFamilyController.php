@@ -5,10 +5,16 @@ namespace App\Http\Controllers\Catalog;
 use App\Http\Controllers\Controller;
 use App\Models\AttributeFamily;
 use App\Models\Category;
+use App\Services\ImportExport\SpreadsheetWriter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * "รายการตระกูลแอตทริบิวต์ตามกลุ่มสินค้า" — the attribute families made for one product group each
@@ -30,7 +36,75 @@ class ProductGroupFamilyController extends Controller
             $perPage = 15;
         }
 
-        $families = AttributeFamily::query()
+        $families = $this->listQuery($search, $categoryId, $subcategoryId)
+            ->paginate($perPage)
+            ->withQueryString();
+
+        $families->setCollection($this->rows($families->getCollection()));
+
+        return Inertia::render('catalog/product-group-families/index', [
+            'families' => $families,
+            'categories' => Category::whereNull('parent_id')->orderBy('code')->get(['id', 'name'])
+                ->map(fn (Category $c) => ['id' => $c->id, 'name' => $c->name]),
+            'subcategories' => Category::whereNotNull('parent_id')
+                ->whereHas('parent', fn ($q) => $q->whereNull('parent_id'))
+                ->orderBy('code')
+                ->get(['id', 'name', 'parent_id'])
+                ->map(fn (Category $c) => ['id' => $c->id, 'name' => $c->name, 'parent_id' => $c->parent_id]),
+            'filters' => [
+                'search' => $search,
+                'category' => $categoryId ?? '',
+                'subcategory' => $subcategoryId ?? '',
+            ],
+        ]);
+    }
+
+    /**
+     * The list as an Excel / CSV file: every row the list's search and category / subcategory
+     * filters show (all pages), in the list's order.
+     */
+    public function export(Request $request): BinaryFileResponse
+    {
+        $validated = $request->validate([
+            'format' => ['nullable', Rule::in(['xlsx', 'csv'])],
+            'locale' => ['nullable', 'string', Rule::exists('locales', 'code')->where('enabled', true)],
+        ]);
+        $format = $validated['format'] ?? 'xlsx';
+        // the headers and yes / no in the language the page is shown in
+        if (! empty($validated['locale'])) {
+            app()->setLocale($validated['locale']);
+        }
+
+        $query = $this->listQuery(
+            trim((string) $request->input('search', '')),
+            $request->integer('category') ?: null,
+            $request->integer('subcategory') ?: null,
+        );
+        $columns = ['category_name', 'subcategory_name', 'group_code', 'group_name', 'code', 'name', 'attributes_count', 'bound'];
+        $headers = [__('Category'), __('Subcategory'), __('Product group code'), __('Product group'), __('Attribute family code'), __('Attribute family'), __('Attribute count'), __('Bound to its product group')];
+
+        $rows = (function () use ($query) {
+            foreach ($query->lazy(500)->chunk(500) as $chunk) {
+                foreach ($this->rows($chunk->collect()->values()) as $row) {
+                    $row['bound'] = $row['bound'] ? __('Yes') : __('No');
+
+                    yield $row;
+                }
+            }
+        })();
+
+        $path = sys_get_temp_dir().'/product_group_families_'.Str::uuid().'.'.$format;
+        SpreadsheetWriter::write($path, $format, $columns, $rows, ',', $headers);
+
+        return response()
+            ->download($path, 'product_group_families_'.now()->format('Ymd_His').'.'.$format)
+            ->deleteFileAfterSend(true);
+    }
+
+    /** the families made for a product group, with the list's search / filters, in the list's order */
+    private function listQuery(string $search, ?int $categoryId, ?int $subcategoryId): Builder
+    {
+        return AttributeFamily::query()
             ->select('attribute_families.*')
             ->join('categories as grp', 'grp.id', '=', 'attribute_families.product_group_id')
             ->leftJoin('categories as sub', 'sub.id', '=', 'grp.parent_id')
@@ -52,10 +126,19 @@ class ProductGroupFamilyController extends Controller
             ->orderBy('sub.code')
             ->orderBy('grp.code')
             ->orderBy('attribute_families.code')
-            ->paginate($perPage)
-            ->withQueryString();
+            // a stable order for paging / chunking (codes may repeat across groups)
+            ->orderBy('attribute_families.id');
+    }
 
-        $familyIds = $families->getCollection()->pluck('id')->all();
+    /**
+     * A page (or chunk) of families as the list's rows.
+     *
+     * @param  Collection<int, AttributeFamily>  $families
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function rows(Collection $families): Collection
+    {
+        $familyIds = $families->pluck('id')->all();
         $attributeCounts = DB::table('family_attributes')
             ->whereIn('family_id', $familyIds)
             ->select('family_id', DB::raw('count(distinct attribute_id) as total'))
@@ -68,7 +151,7 @@ class ProductGroupFamilyController extends Controller
             ->map(fn ($row) => $row->family_id.':'.$row->category_id)
             ->flip();
 
-        $families->getCollection()->transform(fn (AttributeFamily $family) => [
+        return $families->map(fn (AttributeFamily $family) => [
             'id' => $family->id,
             'code' => $family->code,
             'name' => $family->name,
@@ -79,22 +162,6 @@ class ProductGroupFamilyController extends Controller
             'category_name' => $family->productGroup?->parent?->parent?->name,
             'attributes_count' => (int) ($attributeCounts[$family->id] ?? 0),
             'bound' => $bound->has($family->id.':'.$family->product_group_id),
-        ]);
-
-        return Inertia::render('catalog/product-group-families/index', [
-            'families' => $families,
-            'categories' => Category::whereNull('parent_id')->orderBy('code')->get(['id', 'name'])
-                ->map(fn (Category $c) => ['id' => $c->id, 'name' => $c->name]),
-            'subcategories' => Category::whereNotNull('parent_id')
-                ->whereHas('parent', fn ($q) => $q->whereNull('parent_id'))
-                ->orderBy('code')
-                ->get(['id', 'name', 'parent_id'])
-                ->map(fn (Category $c) => ['id' => $c->id, 'name' => $c->name, 'parent_id' => $c->parent_id]),
-            'filters' => [
-                'search' => $search,
-                'category' => $categoryId ?? '',
-                'subcategory' => $subcategoryId ?? '',
-            ],
         ]);
     }
 

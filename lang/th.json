@@ -199,5 +199,12 @@
     "Grid ':name' saved.": "บันทึกตาราง ':name' แล้ว",
     "Grid ':name' deleted.": "ลบตาราง ':name' แล้ว",
     "Permissions saved.": "บันทึกสิทธิ์แล้ว",
-    "A system role can be View only or No access.": "System role ตั้งได้แค่ View only หรือ No access"
+    "A system role can be View only or No access.": "System role ตั้งได้แค่ View only หรือ No access",
+    "Subcategory": "หมวดหมู่ย่อย",
+    "Product group code": "รหัสกลุ่มสินค้า",
+    "Product group": "กลุ่มสินค้า",
+    "Attribute family code": "รหัสตระกูลแอตทริบิวต์",
+    "Attribute family": "ตระกูลแอตทริบิวต์",
+    "Attribute count": "จำนวนแอตทริบิวต์",
+    "Bound to its product group": "ผูกกับกลุ่มสินค้าแล้ว"
 }

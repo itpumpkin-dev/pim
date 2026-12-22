@@ -484,6 +484,7 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // any row that isn't a depth-3 node.
     // ตั้งค่าผูกตระกูลแอตทริบิวต์ตามกลุ่มสินค้า — สิทธิ์เดียวกับแท็บ "จัดการ" ของหน้าตระกูลแอตทริบิวต์
     Route::get('product-group-families', [ProductGroupFamilyController::class, 'index'])->name('productGroupFamilies.index')->middleware('permission:attribute_families,list_attribute_families');
+    Route::get('product-group-families/export', [ProductGroupFamilyController::class, 'export'])->name('productGroupFamilies.export')->middleware('permission:attribute_families,list_attribute_families');
     Route::get('product-group-families/create', [ProductGroupFamilyController::class, 'create'])->name('productGroupFamilies.create')->middleware('permission:attribute_families,create_attribute_families');
     // ตารางงานแผนก: Lark-like grid views over the products, with a work status per product
     Route::get('work-grids', [WorkGridController::class, 'index'])->name('workGrids.index')->middleware('permission:work_grids,list_work_grids');

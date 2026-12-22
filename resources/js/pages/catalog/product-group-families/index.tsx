@@ -5,9 +5,12 @@ import { FilterGroupItem, Link, Option, Select, Tag, Text } from '@ui5/webcompon
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { downloadFile } from '@/components/file-export-dialog';
 import { FioriMessageBox } from '@/components/fiori-message-box';
 import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { SmartTable } from '@/components/list-report/smart-table';
+import { useLocale } from '@/hooks/use-locale';
+import { encodeQueryParams } from '@/lib/query-string';
 
 import { MasterListPage, MasterListToolbar, MasterPagination, masterStyles, RowActions, StrongText } from '../master-crud';
 
@@ -73,6 +76,11 @@ export default function ProductGroupFamilyIndex({ families, categories, subcateg
     type Query = { search: string; category: string; subcategory: string; per_page: number; page?: number };
     const current = (): Query => ({ search, category, subcategory, per_page: perPage });
     const load = (next: Partial<Query>) => router.get(URL, { ...current(), ...next }, { preserveState: true, replace: true });
+
+    // every row the search / filters show (all pages), headers in the page's language
+    const { locale } = useLocale();
+    const exportList = (format: 'xlsx' | 'csv') =>
+        downloadFile(`${URL}/export?${encodeQueryParams({ format, search, category, subcategory, locale }).join('&')}`);
 
     useEffect(() => {
         if (firstRender.current) {
@@ -259,6 +267,7 @@ export default function ProductGroupFamilyIndex({ families, categories, subcateg
             >
                 <SmartTable
                     tableId="product-group-families"
+                    export={{ formats: ['xlsx', 'csv'], onExport: (format) => exportList(format === 'csv' ? 'csv' : 'xlsx') }}
                     title={t('productGroupFamilies.title')}
                     count={families.total}
                     columns={columns}
