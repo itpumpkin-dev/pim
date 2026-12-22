@@ -71,6 +71,27 @@ class AttributeController extends Controller
             : self::LOCKED_CODES;
     }
 
+    /** the attribute list's "ผูกกับมาสเตอร์" column (Attribute::hasMaster()), as SQL */
+    private const HAS_MASTER_SQL = "(attributes.master_source IS NOT NULL AND attributes.master_source <> '')";
+
+    /**
+     * The `has_master` column is not a table column, so GridManager can't filter or sort on it:
+     * its filter is taken out of the request's filters and applied here (true / false).
+     *
+     * @param  array<string, mixed>  $filters
+     * @return array<string, mixed> the filters without it
+     */
+    private function applyHasMasterFilter($query, array $filters): array
+    {
+        $value = $filters['has_master'] ?? null;
+        if ($value !== null && $value !== '') {
+            $on = $value === '1' || $value === 1 || $value === true;
+            $query->whereRaw($on ? self::HAS_MASTER_SQL : 'NOT '.self::HAS_MASTER_SQL);
+        }
+
+        return collect($filters)->except('has_master')->all();
+    }
+
     public function index(Request $request): Response
     {
         $grid = new GridManager('attribute_grid');
@@ -93,11 +114,22 @@ class AttributeController extends Controller
         $originalFilters = (array) $request->input('filters', []);
         $nameFilter = $originalFilters['name'] ?? null;
 
-        if ($nameFilter !== null && $nameFilter !== '') {
-            $request->merge(['filters' => collect($originalFilters)->except('name')->all()]);
+        // name and has_master are handled below, not by GridManager (see applyHasMasterFilter())
+        $request->merge(['filters' => collect($originalFilters)->except(['name', 'has_master'])->all()]);
+        $sort = $request->input('sort', '');
+        $sortByMaster = $sort === 'has_master';
+        if ($sortByMaster) {
+            $request->merge(['sort' => null]);
         }
+        $masterDir = strtolower((string) $request->input('dir', 'asc')) === 'desc' ? 'desc' : 'asc';
 
-        $gridData = $grid->getData($request, fn ($query) => $this->applyNameAwareSearch($query, $search, $nameFilter));
+        $gridData = $grid->getData($request, function ($query) use ($search, $nameFilter, $originalFilters, $sortByMaster, $masterDir) {
+            $this->applyNameAwareSearch($query, $search, $nameFilter);
+            $this->applyHasMasterFilter($query, $originalFilters);
+            if ($sortByMaster) {
+                $query->orderByRaw(self::HAS_MASTER_SQL.' '.$masterDir)->orderBy('code');
+            }
+        })->through(fn (Attribute $attribute) => $attribute->append('has_master'));
 
         return Inertia::render('catalog/attributes/index', [
             'gridConfig' => $grid->getConfig(),
@@ -107,7 +139,7 @@ class AttributeController extends Controller
             // ตรงนี้ถึงเป็นกับดักสำหรับ `filters.sort`
             'filters' => [
                 'search' => $search ?? '',
-                'sort' => $request->input('sort', ''),
+                'sort' => $sort ?? '',
                 'dir' => $request->input('dir', ''),
                 'filters' => $originalFilters,
             ],
@@ -177,6 +209,7 @@ class AttributeController extends Controller
 
         $query = Attribute::query();
         $this->applyNameAwareSearch($query, $search, $nameFilter);
+        $columnFilters = $this->applyHasMasterFilter($query, $columnFilters);
         GridManager::applyFilters($query, $grid->getConfig()['columns'], $columnFilters);
 
         $rows = (function () use ($query, $columns) {

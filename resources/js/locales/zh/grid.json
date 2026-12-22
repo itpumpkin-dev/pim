@@ -25,6 +25,7 @@
         "localeBased": "按语言",
         "channelBased": "按渠道",
         "aiTranslate": "AI 翻译",
+        "hasMaster": "绑定主数据",
         "employeeId": "员工编号",
         "username": "用户名",
         "firstName": "名字",

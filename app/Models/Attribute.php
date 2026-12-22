@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 class Attribute extends Model
@@ -16,19 +17,32 @@ class Attribute extends Model
 
     protected $with = ['translations'];
 
+    /**
+     * Bound to a catalog Master (`master_source`: its options mirror that master) — the
+     * "ผูกกับมาสเตอร์" column of the attribute list. Not a table column: the list sorts and
+     * filters on master_source itself (AttributeController::HAS_MASTER_SQL).
+     */
+    protected function hasMaster(): \Illuminate\Database\Eloquent\Casts\Attribute
+    {
+        return \Illuminate\Database\Eloquent\Casts\Attribute::make(
+            get: fn () => ($this->master_source ?? '') !== '',
+        );
+    }
+
     protected function name(): \Illuminate\Database\Eloquent\Casts\Attribute
     {
         return \Illuminate\Database\Eloquent\Casts\Attribute::make(
             get: function ($value) {
                 if ($this->relationLoaded('translations')) {
-                    $localeId = \App\Models\Locale::idForCode(app()->getLocale());
+                    $localeId = Locale::idForCode(app()->getLocale());
                     if ($localeId) {
                         $translation = $this->translations->firstWhere('locale_id', $localeId);
-                        if ($translation && !empty(trim((string) $translation->label))) {
+                        if ($translation && ! empty(trim((string) $translation->label))) {
                             return $translation->label;
                         }
                     }
                 }
+
                 return $value;
             }
         );
@@ -170,9 +184,9 @@ class Attribute extends Model
      * One locale's translation per attribute here keeps the per-locale
      * entry's size proportional to attribute count only.
      */
-    public static function cachedList(): \Illuminate\Support\Collection
+    public static function cachedList(): Collection
     {
-        $localeId = \App\Models\Locale::idForCode(app()->getLocale());
+        $localeId = Locale::idForCode(app()->getLocale());
 
         return Cache::rememberForever(
             'attributes.list:v'.static::listVersion().':l'.($localeId ?? 0),

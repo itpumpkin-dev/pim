@@ -44,6 +44,13 @@ datagrid:
         type: boolean
         sortable: true
         filterable: true
+      # not a table column: Attribute::hasMaster() (master_source set); AttributeController
+      # sorts / filters it itself
+      has_master:
+        label: fields.hasMaster
+        type: boolean
+        sortable: true
+        filterable: true
       created_at:
         label: fields.createdAt
         type: datetime

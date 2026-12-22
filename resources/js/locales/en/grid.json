@@ -25,6 +25,7 @@
         "localeBased": "Locale Based",
         "channelBased": "Channel Based",
         "aiTranslate": "AI Translate",
+        "hasMaster": "Bound to master",
         "employeeId": "Employee ID",
         "username": "Username",
         "firstName": "First name",
