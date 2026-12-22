@@ -193,12 +193,10 @@ class User extends Authenticatable
     /**
      * All of this user's "resource.action" permission strings (own roles
      * plus roles inherited through a group), cached per-user until their
-     * `permissions_version` changes. That version is exactly the signal
-     * EnsureFreshPermissions already uses to force a stale session to log
-     * out the moment a role/group/permission change could affect them — so
-     * keying the cache on it needs no separate invalidation: an old cached
-     * entry can only ever be read back by a session already about to be
-     * kicked out, never by one whose permissions have actually moved on.
+     * `permissions_version` changes. SessionInvalidator bumps that version
+     * the moment a role/group/permission change could affect them — so
+     * keying the cache on it needs no separate invalidation: the next read
+     * after a change misses the old entry and builds the new list.
      *
      * Every permission check in the app (hasPermission(),
      * hasAnyPermissionForResource()) reads from this single cached list

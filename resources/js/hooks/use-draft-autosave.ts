@@ -22,17 +22,15 @@ function stripFiles(value: unknown): unknown {
 
 /**
  * Auto-saves `data` to localStorage (debounced) so an in-progress form
- * survives a forced logout or an accidental tab close — in particular the
- * one usePermissionsWatcher warns about: EnsureFreshPermissions logs a user
- * out the instant their permissions change server-side, which happens on
- * their *next request* (including the very Save click that would otherwise
- * have persisted their work) — see that middleware's docblock.
+ * survives a logout (session timeout, disabled account) or an accidental tab
+ * close — or the refresh usePermissionsWatcher suggests when the user's
+ * permissions change.
  *
  * Also listens for the 'app:permissions-changed' window event
  * (usePermissionsWatcher dispatches it the moment it gets the real-time
- * notice, ahead of the auto-reload/logout it schedules a few seconds later)
- * and flushes immediately then, instead of waiting for the debounce — so
- * whatever the user last typed is captured before the reload kicks them out.
+ * notice, as it shows the "refresh the page" strip) and flushes immediately
+ * then, instead of waiting for the debounce — so whatever the user last
+ * typed is captured before they click Refresh.
  *
  * Gated on `isDirty` throughout (both the debounced write and the
  * emergency flush) so a draft already sitting in storage from a previous

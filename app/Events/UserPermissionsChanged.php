@@ -8,19 +8,16 @@ use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 
 /**
- * Pushed the moment a logged-in user's effective permissions change, so the
- * client can react immediately instead of waiting for their next request.
- * The actual logout is still enforced server-side by EnsureFreshPermissions
- * on whatever request follows — this event only nudges the client to make
- * that request right away instead of sitting idle on a stale session.
+ * Pushed the moment a logged-in user's effective permissions change. The
+ * server already applies the new permissions on their next request; this
+ * tells the page they have open (built with the old ones: menus, buttons)
+ * to suggest a refresh — PermissionsChangedToast. Nobody is signed out.
  */
 class UserPermissionsChanged implements ShouldBroadcastNow
 {
     use InteractsWithSockets;
 
-    public function __construct(public int $userId)
-    {
-    }
+    public function __construct(public int $userId) {}
 
     /**
      * @return array<int, Channel>

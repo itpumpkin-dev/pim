@@ -74,7 +74,7 @@ class HandleInertiaRequests extends Middleware
             ],
             // ~1,800 permission codes (~67 KB): sent once and remembered by the client, not with every
             // visit. Keyed by user and permissions_version, so another user or a changed set of grants
-            // (which also signs the user out — EnsureFreshPermissions) gets a fresh copy.
+            // (SessionInvalidator bumps the version) gets a fresh copy on the next visit.
             // Not named `permissions`: a page's own prop of that name (user/role/group edit) would replace it.
             'auth_permissions' => $request->user()
                 ? Inertia::once(fn () => $request->user()->getAllPermissions())

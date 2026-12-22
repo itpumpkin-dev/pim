@@ -7,19 +7,22 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\UserGroup;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
- * Forces already-logged-in users to re-authenticate once their effective
- * permissions change, by bumping `users.permissions_version`. The session
- * carries the version it was issued with; EnsureFreshPermissions compares
- * it against the current value on every request and logs the user out on
- * a mismatch.
+ * Marks users' effective permissions as changed, by bumping
+ * `users.permissions_version`: their cached permission list (keyed by that
+ * version, server and client) is rebuilt on their next request, and an open
+ * page is told to refresh (UserPermissionsChanged). They stay signed in —
+ * EnsureFreshPermissions only syncs the session's copy of the version.
+ * (The name is from when a change signed them out.)
  */
 class SessionInvalidator
 {
     /**
-     * Bump the permissions version for a set of user ids, forcing their
-     * next request to be treated as stale and logged out.
+     * Bump the permissions version for a set of user ids: their next
+     * request reads a fresh permission list, and an open page is told to
+     * refresh.
      *
      * @param  iterable<int>  $userIds
      */
@@ -34,9 +37,9 @@ class SessionInvalidator
             foreach ($ids as $id) {
                 $user = User::find($id);
                 if ($user) {
-                    \Illuminate\Support\Facades\Cache::forget("user:{$id}:permissions:v{$user->permissions_version}");
-                    \Illuminate\Support\Facades\Cache::forget("user:{$id}:permissions:v" . ($user->permissions_version - 1));
-                    \Illuminate\Support\Facades\Cache::forget("user:{$id}:permissions:v" . ($user->permissions_version + 1));
+                    Cache::forget("user:{$id}:permissions:v{$user->permissions_version}");
+                    Cache::forget("user:{$id}:permissions:v".($user->permissions_version - 1));
+                    Cache::forget("user:{$id}:permissions:v".($user->permissions_version + 1));
                 }
             }
 
@@ -45,10 +48,9 @@ class SessionInvalidator
     }
 
     /**
-     * Same as {@see self::users()}, but never force-logs-out whoever is
-     * making the change themselves — they already know what they just
-     * changed, so there's no need to surprise-logout the acting admin.
-     * Everyone else affected is still invalidated as normal.
+     * Same as {@see self::users()}, but without the "refresh the page"
+     * notice for whoever is making the change themselves — they already know
+     * what they just changed. Everyone else affected is notified as normal.
      *
      * If the actor is themselves in the affected set (e.g. editing a role
      * they hold, directly or via a group), their `getAllPermissions()`
@@ -56,8 +58,7 @@ class SessionInvalidator
      * — skipping them entirely would leave them looking at stale (e.g.
      * read-only) permissions for the rest of the session. So their version
      * is bumped too, busting that cache, but their session's stored version
-     * is immediately synced to match so EnsureFreshPermissions doesn't see
-     * a mismatch and force them out.
+     * is synced to match right away.
      *
      * @param  iterable<int>  $userIds
      */
@@ -76,9 +77,9 @@ class SessionInvalidator
                 request()->session()->put('permissions_version', $actor->permissions_version);
 
                 // Bust the permissions cache for the acting user
-                \Illuminate\Support\Facades\Cache::forget("user:{$actingUserId}:permissions:v{$actor->permissions_version}");
-                \Illuminate\Support\Facades\Cache::forget("user:{$actingUserId}:permissions:v" . ($actor->permissions_version - 1));
-                \Illuminate\Support\Facades\Cache::forget("user:{$actingUserId}:permissions:v" . ($actor->permissions_version + 1));
+                Cache::forget("user:{$actingUserId}:permissions:v{$actor->permissions_version}");
+                Cache::forget("user:{$actingUserId}:permissions:v".($actor->permissions_version - 1));
+                Cache::forget("user:{$actingUserId}:permissions:v".($actor->permissions_version + 1));
             }
         }
     }

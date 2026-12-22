@@ -9,14 +9,16 @@ use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Logs a user out the moment they're no longer supposed to be logged in:
- * their permissions changed (role edited, role/group membership changed,
- * etc.) or their account was disabled. The version issued at login is
- * stashed in the session; a mismatch against the user's current
- * `permissions_version` means an admin changed something that affects them
- * since, so the session is no longer trustworthy. `enabled` is re-checked
- * directly against the database on every request, since a disabled account
- * must not keep working off an already-open session.
+ * Logs a user out the moment their account is disabled (`enabled` is
+ * re-checked against the database on every request, so a disabled account
+ * can't keep working off an already-open session).
+ *
+ * A change of permissions (role edited, role/group membership changed, ...)
+ * no longer signs anyone out: every check reads the user's permissions fresh
+ * (cached under the current `permissions_version`), and the client's copy is
+ * keyed by that version too, so the next visit already brings the new set.
+ * The session's version is just brought up to date here; the open page
+ * itself is told to refresh by the UserPermissionsChanged broadcast.
  */
 class EnsureFreshPermissions
 {
@@ -29,7 +31,7 @@ class EnsureFreshPermissions
         }
 
         if ($user && $request->session()->get('permissions_version') !== $user->permissions_version) {
-            return $this->forceLogout($request, __('messages.permissions_changed'));
+            $request->session()->put('permissions_version', $user->permissions_version);
         }
 
         return $next($request);
