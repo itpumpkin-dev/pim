@@ -31,6 +31,7 @@ use App\Http\Controllers\Catalog\MarketplacePushHistoryController;
 use App\Http\Controllers\Catalog\MarketplaceSettingsController;
 use App\Http\Controllers\Catalog\MasterExportController;
 use App\Http\Controllers\Catalog\OnlineProductController;
+use App\Http\Controllers\Catalog\OnlineProductCreateController;
 use App\Http\Controllers\Catalog\PlatformPushController;
 use App\Http\Controllers\Catalog\PointController;
 use App\Http\Controllers\Catalog\ProductCategoryTraceController;
@@ -521,6 +522,17 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // E-Commerce grid "ส่งอัปเดต" — a real write to the marketplace; per-platform push permission checked per listing (EcommercePush)
     Route::post('work-grids/{workGridView}/push', [WorkGridController::class, 'push'])->name('workGrids.push')->middleware('permission:work_grids,list_work_grids');
     Route::get('work-grids/{workGridView}/push-jobs', [WorkGridController::class, 'pushJobs'])->name('workGrids.pushJobs')->middleware('permission:work_grids,list_work_grids');
+    // สร้างสินค้าใหม่บนหน้าร้าน (OnlineProductCreateController) — a draft only; shop access + the platform's push permission checked there
+    Route::get('online-products/new/options', [OnlineProductCreateController::class, 'options'])->name('onlineProducts.new.options')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
+    Route::get('online-products/new/lookup', [OnlineProductCreateController::class, 'lookup'])->name('onlineProducts.new.lookup')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
+    Route::get('online-products/new/bound', [OnlineProductCreateController::class, 'bound'])->name('onlineProducts.new.bound')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
+    Route::get('online-products/new/suggest', [OnlineProductCreateController::class, 'suggest'])->name('onlineProducts.new.suggest')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
+    Route::post('online-products/new', [OnlineProductCreateController::class, 'store'])->name('onlineProducts.new.store')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
+    Route::get('online-products/new/{draft}/edit', [OnlineProductCreateController::class, 'edit'])->name('onlineProducts.new.edit')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
+    Route::put('online-products/new/{draft}', [OnlineProductCreateController::class, 'update'])->name('onlineProducts.new.update')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
+    Route::delete('online-products/new/{draft}', [OnlineProductCreateController::class, 'destroy'])->name('onlineProducts.new.destroy')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
+    Route::post('online-products/new/{draft}/images', [OnlineProductCreateController::class, 'uploadImage'])->name('onlineProducts.new.uploadImage')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
+    Route::post('online-products/new/{draft}/attributes', [OnlineProductCreateController::class, 'refreshAttributes'])->name('onlineProducts.new.refreshAttributes')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
     // มาสเตอร์สินค้าออนไลน์ — the E-Commerce grid's product pages (OnlineProductController); edit / draft need the platform's push permission (checked there)
     Route::get('online-products/{listing}', [OnlineProductController::class, 'show'])->name('onlineProducts.show')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
     Route::get('online-products/{listing}/edit', [OnlineProductController::class, 'edit'])->name('onlineProducts.edit')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');

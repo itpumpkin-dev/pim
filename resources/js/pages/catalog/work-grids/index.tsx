@@ -8,6 +8,7 @@ import '@ui5/webcomponents-icons/dist/action-settings.js';
 import '@ui5/webcomponents-icons/dist/add.js';
 import '@ui5/webcomponents-icons/dist/cart.js';
 import '@ui5/webcomponents-icons/dist/delete.js';
+import '@ui5/webcomponents-icons/dist/document.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/filter.js';
 import '@ui5/webcomponents-icons/dist/locked.js';
@@ -39,6 +40,7 @@ import { PlatformBadge, type Platform } from '../marketplace/listing-sync-ui';
 import { MasterListPage, MasterListToolbar, MasterPagination, masterStyles, StrongText } from '../master-crud';
 import { AdvancedPermissionsDialog } from './advanced-permissions-dialog';
 import { ColumnFilterDialog } from './column-filter-dialog';
+import { CreateListingDialog, NewDraftsDialog } from './create-listing';
 import { MAX_PUSH, PushCell, PushConfirm, useEcommercePush, type PushInfo, type PushOutcome } from './ecommerce-push';
 import { WorkGridColumnsDialog } from './work-grid-columns-dialog';
 import styles from './work-grids.module.css';
@@ -138,6 +140,7 @@ interface Props {
         manageListing: boolean;
         /** E-Commerce grid: "ส่งอัปเดต" on some platform */
         push: boolean;
+        createListing: boolean;
     };
     attributeOptions: { id: number; code: string; name: string }[];
     attributeFamilies: { id: number; code: string; name: string }[];
@@ -192,6 +195,8 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, p
     const reloadRows = () => router.reload({ only: ['rows', 'counts', 'platformCounts'] });
     const { jobs: pushJobs, push: queuePush, sending } = useEcommercePush(current?.is_ecommerce ? current.id : undefined, reloadRows);
     const canPush = !!current?.is_ecommerce && can.push;
+    const [createListingOpen, setCreateListingOpen] = useState(false);
+    const [draftsOpen, setDraftsOpen] = useState(false);
     const sendPush = async () => {
         const outcome = await queuePush(confirmIds);
         setConfirmIds([]);
@@ -579,6 +584,16 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, p
                             }
                             toolbarEnd={
                                 <>
+                                    {current.is_ecommerce && can.createListing && (
+                                        <>
+                                            <Button icon="add" onClick={() => setCreateListingOpen(true)}>
+                                                {t('onlineProduct.new.button')}
+                                            </Button>
+                                            <Button icon="document" design="Transparent" onClick={() => setDraftsOpen(true)}>
+                                                {t('onlineProduct.new.draftsButton')}
+                                            </Button>
+                                        </>
+                                    )}
                                     {canPush && (
                                         <Button
                                             icon="upload-to-cloud"
@@ -710,6 +725,8 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, p
                 />
             )}
 
+            <CreateListingDialog open={createListingOpen} onClose={() => setCreateListingOpen(false)} />
+            <NewDraftsDialog open={draftsOpen} onClose={() => setDraftsOpen(false)} />
             <PushConfirm
                 count={confirmIds.length}
                 blockedHere={confirmIds.filter((id) => (rows?.data.find((r) => r.id === id)?.push?.reasons.length ?? 0) > 0).length}

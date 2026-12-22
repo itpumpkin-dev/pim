@@ -101,6 +101,8 @@ class WorkGridController extends Controller
                 // E-Commerce grid: the "จัดการ" dialog (listing search's), and "ส่งอัปเดต"
                 'manageListing' => $user->hasPermission('marketplace', 'list_marketplace'),
                 'push' => collect(['lazada', 'shopee', 'woocommerce'])->contains(fn ($p) => $user->hasPermission("marketplace_{$p}", "push_products_{$p}")),
+                // E-Commerce grid "สร้างสินค้า": a new product's draft on a shop (OnlineProductCreateController checks the shop)
+                'createListing' => collect(['lazada', 'shopee', 'tiktok', 'woocommerce'])->contains(fn ($p) => $user->hasPermission("marketplace_{$p}", "push_products_{$p}")),
             ],
             // for the Customize Field dialog
             'attributeOptions' => $manages ? fn () => Attribute::orderBy('code')->get(['id', 'code', 'name', 'type'])
