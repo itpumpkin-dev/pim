@@ -159,7 +159,7 @@ test('the route needs the marketplace list permission', function () {
         ->and($route->gatherMiddleware())->toContain('permission:marketplace,list_marketplace');
 });
 
-test('each row says whether what "จัดการ" binds is all in place, and what is missing', function () {
+test('each row says whether what "จัดการ" binds is all in place — product, category, brand — and what is missing', function () {
     LazadaCategory::updateOrCreate(['id' => 12131], ['name' => 'Grinders', 'is_leaf' => true]);
     LazadaBrand::updateOrCreate(['id' => 930], ['name' => 'Bosch']);
     LazadaAttribute::updateOrCreate(['name' => 'mls_power'], ['label' => 'Power', 'input_type' => 'singleSelect', 'attribute_type' => 'normal']);
@@ -186,9 +186,9 @@ test('each row says whether what "จัดการ" binds is all in place, and
 
     $status = fn () => collect(mlsrProps($this->user, 'mls-bind')['results']['rows'])->pluck('binding', 'id');
 
-    expect($status()[$bare->id])->toBe(['state' => 'incomplete', 'missing' => ['สินค้า PIM', 'หมวดหมู่', 'แบรนด์', 'แอตทริบิวต์บังคับ 1 รายการ']])
+    expect($status()[$bare->id])->toBe(['state' => 'incomplete', 'missing' => ['สินค้า PIM', 'หมวดหมู่', 'แบรนด์']])
         ->and($status()[$notFetched->id]['state'])->toBe('unknown')
-        ->and($status()[$noBrand->id]['missing'])->toBe(['หมวดหมู่', 'แอตทริบิวต์บังคับ 1 รายการ'])
+        ->and($status()[$noBrand->id]['missing'])->toBe(['หมวดหมู่'])
         // WooCommerce binds the rest per site: only the product link counts
         ->and($status()[$woo->id])->toBe(['state' => 'complete', 'missing' => []]);
 
@@ -202,11 +202,11 @@ test('each row says whether what "จัดการ" binds is all in place, and
     expect($status()[$bare->id])->toBe(['state' => 'complete', 'missing' => []])
         ->and($status()[$noBrand->id])->toBe(['state' => 'complete', 'missing' => []]);
 
-    // a category whose attributes were never synced is not complete
+    // attributes don't count: a category whose attributes were never synced is complete too
     $other = mlsrListing($lazada, ['seller_sku' => 'MLS-BIND', 'product_id' => $product->id]);
     LazadaCategory::updateOrCreate(['id' => 12132], ['name' => 'Saws', 'is_leaf' => true]);
     DB::table('lazada_category_attributes')->where('category_id', 12132)->delete();
     Category::create(['code' => 'MLS-C2-'.uniqid(), 'name' => 'เลื่อย', 'slug' => 'mls-'.uniqid(), 'is_active' => true, 'lazada_category_id' => 12132]);
     $detail($other, ['category_id' => '12132']);
-    expect($status()[$other->id]['missing'])->toBe(['แอตทริบิวต์ (ยังไม่ได้ซิงค์ของหมวดหมู่นี้)']);
+    expect($status()[$other->id])->toBe(['state' => 'complete', 'missing' => []]);
 });

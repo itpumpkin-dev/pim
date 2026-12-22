@@ -378,3 +378,33 @@ test('checkLiveStatus reports is_live=true and caches platform_item_id when WooC
     $cached = DB::table('product_platform_shops')->where('product_id', $product->id)->first();
     expect($cached->platform_item_id)->toBe('555');
 });
+
+test('a content-only push updates the existing product without its stock or status', function () {
+    [$product] = wcBasicProduct();
+    $product->update(['woocommerce_category_id' => 555, 'woocommerce_brand_id' => 999]);
+    $shop = wcShop();
+    Http::fake([
+        '*/products?sku=*' => Http::response([['id' => 999, 'sku' => $product->sku]], 200),
+        '*/products/999' => Http::response(['id' => 999, 'status' => 'private'], 200),
+    ]);
+
+    $this->service->contentOnly()->push($product, $shop);
+
+    Http::assertSent(function ($request) {
+        if ($request->method() !== 'PUT' || ! str_contains($request->url(), '/products/999')) {
+            return false;
+        }
+        $body = json_decode($request->body(), true);
+
+        return ! array_key_exists('stock_quantity', $body) && ! array_key_exists('manage_stock', $body) && ! array_key_exists('status', $body) && isset($body['name']);
+    });
+});
+
+test('a content-only push never creates a product', function () {
+    [$product] = wcBasicProduct();
+    $product->update(['woocommerce_category_id' => 555, 'woocommerce_brand_id' => 999]);
+    Http::fake(['*/products?sku=*' => Http::response([], 200)]);
+
+    expect(fn () => $this->service->contentOnly()->push($product, wcShop()))->toThrow(RuntimeException::class, 'only updates a listing that is there');
+    Http::assertNotSent(fn ($request) => $request->method() === 'POST');
+});

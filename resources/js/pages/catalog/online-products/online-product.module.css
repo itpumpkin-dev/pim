@@ -1,0 +1,212 @@
+/* มาสเตอร์สินค้าออนไลน์ — show.tsx / edit.tsx (same layout as the PIM product pages) */
+
+.objectPage {
+    flex: 1;
+    min-height: 0;
+}
+
+.headerFacts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 2.5rem;
+    padding-block: 0.25rem;
+}
+
+.headerFact {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 8rem;
+    max-width: 18rem;
+}
+
+.strip {
+    margin-bottom: 0.75rem;
+}
+
+.stripBody {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+}
+
+.value {
+    font-size: var(--sapFontSize);
+    color: var(--sapTextColor);
+    word-break: break-word;
+}
+
+.muted {
+    font-size: var(--sapFontSize);
+    color: var(--sapContent_LabelColor);
+    font-style: italic;
+}
+
+.drafted {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+}
+
+.storeWas {
+    font-size: var(--sapFontSmallSize);
+    color: var(--sapContent_LabelColor);
+}
+
+.description {
+    width: 100%;
+    min-height: 16rem;
+    border: 1px solid var(--sapList_BorderColor);
+    border-radius: 0.25rem;
+    background: #fff;
+}
+
+.gallery {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.gallery img {
+    width: 6rem;
+    height: 6rem;
+    object-fit: contain;
+    border: 1px solid var(--sapList_BorderColor);
+    border-radius: 0.25rem;
+    background: var(--sapBackgroundColor);
+}
+
+.mono {
+    font-family: var(--sapFontFamily);
+    font-variant-numeric: tabular-nums;
+}
+
+.page {
+    padding: clamp(1rem, 3vw, 2rem);
+    background: var(--sapBackgroundColor);
+    min-height: 100%;
+    box-sizing: border-box;
+}
+
+.pageHead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.stack {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.currencyAdornment {
+    padding: 0 0.5rem;
+    color: var(--sapContent_LabelColor);
+}
+
+.fieldNote {
+    display: block;
+    margin-top: 0.25rem;
+    font-size: var(--sapFontSmallSize);
+    color: var(--sapContent_LabelColor);
+}
+
+.fieldChanged {
+    color: var(--sapCriticalTextColor);
+}
+
+/* image-editor.tsx */
+.imageEditor {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.imageGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+    gap: 0.75rem;
+}
+
+.imageTile {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--sapList_BorderColor);
+    border-radius: var(--sapElement_BorderCornerRadius);
+    background: var(--sapBackgroundColor);
+    overflow: hidden;
+    cursor: grab;
+}
+
+.imageTile img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    object-fit: contain;
+    background: #fff;
+}
+
+.dragging {
+    opacity: 0.4;
+}
+
+.imagePlaceholder {
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+    cursor: default;
+}
+
+.mainTag {
+    position: absolute;
+    top: 0.25rem;
+    left: 0.25rem;
+}
+
+.imageActions {
+    display: flex;
+    justify-content: space-between;
+    border-top: 1px solid var(--sapList_BorderColor);
+    background: var(--sapGroup_ContentBackground);
+}
+
+.imageToolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+/* show.tsx: ข้อมูลอื่นจากแพลตฟอร์ม */
+.moreSections {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.raw {
+    margin-top: 1.25rem;
+}
+
+.raw summary {
+    cursor: pointer;
+    color: var(--sapLinkColor);
+}
+
+.raw pre {
+    max-height: 32rem;
+    overflow: auto;
+    padding: 0.75rem;
+    font-size: var(--sapFontSmallSize);
+    background: var(--sapField_ReadOnly_Background);
+    border: 1px solid var(--sapList_BorderColor);
+    border-radius: var(--sapElement_BorderCornerRadius);
+    white-space: pre-wrap;
+    word-break: break-word;
+}

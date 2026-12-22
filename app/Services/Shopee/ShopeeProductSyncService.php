@@ -55,6 +55,19 @@ class ShopeeProductSyncService
      */
     private ?string $lastVideoUploadWarning = null;
 
+    private bool $contentOnly = false;
+
+    /**
+     * The next push() updates the listing already on the platform only (never creates one) and
+     * leaves its stock as it is — the E-Commerce work grid's push (EcommercePush).
+     */
+    public function contentOnly(): static
+    {
+        $this->contentOnly = true;
+
+        return $this;
+    }
+
     /**
      * logistics_channel_id => logistics_channel_name, populated by
      * enabledLogisticsChannelIds() — kept around only so
@@ -312,6 +325,19 @@ class ShopeeProductSyncService
         // instead of creating a duplicate. No create fallback on failure (that
         // would be exactly the duplicate this avoids) — the error surfaces.
         $linkedItemId = $cachedItemId ? null : app(LinkedListingResolver::class)->itemIdFor($product->id, $shop->id, requireNoVariant: true);
+        if ($this->contentOnly) {
+            $itemId = $cachedItemId ?: $linkedItemId;
+            if (! $itemId) {
+                throw new RuntimeException("Product '{$product->sku}' is not on '{$shop->name}' yet — this push only updates a listing that is there.");
+            }
+            unset($payload['seller_stock']);
+
+            // no create fallback: an item that no longer resolves is an error here
+            return $this->withVideoWarning($this->submitToShopee(
+                fn (array $p) => $this->client->updateItem([...$p, 'item_id' => (int) $itemId]),
+                $payload
+            ));
+        }
         if ($linkedItemId) {
             $result = $this->submitToShopee(
                 fn (array $p) => $this->client->updateItem([...$p, 'item_id' => (int) $linkedItemId]),

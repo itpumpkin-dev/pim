@@ -700,3 +700,31 @@ test('syncMasterProductList wipes the shop cache when Lazada legitimately report
 
     expect(LazadaProduct::where('sales_platform_shop_id', $shop->id)->count())->toBe(0);
 });
+
+test('a content-only push never creates a listing', function () {
+    $product = lpsPushableProduct();
+    lpsFake(lpsNoMatchFake());
+
+    expect(fn () => $this->service->contentOnly()->push($product, lpsShop()))->toThrow(RuntimeException::class, 'only updates a listing that is there');
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), '/product/create'));
+});
+
+test('a content-only push updates the existing listing without its quantity', function () {
+    $product = lpsPushableProduct();
+    lpsFake([
+        '*/products/get*' => Http::response(['code' => '0', 'data' => ['products' => [
+            ['item_id' => 777, 'skus' => [['SellerSku' => $product->sku, 'SkuId' => 888, 'Status' => 'active']]],
+        ]]], 200),
+        '*/product/update*' => Http::response(['code' => '0', 'data' => []], 200),
+    ]);
+    $this->service->contentOnly()->push($product, lpsShop());
+
+    Http::assertSent(function ($request) {
+        if (! str_contains($request->url(), '/product/update')) {
+            return false;
+        }
+        $sku = json_decode($request['payload'], true)['Request']['Product']['Skus']['Sku'][0];
+
+        return $sku['SkuId'] === '888' && ! array_key_exists('quantity', $sku) && isset($sku['price']);
+    });
+});

@@ -3,9 +3,11 @@
 namespace App\Jobs;
 
 use App\Models\AuditLog;
+use App\Models\MarketplaceListing;
 use App\Models\ProductMarketplaceSyncJob;
 use App\Services\AppNotifier;
 use App\Services\Lazada\LazadaProductSyncService;
+use App\Services\Marketplace\Listings\Details\MarketplaceListingDetailService;
 use App\Services\Shopee\ShopeeProductSyncService;
 use App\Services\TikTok\TikTokProductSyncService;
 use App\Services\WooCommerce\WooCommerceProductSyncService;
@@ -50,6 +52,11 @@ class SyncProductToMarketplaceJob implements ShouldQueue
             if ($record->action === 'push' && ! $record->product->enabled) {
                 throw new \RuntimeException(__('This product is not enabled for publishing — push cancelled.'));
             }
+            // มาสเตอร์สินค้าออนไลน์: a listing of the product on the shop is managed on its store page (it may have
+            // been taken while this waited, or the push came from auto-sync) — PIM must not write over it
+            if ($record->action === 'push' && ($managed = MarketplaceListing::managedLabel($record->product_id, $record->sales_platform_shop_id)) !== null) {
+                throw new \RuntimeException("รายการ {$managed} บนร้านนี้จัดการบนหน้าร้าน (มาสเตอร์สินค้าออนไลน์) — คืนให้ PIM ก่อนจึงส่งจาก PIM ได้");
+            }
 
             $service = match ($record->platform) {
                 'lazada' => LazadaProductSyncService::forShop($record->shop),
@@ -65,6 +72,14 @@ class SyncProductToMarketplaceJob implements ShouldQueue
             // clean failed-job message instead of a fatal error, the same
             // way ProductController::queueMarketplaceSync() never even lets
             // an unpublished shop reach this job in the first place.
+            // the E-Commerce work grid's push: the listing that is there, its stock and status left as they are
+            if ($record->action === 'push' && ! empty($record->options['content_only'])) {
+                if (! method_exists($service, 'contentOnly')) {
+                    throw new \RuntimeException("A push that leaves the stock as it is isn't supported on {$record->platform} yet.");
+                }
+                $service->contentOnly();
+            }
+
             $result = match (true) {
                 $record->action === 'deactivate' => $service->deactivate($record->product, $record->shop),
                 $record->action === 'delete' && method_exists($service, 'delete') => $service->delete($record->product, $record->shop),
@@ -105,6 +120,16 @@ class SyncProductToMarketplaceJob implements ShouldQueue
                 'message' => $message,
                 'result' => $result,
             ]);
+
+            // what the platform has now, for the E-Commerce work grid (read-only; a failure only
+            // leaves the old details, MarketplaceListingDetailService never throws on a fetch)
+            if (! empty($record->options['refresh_item_id'])) {
+                try {
+                    app(MarketplaceListingDetailService::class)->fetch($record->shop, (string) $record->options['refresh_item_id'], force: true);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            }
 
             $event = match ($record->action) {
                 'deactivate' => "deactivated_on_{$record->platform}",

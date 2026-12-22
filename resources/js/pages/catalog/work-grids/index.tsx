@@ -6,20 +6,24 @@ import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/action-settings.js';
 import '@ui5/webcomponents-icons/dist/add.js';
+import '@ui5/webcomponents-icons/dist/cart.js';
 import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/filter.js';
 import '@ui5/webcomponents-icons/dist/locked.js';
 import '@ui5/webcomponents-icons/dist/table-view.js';
+import '@ui5/webcomponents-icons/dist/upload-to-cloud.js';
 import {
     Bar,
     Button,
+    CheckBox,
     Dialog,
     Icon,
     IllustratedMessage,
     Input,
     Label,
     MessageStrip,
+    ObjectStatus,
     Option,
     SegmentedButton,
     SegmentedButtonItem,
@@ -27,12 +31,15 @@ import {
     Tag,
     Text,
 } from '@ui5/webcomponents-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ListingMappingDialog, type MappingListing } from '../marketplace/listing-mapping-dialog';
+import { PlatformBadge, type Platform } from '../marketplace/listing-sync-ui';
 import { MasterListPage, MasterListToolbar, MasterPagination, masterStyles, StrongText } from '../master-crud';
 import { AdvancedPermissionsDialog } from './advanced-permissions-dialog';
 import { ColumnFilterDialog } from './column-filter-dialog';
+import { MAX_PUSH, PushCell, PushConfirm, useEcommercePush, type PushInfo, type PushOutcome } from './ecommerce-push';
 import { WorkGridColumnsDialog } from './work-grid-columns-dialog';
 import styles from './work-grids.module.css';
 
@@ -50,6 +57,8 @@ const STATUS_DESIGN: Record<WorkStatus, 'Neutral' | 'Information' | 'Positive'> 
 interface ViewRef {
     id: number;
     name: string;
+    /** rows are marketplace listings (bound to PIM), not products */
+    is_ecommerce: boolean;
     access: 'manage' | 'edit' | 'view' | 'none';
 }
 interface Column {
@@ -66,20 +75,36 @@ interface Cell {
     image?: boolean;
     count?: number;
 }
+
 interface Row {
+    /** the product; in an E-Commerce grid the listing */
     id: number;
-    sku: string;
-    product_status: string;
+    /** null: a product grid's row is the product itself; in an E-Commerce grid the listing's product (null for a bundle) */
+    sku: string | null;
+    product_id?: number | null;
+    item_id?: string;
+    variant_id?: string;
+    seller_sku?: string | null;
+    platform?: Platform | null;
+    platform_label?: string | null;
+    shop?: string | null;
+    listing_status?: string | null;
+    is_active?: boolean;
+    product_status?: string;
     name: string | null;
     image: string | null;
     filled: number;
+    /** E-Commerce grid: what a push needs, of which `filled` are there */
+    total?: number;
+    /** E-Commerce grid: "ส่งอัปเดต" — why not now, and the last push from here */
+    push?: PushInfo;
     work_status: WorkStatus;
     manual: boolean;
     cells: Record<string, Cell>;
-    created_by: string | null;
-    created_at: string | null;
-    updated_by: string | null;
-    updated_at: string | null;
+    created_by?: string | null;
+    created_at?: string | null;
+    updated_by?: string | null;
+    updated_at?: string | null;
     status_by: string | null;
     status_at: string | null;
 }
@@ -88,6 +113,7 @@ interface Props {
     current: {
         id: number;
         name: string;
+        is_ecommerce: boolean;
         access: 'manage' | 'edit' | 'view' | 'none';
         column_ids: number[];
         columns: Column[];
@@ -98,8 +124,21 @@ interface Props {
     } | null;
     rows: { data: Row[]; total: number; current_page: number; last_page: number } | null;
     counts: Record<StatusFilter, number> | null;
-    filters: { search: string; status: StatusFilter; per_page: number };
-    can: { create: boolean; edit: boolean; delete: boolean; setStatus: boolean; permissions: boolean; openProduct: boolean };
+    filters: { search: string; status: StatusFilter; per_page: number; platform: PlatformFilter };
+    /** E-Commerce grid: rows on each platform (searched, any status) */
+    platformCounts: Record<PlatformFilter, number> | null;
+    can: {
+        create: boolean;
+        edit: boolean;
+        delete: boolean;
+        setStatus: boolean;
+        permissions: boolean;
+        openProduct: boolean;
+        /** E-Commerce grid: the "จัดการ" dialog */
+        manageListing: boolean;
+        /** E-Commerce grid: "ส่งอัปเดต" on some platform */
+        push: boolean;
+    };
     attributeOptions: { id: number; code: string; name: string }[];
     attributeFamilies: { id: number; code: string; name: string }[];
 }
@@ -107,9 +146,18 @@ interface Props {
 /** attribute columns a grid shows until the user picks others (WorkGridController::DEFAULT_SHOWN) */
 const DEFAULT_SHOWN = 20;
 
+const PLATFORM_FILTERS = ['all', 'lazada', 'shopee', 'tiktok', 'woocommerce'] as const;
+type PlatformFilter = (typeof PLATFORM_FILTERS)[number];
+const PLATFORM_NAME: Record<Exclude<PlatformFilter, 'all'>, string> = {
+    lazada: 'Lazada',
+    shopee: 'Shopee',
+    tiktok: 'TikTok',
+    woocommerce: 'WooCommerce',
+};
+
 const isFilter = (v: unknown): v is StatusFilter => typeof v === 'string' && (FILTERS as readonly string[]).includes(v);
 
-export default function WorkGridIndex({ views, current, rows, counts, filters, can, attributeOptions, attributeFamilies }: Props) {
+export default function WorkGridIndex({ views, current, rows, counts, filters, platformCounts, can, attributeOptions, attributeFamilies }: Props) {
     const { t } = useTranslation('catalog');
     const { t: tGrid } = useTranslation('grid');
     const { t: tNav } = useTranslation('nav');
@@ -135,15 +183,42 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
     };
     const [filterOpen, setFilterOpen] = useState(false);
 
+    // E-Commerce grid: "จัดการ" (listing search's dialog) and "ส่งอัปเดต"
+    const [managing, setManaging] = useState<MappingListing | null>(null);
+    const savedInDialog = useRef(false);
+    const [selected, setSelected] = useState<string[]>([]);
+    const [confirmIds, setConfirmIds] = useState<number[]>([]);
+    const [pushOutcome, setPushOutcome] = useState<PushOutcome | null>(null);
+    const reloadRows = () => router.reload({ only: ['rows', 'counts', 'platformCounts'] });
+    const { jobs: pushJobs, push: queuePush, sending } = useEcommercePush(current?.is_ecommerce ? current.id : undefined, reloadRows);
+    const canPush = !!current?.is_ecommerce && can.push;
+    const sendPush = async () => {
+        const outcome = await queuePush(confirmIds);
+        setConfirmIds([]);
+        setPushOutcome(outcome);
+        if (!outcome.error) setSelected([]);
+        if (outcome.queued > 0) reloadRows();
+    };
+
     const load = (params: Record<string, string | number | undefined>) =>
         router.get(
             URL,
-            { view: current?.id, search: filters.search || undefined, status: filters.status, per_page: filters.per_page, ...params },
+            {
+                view: current?.id,
+                search: filters.search || undefined,
+                status: filters.status,
+                per_page: filters.per_page,
+                platform: filters.platform === 'all' ? undefined : filters.platform,
+                ...params,
+            },
             { preserveState: true, preserveScroll: true },
         );
 
     const setStatus = (row: Row, status: string) =>
-        router.put(`${URL}/${current?.id}/status`, { product_id: row.id, status }, { preserveScroll: true, preserveState: true });
+        router.put(`${URL}/${current?.id}/status`, current?.is_ecommerce ? { listing_id: row.id, status } : { product_id: row.id, status }, {
+            preserveScroll: true,
+            preserveState: true,
+        });
 
     const statusLabel = (s: WorkStatus) => t(`workGrids.status_${s}`);
 
@@ -172,130 +247,211 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
     // memoized: a grid can have hundreds of columns, and the table lays them all out again
     // whenever it gets new column objects (any re-render: busy indicator, a dialog opening)
     const shownSet = useMemo(() => new Set(shownIds), [shownIds]);
-    const columns: SmartTableColumn<Row>[] = useMemo(
-        () =>
-            current
-                ? [
-                      {
-                          key: 'image',
-                          header: t('workGrids.image'),
-                          priority: 'medium',
-                          width: 64,
-                          render: (row) =>
-                              row.image ? (
-                                  <img
-                                      src={row.image}
-                                      alt=""
-                                      loading="lazy"
-                                      style={{ width: '2.5rem', height: '2.5rem', objectFit: 'contain', display: 'block' }}
-                                  />
-                              ) : (
-                                  <span className={masterStyles.dash}>-</span>
-                              ),
-                      },
-                      {
-                          key: 'sku',
-                          header: t('workGrids.sku'),
-                          priority: 'always',
-                          width: 150,
-                          render: (row) =>
-                              can.openProduct ? (
-                                  <Link href={`/catalog/products/${row.id}`} style={{ fontWeight: 600 }}>
-                                      {row.sku}
-                                  </Link>
-                              ) : (
-                                  <Text style={{ fontWeight: 600 }}>{row.sku}</Text>
-                              ),
-                      },
-                      {
-                          key: 'name',
-                          header: t('workGrids.productName'),
-                          priority: 'high',
-                          minWidth: 220,
-                          render: (row) => <StrongText>{row.name ?? '-'}</StrongText>,
-                      },
-                      {
-                          key: 'work_status',
-                          header: t('workGrids.workStatus'),
-                          priority: 'always',
-                          width: 210,
-                          // grid rows are one line high: who set the status goes in the tooltip there
-                          renderGrid: (row) => (
-                              <span
-                                  style={{ display: 'inline-flex' }}
-                                  title={
-                                      row.manual
-                                          ? t('workGrids.statusSetBy', { name: row.status_by ?? '-', at: formatDateTime(row.status_at) })
-                                          : undefined
-                                  }
-                              >
-                                  {statusControl(row)}
-                              </span>
-                          ),
-                          render: (row) => (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.125rem', padding: '0.25rem 0' }}>
-                                  {statusControl(row)}
-                                  {row.manual && (
-                                      <span className={masterStyles.secondary} style={{ fontSize: 'var(--sapFontSmallSize)' }}>
-                                          {t('workGrids.statusSetBy', { name: row.status_by ?? '-', at: formatDateTime(row.status_at) })}
-                                      </span>
-                                  )}
-                              </div>
-                          ),
-                      },
-                      {
-                          key: 'progress',
-                          header: t('workGrids.progress'),
-                          priority: 'medium',
-                          align: 'right',
-                          width: 90,
-                          render: (row) => <span className={masterStyles.secondary}>{`${row.filled}/${current.total_columns}`}</span>,
-                      },
-                      {
-                          key: 'created_by',
-                          header: t('workGrids.createdBy'),
-                          priority: 'low',
-                          width: 140,
-                          render: (row) => row.created_by ?? <span className={masterStyles.dash}>-</span>,
-                      },
-                      {
-                          key: 'created_at',
-                          header: t('workGrids.createdAt'),
-                          priority: 'low',
-                          width: 180,
-                          render: (row) => <span className={masterStyles.secondary}>{formatDateTime(row.created_at)}</span>,
-                      },
-                      {
-                          key: 'updated_by',
-                          header: t('workGrids.updatedBy'),
-                          priority: 'low',
-                          width: 140,
-                          render: (row) => row.updated_by ?? <span className={masterStyles.dash}>-</span>,
-                      },
-                      {
-                          key: 'updated_at',
-                          header: t('workGrids.updatedAt'),
-                          priority: 'low',
-                          width: 180,
-                          render: (row) => <span className={masterStyles.secondary}>{formatDateTime(row.updated_at)}</span>,
-                      },
-                      ...current.columns
-                          .filter((col) => shownSet.has(col.id))
-                          .map(
-                              (col): SmartTableColumn<Row> => ({
-                                  key: `attr_${col.id}`,
-                                  header: col.name,
-                                  priority: 'low',
-                                  width: 170,
-                                  render: (row) => <CellView cell={row.cells[col.id]} />,
-                              }),
-                          ),
-                  ]
-                : [],
+    const columns: SmartTableColumn<Row>[] = useMemo(() => {
+        if (!current) return [];
+        const skuCell = (row: Row) => {
+            if (!row.sku) return <span className={masterStyles.dash}>-</span>;
+            // E-Commerce: the listing's own page (มาสเตอร์สินค้าออนไลน์), not the PIM product's
+            if (current.is_ecommerce) {
+                return (
+                    <Link href={`/catalog/online-products/${row.id}`} style={{ fontWeight: 600 }}>
+                        {row.sku}
+                    </Link>
+                );
+            }
+            return can.openProduct ? (
+                <Link href={`/catalog/products/${row.id}`} style={{ fontWeight: 600 }}>
+                    {row.sku}
+                </Link>
+            ) : (
+                <Text style={{ fontWeight: 600 }}>{row.sku}</Text>
+            );
+        };
+        const image: SmartTableColumn<Row> = {
+            key: 'image',
+            header: t('workGrids.image'),
+            priority: 'medium',
+            width: 64,
+            render: (row) =>
+                row.image ? (
+                    <img
+                        src={row.image}
+                        alt=""
+                        loading="lazy"
+                        style={{ width: '2.5rem', height: '2.5rem', objectFit: 'contain', display: 'block' }}
+                    />
+                ) : (
+                    <span className={masterStyles.dash}>-</span>
+                ),
+        };
+        const sku: SmartTableColumn<Row> = { key: 'sku', header: t('workGrids.sku'), priority: 'always', width: 150, render: skuCell };
+        const name: SmartTableColumn<Row> = {
+            key: 'name',
+            header: t('workGrids.productName'),
+            priority: 'high',
+            minWidth: 220,
+            render: (row) => <StrongText>{row.name ?? '-'}</StrongText>,
+        };
+        const workStatus: SmartTableColumn<Row> = {
+            key: 'work_status',
+            header: t('workGrids.workStatus'),
+            priority: 'always',
+            width: 210,
+            // grid rows are one line high: who set the status goes in the tooltip there
+            renderGrid: (row) => (
+                <span
+                    style={{ display: 'inline-flex' }}
+                    title={row.manual ? t('workGrids.statusSetBy', { name: row.status_by ?? '-', at: formatDateTime(row.status_at) }) : undefined}
+                >
+                    {statusControl(row)}
+                </span>
+            ),
+            render: (row) => (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.125rem', padding: '0.25rem 0' }}>
+                    {statusControl(row)}
+                    {row.manual && (
+                        <span className={masterStyles.secondary} style={{ fontSize: 'var(--sapFontSmallSize)' }}>
+                            {t('workGrids.statusSetBy', { name: row.status_by ?? '-', at: formatDateTime(row.status_at) })}
+                        </span>
+                    )}
+                </div>
+            ),
+        };
+        const attributes = current.columns
+            .filter((col) => shownSet.has(col.id))
+            .map(
+                (col): SmartTableColumn<Row> => ({
+                    key: `attr_${col.id}`,
+                    header: col.name,
+                    priority: 'low',
+                    width: 170,
+                    render: (row) => <CellView cell={row.cells[col.id]} />,
+                }),
+            );
+
+        if (current.is_ecommerce) {
+            // รูป | SKU | ชื่อสินค้า | Item ID | Sku ID / Model ID | แพลตฟอร์ม | ร้าน | สถานะสินค้า | สถานะงาน
+            return [
+                image,
+                sku,
+                name,
+                {
+                    key: 'item_id',
+                    header: t('workGrids.itemId'),
+                    priority: 'high',
+                    width: 150,
+                    render: (row) => <span className={styles.mono}>{row.item_id || '-'}</span>,
+                },
+                {
+                    key: 'variant_id',
+                    header: t('workGrids.modelId'),
+                    priority: 'high',
+                    width: 160,
+                    render: (row) =>
+                        row.variant_id ? <span className={styles.mono}>{row.variant_id}</span> : <span className={masterStyles.dash}>-</span>,
+                },
+                {
+                    key: 'platform',
+                    header: t('workGrids.platform'),
+                    priority: 'high',
+                    width: 120,
+                    render: (row) => <PlatformBadge platform={row.platform ?? null} label={row.platform_label ?? null} />,
+                },
+                {
+                    key: 'shop',
+                    header: t('workGrids.shop'),
+                    priority: 'medium',
+                    width: 160,
+                    render: (row) => row.shop ?? <span className={masterStyles.dash}>-</span>,
+                },
+                {
+                    // เปิดขาย = เขียว, ไม่ได้ขาย = แดง; the platform's own status word as the text
+                    key: 'listing_status',
+                    header: t('workGrids.listingStatus'),
+                    priority: 'high',
+                    width: 130,
+                    render: (row) => (
+                        <ObjectStatus state={row.is_active ? 'Positive' : 'Negative'} showDefaultIcon>
+                            {row.listing_status ?? (row.is_active ? 'active' : 'inactive')}
+                        </ObjectStatus>
+                    ),
+                },
+                workStatus,
+                {
+                    key: 'actions',
+                    header: t('workGrids.actions'),
+                    priority: 'always',
+                    width: 170,
+                    render: (row) => (
+                        <PushCell
+                            push={row.push}
+                            job={pushJobs[row.id]}
+                            canManage={can.manageListing}
+                            canPush={can.push}
+                            onManage={() =>
+                                setManaging({
+                                    id: row.id,
+                                    name: row.name,
+                                    seller_sku: row.seller_sku ?? null,
+                                    item_id: row.item_id ?? '',
+                                    platform_label: row.platform_label ?? null,
+                                    shop: row.shop ?? null,
+                                })
+                            }
+                            onPush={() => setConfirmIds([row.id])}
+                        />
+                    ),
+                },
+                ...attributes,
+            ];
+        }
+
+        return [
+            image,
+            sku,
+            name,
+            workStatus,
+            {
+                key: 'progress',
+                header: t('workGrids.progress'),
+                priority: 'medium',
+                align: 'right',
+                width: 90,
+                render: (row) => <span className={masterStyles.secondary}>{`${row.filled}/${current.total_columns}`}</span>,
+            },
+            {
+                key: 'created_by',
+                header: t('workGrids.createdBy'),
+                priority: 'low',
+                width: 140,
+                render: (row) => row.created_by ?? <span className={masterStyles.dash}>-</span>,
+            },
+            {
+                key: 'created_at',
+                header: t('workGrids.createdAt'),
+                priority: 'low',
+                width: 180,
+                render: (row) => <span className={masterStyles.secondary}>{formatDateTime(row.created_at ?? null)}</span>,
+            },
+            {
+                key: 'updated_by',
+                header: t('workGrids.updatedBy'),
+                priority: 'low',
+                width: 140,
+                render: (row) => row.updated_by ?? <span className={masterStyles.dash}>-</span>,
+            },
+            {
+                key: 'updated_at',
+                header: t('workGrids.updatedAt'),
+                priority: 'low',
+                width: 180,
+                render: (row) => <span className={masterStyles.secondary}>{formatDateTime(row.updated_at ?? null)}</span>,
+            },
+            ...attributes,
+        ];
         // setStatus / statusLabel only read current and t
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [current, can.openProduct, can.setStatus, t, shownSet],
-    );
+    }, [current, can.openProduct, can.setStatus, can.manageListing, can.push, t, shownSet, pushJobs]);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -327,7 +483,7 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                                         className={`${styles.tab} ${selected ? styles.tabSelected : ''}`}
                                         onClick={() => !selected && router.get(URL, { view: v.id }, { preserveState: false })}
                                     >
-                                        <Icon name="table-view" className={styles.tabIcon} />
+                                        <Icon name={v.is_ecommerce ? 'cart' : 'table-view'} className={styles.tabIcon} />
                                         <span className={styles.tabText}>{v.name}</span>
                                     </button>
                                 );
@@ -340,11 +496,11 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                         <MasterListToolbar
                             search={search}
                             onSearchChange={setSearch}
-                            searchPlaceholder={t('workGrids.search')}
+                            searchPlaceholder={t(current.is_ecommerce ? 'workGrids.searchListings' : 'workGrids.search')}
                             onGo={() => load({ search: search || undefined, page: 1 })}
                             onClear={() => {
                                 setSearch('');
-                                load({ search: undefined, status: 'all', page: 1 });
+                                load({ search: undefined, status: 'all', platform: undefined, page: 1 });
                             }}
                         />
                     ) : undefined
@@ -358,6 +514,29 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                     />
                 ) : (
                     <>
+                        {pushOutcome && (
+                            <MessageStrip
+                                design={pushOutcome.error ? 'Negative' : pushOutcome.skipped.length > 0 ? 'Critical' : 'Positive'}
+                                onClose={() => setPushOutcome(null)}
+                                style={{ marginBottom: '0.5rem' }}
+                            >
+                                {pushOutcome.error ??
+                                    [
+                                        t('workGrids.pushQueued', { count: pushOutcome.queued }),
+                                        ...pushOutcome.skipped.map((s) =>
+                                            t('workGrids.pushSkippedRow', {
+                                                row: rows?.data.find((r) => r.id === s.id)?.sku ?? `#${s.id}`,
+                                                reasons: s.reasons.join(', '),
+                                            }),
+                                        ),
+                                    ].join(' · ')}
+                            </MessageStrip>
+                        )}
+                        {selected.length > MAX_PUSH && (
+                            <MessageStrip design="Critical" hideCloseButton style={{ marginBottom: '0.5rem' }}>
+                                {t('workGrids.pushTooMany', { max: MAX_PUSH })}
+                            </MessageStrip>
+                        )}
                         {columnsError && (
                             <MessageStrip design="Negative" onClose={() => setColumnsError(null)} style={{ marginBottom: '0.5rem' }}>
                                 {columnsError}
@@ -380,7 +559,9 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                             columns={columns}
                             rows={rows.data}
                             getRowKey={(row) => row.id}
-                            emptyMessage={t('workGrids.noRows')}
+                            selectedKeys={canPush ? selected : undefined}
+                            onSelectionChange={canPush ? setSelected : undefined}
+                            emptyMessage={t(current.is_ecommerce ? 'workGrids.noListings' : 'workGrids.noRows')}
                             actions={
                                 <SegmentedButton
                                     accessibleName={t('workGrids.workStatus')}
@@ -398,6 +579,34 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                             }
                             toolbarEnd={
                                 <>
+                                    {canPush && (
+                                        <Button
+                                            icon="upload-to-cloud"
+                                            design="Emphasized"
+                                            disabled={selected.length === 0 || selected.length > MAX_PUSH || sending}
+                                            tooltip={selected.length > MAX_PUSH ? t('workGrids.pushTooMany', { max: MAX_PUSH }) : undefined}
+                                            onClick={() => setConfirmIds(selected.map(Number))}
+                                        >
+                                            {t('workGrids.pushSelected', { count: selected.length })}
+                                        </Button>
+                                    )}
+                                    {current.is_ecommerce && platformCounts && (
+                                        <Select
+                                            style={{ width: '12rem' }}
+                                            accessibleName={t('workGrids.platform')}
+                                            value={filters.platform}
+                                            onChange={(e) => {
+                                                const v = e.detail.selectedOption.value;
+                                                load({ platform: v === 'all' ? undefined : v, page: 1 });
+                                            }}
+                                        >
+                                            {PLATFORM_FILTERS.map((p) => (
+                                                <Option key={p} value={p}>
+                                                    {`${p === 'all' ? t('workGrids.allPlatforms') : PLATFORM_NAME[p]} (${platformCounts[p].toLocaleString('th-TH')})`}
+                                                </Option>
+                                            ))}
+                                        </Select>
+                                    )}
                                     {current.columns.length > 0 && (
                                         <Button icon="filter" onClick={() => setFilterOpen(true)}>
                                             {t('workGrids.columnFilter', { shown: shownIds.length, total: current.columns.length })}
@@ -501,6 +710,25 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, c
                 />
             )}
 
+            <PushConfirm
+                count={confirmIds.length}
+                blockedHere={confirmIds.filter((id) => (rows?.data.find((r) => r.id === id)?.push?.reasons.length ?? 0) > 0).length}
+                sending={sending}
+                onConfirm={() => void sendPush()}
+                onCancel={() => setConfirmIds([])}
+            />
+            <ListingMappingDialog
+                listing={managing}
+                onSaved={() => (savedInDialog.current = true)}
+                onClose={() => {
+                    setManaging(null);
+                    // a link, category or brand saved there changes the row's fields and status
+                    if (savedInDialog.current) {
+                        savedInDialog.current = false;
+                        reloadRows();
+                    }
+                }}
+            />
             <FioriMessageBox
                 open={deleteOpen}
                 onCancel={() => setDeleteOpen(false)}
@@ -543,17 +771,19 @@ function ViewDialog({
     mode: 'create' | 'edit';
     initial: { name: string };
     onClose: () => void;
-    onSave: (data: { name: string }, done: () => void) => void;
+    onSave: (data: { name: string; is_ecommerce?: boolean }, done: () => void) => void;
 }) {
     const { t } = useTranslation('catalog');
     const { t: tGrid } = useTranslation('grid');
     const [name, setName] = useState(initial.name);
+    // what the rows are is set when the grid is made, not after
+    const [ecommerce, setEcommerce] = useState(false);
     const [saving, setSaving] = useState(false);
 
     const save = () => {
         if (name.trim() === '') return;
         setSaving(true);
-        onSave({ name: name.trim() }, () => setSaving(false));
+        onSave(mode === 'create' ? { name: name.trim(), is_ecommerce: ecommerce } : { name: name.trim() }, () => setSaving(false));
     };
 
     return (
@@ -592,6 +822,14 @@ function ViewDialog({
                         style={{ width: '100%' }}
                     />
                 </div>
+                {mode === 'create' && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.125rem' }}>
+                        <CheckBox text={t('workGrids.ecommerce')} checked={ecommerce} onChange={(e) => setEcommerce(e.target.checked)} />
+                        <Text style={{ color: 'var(--sapContent_LabelColor)', fontSize: 'var(--sapFontSmallSize)', paddingInlineStart: '2.75rem' }}>
+                            {t('workGrids.ecommerceHelp')}
+                        </Text>
+                    </div>
+                )}
                 <Text style={{ color: 'var(--sapContent_LabelColor)', fontSize: 'var(--sapFontSmallSize)' }}>{t('workGrids.createHelp')}</Text>
             </div>
         </Dialog>

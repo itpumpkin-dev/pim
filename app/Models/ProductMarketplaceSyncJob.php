@@ -22,6 +22,7 @@ class ProductMarketplaceSyncJob extends Model
         'status',
         'message',
         'result',
+        'options',
         'user_id',
     ];
 
@@ -29,6 +30,7 @@ class ProductMarketplaceSyncJob extends Model
     {
         return [
             'result' => 'array',
+            'options' => 'array',
         ];
     }
 

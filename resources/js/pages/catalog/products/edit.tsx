@@ -81,6 +81,7 @@ import { FormEvent, memo, useCallback, useEffect, useMemo, useRef, useState, use
 import { Trans, useTranslation } from 'react-i18next';
 
 import styles from './edit.module.css';
+import { ListingContextBanner, listingQuery, MarketplaceValue, type ListingContext } from './listing-context';
 
 // ระยะห่างจากขอบบนของพื้นที่ scroll ที่ section ของแต่ละ Attribute Group จะไปจอด
 // เมื่อคลิกแท็บ (scrollMarginTop ของ Paper) — ใช้ร่วมกับ scroll-spy ที่คำนวณว่า
@@ -278,6 +279,8 @@ interface Props {
      * เข้ากับ payload ของ platform ที่กำลังโฟกัสอยู่ (ดู
      * ProductController::platformFieldMappingsFor()) */
     platformContext?: 'shopee' | 'lazada' | 'tiktok' | 'woocommerce' | null;
+    /** opened from the E-Commerce work grid (?listing=): the listing's values next to the fields */
+    listingContext?: ListingContext | null;
 }
 
 type AttributeValue = string | File | (string | File)[];
@@ -364,6 +367,7 @@ export default function ProductEdit({
     matchedShopNames = [],
     masterSources = [],
     platformContext = null,
+    listingContext = null,
 }: Props) {
     const { locales, locale: currentLocaleCode, setLocale } = useLocale();
     // ภาษาหลักของเนื้อหา (ภาษาไทย) — ช่องภาษาอื่นที่ยังไม่แปล fallback มาที่ค่านี้ (ดู LocaleFallback ฝั่ง PHP)
@@ -1461,40 +1465,44 @@ export default function ProductEdit({
             expected_updated_at: product.updated_at,
         }));
         skipNavigationGuardRef.current = true;
-        post(`/catalog/products/${product.id}`, {
-            onSuccess: () => {
-                // Saved for real now — the auto-saved copy would only ever be
-                // read back as a *stale* draft from here on.
-                clearDraft();
-                // backend redirect กลับมาหน้า Edit เดิม (ไม่ใช่หน้า Read แบบเก่า
-                // แล้ว — ดู ProductController::update()) เลยต้องมี toast ยืนยันเอง
-                // ตรงนี้ว่า save สำเร็จจริง ไม่งั้นฟอร์มจะแค่ reload เงียบๆ โดยไม่มี
-                // อะไรบอกผู้ใช้เลยว่าที่กรอกไปถูกบันทึกแล้ว — ใช้ pushResult ตัวเดียว
-                // กับ snackbar แจ้งผล push/deactivate ที่มีอยู่แล้ว (ดู duplicateProduct()
-                // ด้านบนที่ก็ทำแบบเดียวกัน)
-                setPushResult({ severity: 'success', message: t('productSavedSuccess') });
-                // useForm()'s post()/put() default preserveState:true (ไม่เหมือน
-                // GET) — component instance เดิมไม่ได้ remount ใหม่ตอน redirect
-                // กลับมาหน้า Edit นี้ (ต่างจาก object/key เปลี่ยนตอน navigate ไปหน้า
-                // อื่นที่ไม่ใช่หน้านี้) ทำให้ isDirty ยังเทียบกับ baseline เดิมตอน
-                // โหลดหน้าครั้งแรกอยู่ ไม่ใช่ค่าที่เพิ่ง save ไปสำเร็จแล้ว — ปุ่ม Save
-                // Product จะไม่มีวัน disabled กลับเลยหลัง save ถ้าไม่รีเซ็ต baseline
-                // ตรงนี้เอง ดู useForm.d.ts's setDefaults()
-                setDefaults();
-                baselineValuesRef.current = data.values;
-                setSavedMasterCodes(currentMasterCodes);
-                options?.onSuccess?.();
+        // keep ?platform= / ?listing= through the save's redirect back here
+        post(
+            `/catalog/products/${product.id}${listingContext ? listingQuery(listingContext) : platformContext ? `?platform=${platformContext}` : ''}`,
+            {
+                onSuccess: () => {
+                    // Saved for real now — the auto-saved copy would only ever be
+                    // read back as a *stale* draft from here on.
+                    clearDraft();
+                    // backend redirect กลับมาหน้า Edit เดิม (ไม่ใช่หน้า Read แบบเก่า
+                    // แล้ว — ดู ProductController::update()) เลยต้องมี toast ยืนยันเอง
+                    // ตรงนี้ว่า save สำเร็จจริง ไม่งั้นฟอร์มจะแค่ reload เงียบๆ โดยไม่มี
+                    // อะไรบอกผู้ใช้เลยว่าที่กรอกไปถูกบันทึกแล้ว — ใช้ pushResult ตัวเดียว
+                    // กับ snackbar แจ้งผล push/deactivate ที่มีอยู่แล้ว (ดู duplicateProduct()
+                    // ด้านบนที่ก็ทำแบบเดียวกัน)
+                    setPushResult({ severity: 'success', message: t('productSavedSuccess') });
+                    // useForm()'s post()/put() default preserveState:true (ไม่เหมือน
+                    // GET) — component instance เดิมไม่ได้ remount ใหม่ตอน redirect
+                    // กลับมาหน้า Edit นี้ (ต่างจาก object/key เปลี่ยนตอน navigate ไปหน้า
+                    // อื่นที่ไม่ใช่หน้านี้) ทำให้ isDirty ยังเทียบกับ baseline เดิมตอน
+                    // โหลดหน้าครั้งแรกอยู่ ไม่ใช่ค่าที่เพิ่ง save ไปสำเร็จแล้ว — ปุ่ม Save
+                    // Product จะไม่มีวัน disabled กลับเลยหลัง save ถ้าไม่รีเซ็ต baseline
+                    // ตรงนี้เอง ดู useForm.d.ts's setDefaults()
+                    setDefaults();
+                    baselineValuesRef.current = data.values;
+                    setSavedMasterCodes(currentMasterCodes);
+                    options?.onSuccess?.();
+                },
+                // แบนเนอร์ "กรุณาแก้ไขข้อผิดพลาดก่อนบันทึก" (ดู errors block ด้านล่าง)
+                // อยู่บนสุดของกล่อง scroll เสมอ — แต่ผู้ใช้มักเลื่อนลงไปแก้ไขฟิลด์
+                // ที่อยู่ล่างๆ ของฟอร์มมาก่อนกด Save ทำให้กด Save แล้วดูเหมือนไม่มี
+                // อะไรเกิดขึ้นเลย (แบนเนอร์โผล่จริง แค่อยู่นอกจอด้านบน) ต้องเลื่อน
+                // กลับขึ้นไปให้เห็นเองตรงนี้
+                onError: () => scrollToTop(),
+                onFinish: () => {
+                    skipNavigationGuardRef.current = false;
+                },
             },
-            // แบนเนอร์ "กรุณาแก้ไขข้อผิดพลาดก่อนบันทึก" (ดู errors block ด้านล่าง)
-            // อยู่บนสุดของกล่อง scroll เสมอ — แต่ผู้ใช้มักเลื่อนลงไปแก้ไขฟิลด์
-            // ที่อยู่ล่างๆ ของฟอร์มมาก่อนกด Save ทำให้กด Save แล้วดูเหมือนไม่มี
-            // อะไรเกิดขึ้นเลย (แบนเนอร์โผล่จริง แค่อยู่นอกจอด้านบน) ต้องเลื่อน
-            // กลับขึ้นไปให้เห็นเองตรงนี้
-            onError: () => scrollToTop(),
-            onFinish: () => {
-                skipNavigationGuardRef.current = false;
-            },
-        });
+        );
     };
 
     const submit = (e: FormEvent) => {
@@ -1783,6 +1791,12 @@ export default function ProductEdit({
                         {canViewHistory && <Tab text={t('historyTab')} selected={tabIndex === 1} />}
                     </TabContainer>
                 </div>
+
+                {listingContext && (
+                    <div className={styles.pagePad} style={{ background: 'var(--sapGroup_ContentBackground)', paddingTop: '0.5rem' }}>
+                        <ListingContextBanner context={listingContext} exitHref={`/catalog/products/${product.id}/edit`} />
+                    </div>
+                )}
 
                 {/* แถบเครื่องมือย่อยใต้หัวข้อ */}
                 <div
@@ -2265,6 +2279,11 @@ export default function ProductEdit({
                                                 {t('mappedToPlatformPayloadChip', { platform: PLATFORM_DISPLAY_NAMES[platformContext] })}
                                             </SegmentedButtonItem>
                                         )}
+                                        {listingContext && (
+                                            <SegmentedButtonItem data-value="storeDifferent" selected={attributeFilters.includes('storeDifferent')}>
+                                                {t('listingContext.filterDifferent')}
+                                            </SegmentedButtonItem>
+                                        )}
                                     </SegmentedButton>
                                     <Input
                                         value={attributeSearchQuery}
@@ -2348,7 +2367,11 @@ export default function ProductEdit({
                                                         (attributeFilters.includes('required') && attr.is_required) ||
                                                         (attributeFilters.includes('locale') && attr.is_locale_based) ||
                                                         (attributeFilters.includes('channel') && attr.is_channel_based) ||
-                                                        (attributeFilters.includes('platformMapped') && Boolean(attr.platform_field_mapping)),
+                                                        (attributeFilters.includes('platformMapped') && Boolean(attr.platform_field_mapping)) ||
+                                                        (attributeFilters.includes('storeDifferent') &&
+                                                            (listingContext?.fields[attr.id] ?? []).some(
+                                                                (f) => f.state === 'different' || f.state === 'no_pim',
+                                                            )),
                                                 )
                                                 .filter(
                                                     (attr) =>
@@ -2529,23 +2552,30 @@ export default function ProductEdit({
                                                                         ? t('defaultAllChannelsLabel')
                                                                         : (channels.find((c) => c.id === activeChannelId)?.name ?? undefined);
                                                                 return (
-                                                                    <RenderAttributeInput
-                                                                        key={attr.id}
-                                                                        attr={attr}
-                                                                        value={val}
-                                                                        groupKey={groupKey}
-                                                                        channelKey={channelKey}
-                                                                        localeKey={localeKey}
-                                                                        onValueChange={setAttributeValue}
-                                                                        label={localizedLabel(attr, activeLocaleId)}
-                                                                        activeLocaleCode={activeLocaleCode}
-                                                                        activeChannelName={activeChannelName}
-                                                                        canAddOptions={canAddAttributeOptions}
-                                                                        sku={data.sku}
-                                                                        productId={product.id}
-                                                                        masterSources={masterSources}
-                                                                        platformContext={platformContext}
-                                                                    />
+                                                                    <div key={attr.id}>
+                                                                        <RenderAttributeInput
+                                                                            attr={attr}
+                                                                            value={val}
+                                                                            groupKey={groupKey}
+                                                                            channelKey={channelKey}
+                                                                            localeKey={localeKey}
+                                                                            onValueChange={setAttributeValue}
+                                                                            label={localizedLabel(attr, activeLocaleId)}
+                                                                            activeLocaleCode={activeLocaleCode}
+                                                                            activeChannelName={activeChannelName}
+                                                                            canAddOptions={canAddAttributeOptions}
+                                                                            sku={data.sku}
+                                                                            productId={product.id}
+                                                                            masterSources={masterSources}
+                                                                            platformContext={platformContext}
+                                                                        />
+                                                                        {listingContext && (
+                                                                            <MarketplaceValue
+                                                                                fields={listingContext.fields[attr.id]}
+                                                                                platformLabel={listingContext.listing.platform_label}
+                                                                            />
+                                                                        )}
+                                                                    </div>
                                                                 );
                                                             })}
 

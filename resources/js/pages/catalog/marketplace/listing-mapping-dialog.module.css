@@ -106,6 +106,11 @@
     border-bottom: 1px solid var(--sapList_BorderColor);
 }
 
+/* the attribute tab's info list: field · code · type / required */
+.infoRow {
+    grid-template-columns: minmax(10rem, 1.3fr) minmax(8rem, 1fr) minmax(6rem, 0.6fr);
+}
+
 .gridHead {
     background: var(--sapList_HeaderBackground);
 }

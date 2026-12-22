@@ -366,3 +366,8 @@
     margin: 0;
     overflow-wrap: anywhere;
 }
+
+.mono {
+    font-family: var(--sapFontFamilyMono, monospace);
+    font-size: var(--sapFontSmallSize);
+}

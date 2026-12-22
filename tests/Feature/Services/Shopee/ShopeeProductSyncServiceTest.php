@@ -508,3 +508,28 @@ test('after a preview, a push build stops on the first problem again', function 
 
     expect(fn () => $this->service->buildPayload($product, spsShop()))->toThrow(RuntimeException::class, 'missing a name or price');
 });
+
+test('a content-only push updates the item without its stock, and never adds one', function () {
+    $product = spsPushableProduct();
+    $shop = spsShop();
+    Http::fake([
+        '*/logistics/get_channel_list*' => Http::response(['response' => ['logistics_channel_list' => [['logistics_channel_id' => 1, 'logistics_channel_name' => 'Standard', 'enabled' => true]]]], 200),
+        '*/product/get_attribute_tree*' => Http::response(['response' => ['list' => [['attribute_tree' => []]]]], 200),
+        '*/media_space/upload_image*' => Http::response(['response' => ['image_info' => ['image_id' => 'img_1']]], 200),
+        '*/product/update_item*' => Http::response(['response' => ['item_id' => 4444]], 200),
+    ]);
+
+    // not on the shop: no add_item
+    expect(fn () => (new ShopeeProductSyncService(new ShopeeClient(spsAccount())))->contentOnly()->push($product, $shop))
+        ->toThrow(RuntimeException::class, 'only updates a listing that is there');
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), '/add_item'));
+
+    DB::table('product_platform_shops')->insert(['product_id' => $product->id, 'sales_platform_shop_id' => $shop->id, 'platform_item_id' => '4444', 'created_at' => now(), 'updated_at' => now()]);
+    $this->service->contentOnly()->push($product, $shop);
+
+    Http::assertSent(function ($request) {
+        $body = json_decode($request->body(), true);
+
+        return str_contains($request->url(), '/update_item') && $body['item_id'] === 4444 && ! array_key_exists('seller_stock', $body);
+    });
+});

@@ -54,6 +54,19 @@ class WooCommerceProductSyncService
     {
     }
 
+    private bool $contentOnly = false;
+
+    /**
+     * The next push() updates the listing already on the platform only (never creates one) and
+     * leaves its stock and status (draft / private / publish) as they are — the E-Commerce work grid's push (EcommercePush).
+     */
+    public function contentOnly(): static
+    {
+        $this->contentOnly = true;
+
+        return $this;
+    }
+
     /**
      * The client calls the WooCommerce site the shop points at (several sites can be connected —
      * WooCommerceCredentials::forShop()). $shop is also used for channel_id scoping in buildPayload().
@@ -319,6 +332,12 @@ class WooCommerceProductSyncService
         $payload['status'] = 'publish';
 
         $existing = $this->client->findProductBySku($product->sku);
+        if ($this->contentOnly) {
+            if (! $existing) {
+                throw new RuntimeException("Product '{$product->sku}' is not on '{$shop->name}' yet — this push only updates a listing that is there.");
+            }
+            unset($payload['status'], $payload['manage_stock'], $payload['stock_quantity']);
+        }
 
         $result = $existing
             ? $this->client->updateProduct((int) $existing['id'], $payload)

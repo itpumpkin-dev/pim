@@ -73,6 +73,9 @@ class MarketplaceListing extends Model
         'ignored_at',
         'ignored_by',
         'ignore_reason',
+        'managed_on_store',
+        'managed_on_store_at',
+        'managed_on_store_by',
     ];
 
     protected $casts = [
@@ -82,9 +85,24 @@ class MarketplaceListing extends Model
         'pack_quantity' => 'integer',
         'matched_at' => 'datetime',
         'last_synced_at' => 'datetime',
+        'managed_on_store' => 'boolean',
+        'managed_on_store_at' => 'datetime',
         'data_changed_at' => 'datetime',
         'ignored_at' => 'datetime',
     ];
+
+    /**
+     * มาสเตอร์สินค้าออนไลน์: the product's listing on the shop that is managed on its store page
+     * (OnlineProductController) — a push of the product from PIM is refused while there is one,
+     * since it would write over that listing. Its SKU / item id, for the message; none: null.
+     */
+    public static function managedLabel(int $productId, int $shopId): ?string
+    {
+        $listing = static::where('product_id', $productId)->where('sales_platform_shop_id', $shopId)
+            ->where('managed_on_store', true)->orderBy('id')->first(['seller_sku', 'item_id', 'variant_id']);
+
+        return $listing ? ($listing->seller_sku ?: trim($listing->item_id.' '.$listing->variant_id)) : null;
+    }
 
     public function shop(): BelongsTo
     {

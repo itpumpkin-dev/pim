@@ -1,0 +1,91 @@
+.banner {
+    margin-bottom: 0.75rem;
+}
+
+.bannerBody {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 1rem;
+    row-gap: 0.25rem;
+}
+
+.bannerLinks {
+    display: inline-flex;
+    gap: 1rem;
+}
+
+.values {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-top: 0.375rem;
+}
+
+.value {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding: 0.375rem 0.5rem;
+    border-radius: 0.25rem;
+    border-left: 3px solid var(--sapNeutralBorderColor);
+    background: var(--sapNeutralBackground);
+    font-size: var(--sapFontSmallSize);
+}
+
+.state_same {
+    border-left-color: var(--sapPositiveColor);
+}
+
+.state_different {
+    border-left-color: var(--sapCriticalColor);
+    background: var(--sapWarningBackground);
+}
+
+.state_no_pim {
+    border-left-color: var(--sapNegativeColor);
+}
+
+.valueHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.valueLabel {
+    color: var(--sapContent_LabelColor);
+}
+
+.text {
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 8rem;
+    overflow: auto;
+    color: var(--sapTextColor);
+}
+
+.none {
+    color: var(--sapContent_LabelColor);
+    font-style: italic;
+}
+
+.images {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.images img {
+    width: 2.5rem;
+    height: 2.5rem;
+    object-fit: contain;
+    border: 1px solid var(--sapList_BorderColor);
+    border-radius: 0.125rem;
+    background: var(--sapBackgroundColor);
+}
+
+.more {
+    color: var(--sapContent_LabelColor);
+}

@@ -22,6 +22,7 @@ use App\Models\JobTracker;
 use App\Models\LazadaAttributeMapping;
 use App\Models\LazadaCategoryAttribute;
 use App\Models\Locale;
+use App\Models\MarketplaceListing;
 use App\Models\Product;
 use App\Models\ProductAssociation;
 use App\Models\ProductMarketplaceSyncJob;
@@ -40,6 +41,7 @@ use App\Services\AppNotifier;
 use App\Services\Catalog\AttributeAccessPolicy;
 use App\Services\Catalog\AttributeValueFormatter;
 use App\Services\Catalog\EffectiveFamilyAttributeResolver;
+use App\Services\Catalog\ListingFieldComparison;
 use App\Services\Catalog\LocaleFallback;
 use App\Services\Catalog\MasterAttributeOptionSync;
 use App\Services\Catalog\ProductCategoryLinker;
@@ -1961,9 +1963,14 @@ class ProductController extends Controller
     {
         $this->forProduct($product);
 
+        $listing = $this->listingContext($request, $product);
+
         return Inertia::render(
             'catalog/products/edit',
-            $this->buildProductFormProps($product, $request->query('platform')),
+            [
+                ...$this->buildProductFormProps($product, $request->query('platform') ?? $listing['listing']['platform'] ?? null),
+                'listingContext' => $listing,
+            ],
         );
     }
 
@@ -1976,9 +1983,33 @@ class ProductController extends Controller
      * confirmation of what was actually stored, without re-deriving a
      * second, possibly-drifting view of the same product from scratch.
      */
-    public function show(Product $product): Response
+    public function show(Request $request, Product $product): Response
     {
-        return Inertia::render('catalog/products/show', $this->buildProductFormProps($product));
+        $listing = $this->listingContext($request, $product);
+
+        return Inertia::render('catalog/products/show', [
+            ...$this->buildProductFormProps($product, $listing['listing']['platform'] ?? null),
+            'listingContext' => $listing,
+        ]);
+    }
+
+    /**
+     * ?listing= (opened from the E-Commerce work grid): what that marketplace listing has now next
+     * to each PIM value its push reads (ListingFieldComparison). Only a listing linked to this
+     * product, on a shop the user can access; otherwise none.
+     */
+    private function listingContext(Request $request, Product $product): ?array
+    {
+        $id = $request->integer('listing');
+        if ($id <= 0) {
+            return null;
+        }
+        $listing = MarketplaceListing::with('shop.platform')->find($id);
+        if (! $listing || (int) $listing->product_id !== (int) $product->id || ! $listing->shop || ! $request->user()?->canAccessShop($listing->shop)) {
+            return null;
+        }
+
+        return app(ListingFieldComparison::class)->forListing($listing, $product);
     }
 
     /**
@@ -3465,6 +3496,18 @@ class ProductController extends Controller
             ], 422);
         }
 
+        // มาสเตอร์สินค้าออนไลน์: a listing of this product on the shop edited on its store page
+        // (OnlineProductController) is locked against pushes from PIM until it is handed back
+        if ($action === 'push') {
+            $managed = MarketplaceListing::managedLabel($product->id, $shop->id);
+            if ($managed !== null) {
+                return response()->json([
+                    'code' => 'managed_on_store',
+                    'message' => "รายการ {$managed} บน '{$shop->name}' จัดการบนหน้าร้าน (มาสเตอร์สินค้าออนไลน์) — คืนให้ PIM ก่อนจึงส่งจาก PIM ได้",
+                ], 409);
+            }
+        }
+
         // ต้องผ่าน Product Matching ก่อน (ดู MarketplaceSyncGate::knownShopIds()) — ยังไม่
         // รู้จักบนร้านนี้ = จะกลายเป็นการสร้าง listing ใหม่ ต้องให้ผู้ใช้ยืนยันเอง
         // (frontend เห็น code not_matched แล้วถามยืนยัน → ส่งซ้ำพร้อม confirm_new_listing)
@@ -4438,6 +4481,8 @@ class ProductController extends Controller
             'platform' => in_array($request->query('platform'), self::VALID_PLATFORM_CONTEXTS, true)
                 ? $request->query('platform')
                 : null,
+            // opened from the E-Commerce work grid: its listing beside the fields (listingContext())
+            'listing' => $request->integer('listing') ?: null,
         ]));
 
         // "Save and translate other languages" (เมนูปุ่ม Save ของ edit.tsx) — หลัง

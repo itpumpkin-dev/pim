@@ -11,21 +11,23 @@ use App\Models\LazadaCategoryAttribute;
 use App\Models\MarketplaceListing;
 use App\Models\MarketplaceListingComponent;
 use App\Models\MarketplaceListingDetail;
+use App\Models\ShopeeAttribute;
 use App\Models\ShopeeAttributeMapping;
 use App\Models\ShopeeBrand;
 use App\Models\ShopeeCategoryAttribute;
+use App\Models\TikTokAttribute;
 use App\Models\TikTokAttributeMapping;
 use App\Models\TikTokBrand;
 use App\Models\TikTokCategoryAttribute;
 
 /**
  * Whether what the "จัดการ" dialog binds is all in place for a marketplace listing (ค้นหารายการ
- * สินค้ามาร์เกตเพลส' status column): the PIM product it is linked to, a PIM category bound to its
- * marketplace category, a PIM brand bound to its marketplace brand and a PIM attribute mapped to
- * every mandatory attribute of its category. The mappings, not the product's data: whether the
- * product has a price or a value for each attribute is the push's business (Payload tab).
+ * สินค้ามาร์เกตเพลส' status column, the E-Commerce work grid's rows): three things only — the PIM
+ * product it is linked to (รหัสสินค้า), a PIM category bound to its marketplace category and a PIM
+ * brand bound to its marketplace brand. Attributes don't count: the listing's own values are
+ * edited on its online product page (OnlineProductController).
  *
- * WooCommerce binds categories / brands / attributes per site on its own pages: only the product
+ * WooCommerce binds categories / brands per site on its own pages: only the product
  * link counts there. Without the item's detail (never fetched) its category / brand are unknown.
  * All rows at once, a few queries per platform.
  */
@@ -35,7 +37,7 @@ class ListingBindingStatus
 
     public const INCOMPLETE = 'incomplete';
 
-    /** the item's detail was never fetched: category / brand / attributes unknown */
+    /** the item's detail was never fetched: category / brand unknown */
     public const UNKNOWN = 'unknown';
 
     /**
@@ -44,7 +46,8 @@ class ListingBindingStatus
      */
     public const FIXED_ATTRIBUTES = [
         'lazada' => [
-            'name', 'short_description', 'description', 'brand', 'SellerSku', 'price', 'special_price', 'quantity',
+            // not `description`: Lazada's comes from an attribute mapping like any other attribute
+            'name', 'short_description', 'brand', 'SellerSku', 'price', 'special_price', 'quantity',
             'package_weight', 'package_length', 'package_width', 'package_height', '__images__', 'images', 'video',
         ],
         'shopee' => [],
@@ -124,17 +127,6 @@ class ListingBindingStatus
             }
         }
 
-        if ($categoryId !== null) {
-            if (! isset($lookup['synced_categories'][$categoryId])) {
-                $missing[] = 'แอตทริบิวต์ (ยังไม่ได้ซิงค์ของหมวดหมู่นี้)';
-            } else {
-                $unmapped = array_filter($lookup['mandatory'][$categoryId] ?? [], fn ($key) => ! isset($lookup['mapped'][$key]));
-                if ($unmapped) {
-                    $missing[] = 'แอตทริบิวต์บังคับ '.count($unmapped).' รายการ';
-                }
-            }
-        }
-
         return $missing;
     }
 
@@ -159,9 +151,6 @@ class ListingBindingStatus
         }
         $resolved = array_values(array_unique(array_merge(array_values($brandsById), array_values($brandsByName))));
 
-        // ---- mandatory category attributes, and which have a PIM attribute mapped ----
-        [$mandatory, $synced, $mapped] = $categoryIds ? $this->attributes($platform, $categoryIds) : [[], [], []];
-
         return [
             'bound_categories' => $categoryIds
                 ? Category::whereIn("{$platform}_category_id", $categoryIds)->distinct()->pluck("{$platform}_category_id")->mapWithKeys(fn ($id) => [(int) $id => true])->all()
@@ -171,18 +160,22 @@ class ListingBindingStatus
             'bound_brands' => $resolved
                 ? Brand::whereIn("{$platform}_brand_id", $resolved)->distinct()->pluck("{$platform}_brand_id")->mapWithKeys(fn ($id) => [(string) $id => true])->all()
                 : [],
-            'mandatory' => $mandatory,
-            'synced_categories' => $synced,
-            'mapped' => $mapped,
         ];
     }
 
     /**
+     * The mandatory attributes of each category (without the ones a push fills from its fixed
+     * fields, and on Lazada the ones that can't be mapped), the PIM attribute mapped to each, and
+     * their labels. Also for the E-Commerce work grid (WorkGridListings).
+     *
      * @param  list<int>  $categoryIds
-     * @return array{0: array<int, list<string>>, 1: array<int, true>, 2: array<string, true>}
+     * @return array{mandatory: array<int, list<string>>, synced: array<int, true>, mapped: array<string, int>, labels: array<string, string>}
      */
-    private function attributes(string $platform, array $categoryIds): array
+    public function mandatoryAttributes(string $platform, array $categoryIds): array
     {
+        if ($categoryIds === []) {
+            return ['mandatory' => [], 'synced' => [], 'mapped' => [], 'labels' => []];
+        }
         [$model, $column, $mappingModel] = match ($platform) {
             'lazada' => [LazadaCategoryAttribute::class, 'lazada_attribute_name', LazadaAttributeMapping::class],
             'shopee' => [ShopeeCategoryAttribute::class, 'shopee_attribute_id', ShopeeAttributeMapping::class],
@@ -205,13 +198,19 @@ class ListingBindingStatus
         foreach ($required as $r) {
             $mandatory[(int) $r->category_id][] = (string) $r->{$column};
         }
-        $mapped = $required->isEmpty() ? [] : $mappingModel::where('target_field', "{$platform}_attribute")
-            ->whereIn($column, $required->pluck($column)->unique()->values())
-            ->pluck($column)
-            ->mapWithKeys(fn ($key) => [(string) $key => true])
+        $keys = $required->pluck($column)->unique()->values();
+        $mapped = $keys->isEmpty() ? [] : $mappingModel::where('target_field', "{$platform}_attribute")
+            ->whereIn($column, $keys)
+            ->get([$column, 'attribute_id'])
+            ->mapWithKeys(fn ($m) => [(string) $m->{$column} => (int) $m->attribute_id])
             ->all();
+        $labels = match ($platform) {
+            'lazada' => LazadaAttribute::whereIn('name', $keys)->get(['name', 'label'])->mapWithKeys(fn ($a) => [$a->name => $a->label ?: $a->name])->all(),
+            'shopee' => ShopeeAttribute::whereIn('id', $keys)->pluck('name', 'id')->mapWithKeys(fn ($n, $id) => [(string) $id => (string) $n])->all(),
+            'tiktok' => TikTokAttribute::whereIn('id', $keys)->pluck('name', 'id')->mapWithKeys(fn ($n, $id) => [(string) $id => (string) $n])->all(),
+        };
 
-        return [$mandatory, $synced, $mapped];
+        return ['mandatory' => $mandatory, 'synced' => $synced, 'mapped' => $mapped, 'labels' => $labels];
     }
 
     private function categoryId(MarketplaceListingDetail $detail): ?int

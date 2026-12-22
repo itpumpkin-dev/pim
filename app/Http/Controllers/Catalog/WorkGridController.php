@@ -9,17 +9,24 @@ use App\Models\AttributeGroup;
 use App\Models\AttributeOption;
 use App\Models\Category;
 use App\Models\Locale;
+use App\Models\MarketplaceListing;
 use App\Models\Product;
+use App\Models\ProductMarketplaceSyncJob;
 use App\Models\ProductValue;
 use App\Models\Role;
+use App\Models\SalesPlatformShop;
 use App\Models\User;
 use App\Models\WorkGridRole;
 use App\Models\WorkGridView;
 use App\Services\Catalog\AttributeAccessPolicy;
 use App\Services\Catalog\AttributeValueFormatter;
+use App\Services\Catalog\EcommercePush;
 use App\Services\Catalog\LocaleFallback;
+use App\Services\Catalog\WorkGridListings;
 use App\Services\Catalog\WorkGridPermissionLog;
 use App\Services\Catalog\WorkGridService;
+use App\Services\Marketplace\Listings\MarketplaceListingFetcherResolver;
+use App\Services\Marketplace\Listings\PushProblemTranslator;
 use App\Services\SessionInvalidator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -37,6 +44,9 @@ use Inertia\Response;
  * grid, each showing its own attribute columns (Customize Field), reached by role
  * (Advanced permissions), with a work status per product (WorkGridService). Columns a user's role can't view
  * (AttributeAccessPolicy) are left out of what they see.
+ *
+ * An E-Commerce grid lists marketplace listings whose binding to PIM is complete, one row each,
+ * with its work status per listing (WorkGridListings).
  */
 class WorkGridController extends Controller
 {
@@ -50,7 +60,11 @@ class WorkGridController extends Controller
     /** attribute columns a user sees of a grid until they pick others with the column filter */
     public const DEFAULT_SHOWN = 20;
 
-    public function __construct(private WorkGridService $grids, private AttributeAccessPolicy $access) {}
+    private const PLATFORM_LABEL = ['lazada' => 'Lazada', 'shopee' => 'Shopee', 'tiktok' => 'TikTok', 'woocommerce' => 'WooCommerce'];
+
+    private const PLATFORMS = ['lazada', 'shopee', 'tiktok', 'woocommerce'];
+
+    public function __construct(private WorkGridService $grids, private AttributeAccessPolicy $access, private WorkGridListings $listings) {}
 
     public function index(Request $request): Response
     {
@@ -61,16 +75,19 @@ class WorkGridController extends Controller
         $search = trim((string) $request->input('search', ''));
         $status = in_array($request->input('status'), self::STATUS_FILTERS, true) ? $request->input('status') : 'all';
         $perPage = in_array($request->integer('per_page'), self::PER_PAGE, true) ? $request->integer('per_page') : 25;
+        $platform = in_array($request->input('platform'), self::PLATFORMS, true) ? $request->input('platform') : null;
 
         $access = $current ? $current->getAttribute('access') : 'none';
         $manages = $access === 'manage';
 
         $props = [
-            'views' => $views->map(fn (WorkGridView $v) => ['id' => $v->id, 'name' => $v->name, 'access' => $v->getAttribute('access')])->values(),
+            'views' => $views->map(fn (WorkGridView $v) => ['id' => $v->id, 'name' => $v->name, 'is_ecommerce' => (bool) $v->is_ecommerce, 'access' => $v->getAttribute('access')])->values(),
             'current' => null,
             'rows' => null,
             'counts' => null,
-            'filters' => ['search' => $search, 'status' => $status, 'per_page' => $perPage],
+            'filters' => ['search' => $search, 'status' => $status, 'per_page' => $perPage, 'platform' => $platform ?? 'all'],
+            // E-Commerce grid: rows per platform (searched, any status)
+            'platformCounts' => null,
             'can' => [
                 'create' => $user->hasPermission('work_grids', 'create_work_grids'),
                 // Can manage: Customize Field, rename this grid
@@ -81,6 +98,9 @@ class WorkGridController extends Controller
                 'setStatus' => $current ? $this->grids->canSetStatus($user, $current) : false,
                 // the SKU opens the product page only for those who may edit products
                 'openProduct' => $user->hasPermission('products', 'list_products') || $user->hasPermission('work_grids', 'view_products'),
+                // E-Commerce grid: the "จัดการ" dialog (listing search's), and "ส่งอัปเดต"
+                'manageListing' => $user->hasPermission('marketplace', 'list_marketplace'),
+                'push' => collect(['lazada', 'shopee', 'woocommerce'])->contains(fn ($p) => $user->hasPermission("marketplace_{$p}", "push_products_{$p}")),
             ],
             // for the Customize Field dialog
             'attributeOptions' => $manages ? fn () => Attribute::orderBy('code')->get(['id', 'code', 'name', 'type'])
@@ -99,34 +119,55 @@ class WorkGridController extends Controller
             $visible = $this->access->filterAttributes($user, $ordered->filter(fn (Attribute $a) => $fieldAccess[$a->id]['view']), 'view')->values();
             $editable = $this->access->filterAttributes($user, $visible, 'edit')->pluck('id')->flip();
 
-            $query = $this->grids->rows($current, $search);
-            if ($status !== 'all') {
-                $query = DB::query()->fromSub($query, 'r')->where('work_status', $status)->select('r.*');
-            }
-            $page = $query->orderBy('sku')->paginate($perPage)->withQueryString();
-
-            $pageIds = collect($page->items())->pluck('id')->all();
             $shownIds = $this->shownColumnIds($user->id, $current, $visible->pluck('id')->all());
             $shownSet = array_flip($shownIds);
-            // only the columns the user shows: a grid can have hundreds
-            $cells = $this->cells($pageIds, $visible->filter(fn (Attribute $a) => isset($shownSet[$a->id]))->values());
-            $history = $this->history($pageIds, $current);
-            $page->setCollection(collect($page->items())->map(fn ($row) => [
-                'id' => $row->id,
-                'sku' => $row->sku,
-                'product_status' => $row->status,
-                'name' => $cells['names'][$row->id] ?? null,
-                'image' => $cells['images'][$row->id] ?? null,
-                'filled' => (int) $row->filled,
-                'work_status' => $row->work_status,
-                'manual' => $row->manual_status !== null,
-                'cells' => (object) ($cells['values'][$row->id] ?? []),
-                ...$history($row),
-            ]));
+            $shownColumns = $visible->filter(fn (Attribute $a) => isset($shownSet[$a->id]))->values();
+
+            if ($current->is_ecommerce) {
+                // every row's worked-out status is done (WorkGridListings::readiness()); what a push needs only for the page's rows
+                $statuses = array_fill_keys($this->listings->completeListingIds($user), ['status' => 'done']);
+                $query = $this->listings->rows($current, $statuses, $search, $platform);
+                if ($status !== 'all') {
+                    $query = DB::query()->fromSub($query, 'r')->where('work_status', $status)->select('r.*');
+                }
+                $page = $query->orderBy('platform')->orderBy('sales_platform_shop_id')->orderBy('item_id')->orderBy('variant_id')
+                    ->paginate($perPage)->withQueryString();
+                $readiness = $this->listings->readiness($current, collect($page->items())->pluck('id')->map(fn ($id) => (int) $id)->all());
+                $page->setCollection($this->listingPageRows(collect($page->items()), $current, $shownColumns, $readiness, $user));
+                $counts = $this->listings->counts($current, $statuses, $search, $platform);
+                $byPlatform = $this->listings->platformCounts($current, $statuses, $search);
+                $props['platformCounts'] = collect(self::PLATFORMS)->mapWithKeys(fn ($p) => [$p => $byPlatform[$p] ?? 0])
+                    ->put('all', array_sum($byPlatform))->all();
+            } else {
+                $query = $this->grids->rows($current, $search);
+                if ($status !== 'all') {
+                    $query = DB::query()->fromSub($query, 'r')->where('work_status', $status)->select('r.*');
+                }
+                $page = $query->orderBy('sku')->paginate($perPage)->withQueryString();
+
+                $pageIds = collect($page->items())->pluck('id')->all();
+                // only the columns the user shows: a grid can have hundreds
+                $cells = $this->cells($pageIds, $shownColumns);
+                $history = $this->history($pageIds, $current);
+                $page->setCollection(collect($page->items())->map(fn ($row) => [
+                    'id' => $row->id,
+                    'sku' => $row->sku,
+                    'product_status' => $row->status,
+                    'name' => $cells['names'][$row->id] ?? null,
+                    'image' => $cells['images'][$row->id] ?? null,
+                    'filled' => (int) $row->filled,
+                    'work_status' => $row->work_status,
+                    'manual' => $row->manual_status !== null,
+                    'cells' => (object) ($cells['values'][$row->id] ?? []),
+                    ...$history($row),
+                ]));
+                $counts = $this->grids->counts($current, $search);
+            }
 
             $props['current'] = [
                 'id' => $current->id,
                 'name' => $current->name,
+                'is_ecommerce' => (bool) $current->is_ecommerce,
                 'access' => $access,
                 'column_ids' => $ordered->pluck('id')->values(),
                 'columns' => $visible->map(fn (Attribute $a) => [
@@ -144,7 +185,7 @@ class WorkGridController extends Controller
                 'hidden_columns' => $ordered->count() - $visible->count(),
             ];
             $props['rows'] = $page;
-            $props['counts'] = $this->grids->counts($current, $search);
+            $props['counts'] = $counts;
         }
 
         return Inertia::render('catalog/work-grids/index', $props);
@@ -209,6 +250,8 @@ class WorkGridController extends Controller
         $view = DB::transaction(function () use ($data, $request) {
             $view = WorkGridView::create([
                 'name' => $data['name'],
+                // what the rows are is fixed when the grid is made
+                'is_ecommerce' => (bool) $request->boolean('is_ecommerce'),
                 'columns' => $data['columns'] ?? [],
                 'position' => (int) WorkGridView::max('position') + 1,
                 'created_by' => $request->user()->id,
@@ -305,6 +348,9 @@ class WorkGridController extends Controller
     public function setStatus(Request $request, WorkGridView $workGridView): RedirectResponse
     {
         abort_unless($this->grids->canSetStatus($request->user(), $workGridView), 403);
+        if ($workGridView->is_ecommerce) {
+            return $this->setListingStatus($request, $workGridView);
+        }
         $data = $request->validate([
             'product_id' => ['required', 'integer', 'exists:products,id'],
             'status' => ['required', Rule::in(['auto', ...WorkGridView::STATUSES])],
@@ -320,6 +366,162 @@ class WorkGridController extends Controller
         }
 
         return back();
+    }
+
+    /** setStatus() of an E-Commerce grid: per listing, one of the grid's rows. */
+    /**
+     * E-Commerce grid › "ส่งอัปเดต": queues a push of each listing's PIM product, as an update of
+     * the listing that is there, stock and status left as they are (EcommercePush). Per listing:
+     * the queued job, or why not.
+     */
+    public function push(Request $request, WorkGridView $workGridView): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($workGridView->is_ecommerce && $this->grids->visibleTo($user)->contains('id', $workGridView->id), 403);
+        $data = $request->validate([
+            'listing_ids' => ['required', 'array', 'min:1', 'max:'.EcommercePush::MAX_LISTINGS],
+            'listing_ids.*' => ['integer', 'distinct'],
+        ]);
+        $ids = array_map('intval', $data['listing_ids']);
+        $complete = $this->listings->completeListingIds($user);
+        abort_unless(array_diff($ids, $complete) === [], 403);
+
+        $readiness = $this->listings->readiness($workGridView, $ids);
+        $results = app(EcommercePush::class)->push($user, $ids, $readiness);
+
+        return response()->json([
+            'results' => $results,
+            'queued' => count(array_filter($results, fn ($r) => $r['job_id'] !== null)),
+        ]);
+    }
+
+    /** E-Commerce grid: the pushes the page is waiting for (polled) */
+    public function pushJobs(Request $request, WorkGridView $workGridView): JsonResponse
+    {
+        abort_unless($workGridView->is_ecommerce, 403);
+        $ids = collect((array) $request->input('ids', []))->map(fn ($id) => (int) $id)->filter()->take(EcommercePush::MAX_LISTINGS)->all();
+        $jobs = ProductMarketplaceSyncJob::whereIn('id', $ids)->where('user_id', $request->user()->id)->get(['id', 'status', 'message', 'updated_at']);
+
+        return response()->json(['jobs' => $jobs->map(fn ($j) => $this->pushJob($j))->keyBy('id')]);
+    }
+
+    /**
+     * The last push from the E-Commerce grid of each listing.
+     *
+     * @param  list<int>  $listingIds
+     * @param  list<int>  $productIds  their products
+     * @return array<int, array<string, mixed>>
+     */
+    private function lastListingPushes(array $listingIds, array $productIds): array
+    {
+        if ($listingIds === [] || $productIds === []) {
+            return [];
+        }
+
+        // by product first (pmsj_product_shop_index), then the listing the push was for
+        return ProductMarketplaceSyncJob::whereIn('product_id', $productIds)
+            ->whereNotNull('options')
+            ->whereIn(DB::raw("(options->>'listing_id')::bigint"), $listingIds)
+            ->orderByDesc('id')
+            ->get(['id', 'status', 'message', 'options', 'updated_at', 'user_id'])
+            ->unique(fn ($j) => (int) $j->options['listing_id'])
+            ->mapWithKeys(fn ($j) => [(int) $j->options['listing_id'] => $this->pushJob($j)])
+            ->all();
+    }
+
+    /** @return array{id: int, status: string, message: string|null, at: string|null} */
+    private function pushJob(ProductMarketplaceSyncJob $job): array
+    {
+        return [
+            'id' => $job->id,
+            'status' => $job->status,
+            // a failure in Thai where it is one we know
+            'message' => $job->status === 'failed' && $job->message ? PushProblemTranslator::th($job->message) : $job->message,
+            'at' => $job->updated_at?->toIso8601String(),
+        ];
+    }
+
+    private function setListingStatus(Request $request, WorkGridView $view): RedirectResponse
+    {
+        $data = $request->validate([
+            'listing_id' => ['required', 'integer', 'exists:marketplace_listings,id'],
+            'status' => ['required', Rule::in(['auto', ...WorkGridView::STATUSES])],
+        ]);
+        abort_unless(in_array((int) $data['listing_id'], $this->listings->completeListingIds($request->user()), true), 403);
+
+        if ($data['status'] === 'auto') {
+            DB::table('work_grid_listing_statuses')->where('work_grid_view_id', $view->id)->where('marketplace_listing_id', $data['listing_id'])->delete();
+        } else {
+            DB::table('work_grid_listing_statuses')->updateOrInsert(
+                ['work_grid_view_id' => $view->id, 'marketplace_listing_id' => $data['listing_id']],
+                ['status' => $data['status'], 'updated_by' => $request->user()->id, 'updated_at' => now(), 'created_at' => now()],
+            );
+        }
+
+        return back();
+    }
+
+    /**
+     * An E-Commerce grid's page of rows: one per listing, with its PIM product's name and cells,
+     * the marketplace's item / model id, platform, shop and status.
+     *
+     * @param  Collection<int, object>  $rows
+     * @param  Collection<int, Attribute>  $columns  the grid's columns the user shows
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function listingPageRows(Collection $rows, WorkGridView $view, Collection $columns, array $readiness, User $user): Collection
+    {
+        // "ส่งอัปเดต": what stops each row, and its last push from here
+        $listings = MarketplaceListing::whereIn('id', $rows->pluck('id'))->get(['id', 'product_id', 'platform', 'sales_platform_shop_id', 'pack_quantity', 'managed_on_store']);
+        $pushReasons = app(EcommercePush::class)->reasons($user, $listings, $readiness);
+        $lastPush = $this->lastListingPushes($rows->pluck('id')->all(), $rows->pluck('product_id')->filter()->unique()->values()->all());
+
+        $productIds = $rows->pluck('product_id')->filter()->unique()->values()->all();
+        $cells = $this->cells($productIds, $columns);
+        $bundles = $this->listings->bundleSkus($rows->whereNull('product_id')->pluck('id')->all());
+        $shops = SalesPlatformShop::with('platform:id,name')->whereIn('id', $rows->pluck('sales_platform_shop_id')->unique())->get()->keyBy('id');
+        $userName = "coalesce(nullif(trim(concat_ws(' ', u.first_name, u.last_name)), ''), u.username)";
+        $statusBy = DB::table('work_grid_listing_statuses as s')
+            ->leftJoin('users as u', 'u.id', '=', 's.updated_by')
+            ->where('s.work_grid_view_id', $view->id)
+            ->whereIn('s.marketplace_listing_id', $rows->pluck('id')->all() ?: [0])
+            ->selectRaw("s.marketplace_listing_id, s.updated_at, {$userName} as name")
+            ->get()
+            ->keyBy('marketplace_listing_id');
+
+        return $rows->map(function ($row) use ($cells, $bundles, $shops, $statusBy, $readiness, $columns, $pushReasons, $lastPush) {
+            $shop = $shops->get($row->sales_platform_shop_id);
+            $platform = ($shop ? MarketplaceListingFetcherResolver::platformKey($shop) : null) ?? $row->platform;
+            $by = $statusBy->get($row->id);
+            $ready = $readiness[$row->id] ?? null;
+            $values = $row->product_id ? ($cells['values'][$row->product_id] ?? []) : [];
+            $shown = array_flip($columns->pluck('id')->all());
+
+            return [
+                'id' => (int) $row->id,
+                'product_id' => $row->product_id ? (int) $row->product_id : null,
+                // a bundle: its products
+                'sku' => $row->sku ?? ($bundles[$row->id] ?? null),
+                'name' => ($row->product_id ? ($cells['names'][$row->product_id] ?? null) : null) ?? $row->listing_name,
+                'image' => $row->image_url ?: ($row->product_id ? ($cells['images'][$row->product_id] ?? null) : null),
+                'item_id' => (string) $row->item_id,
+                'variant_id' => (string) $row->variant_id,
+                'seller_sku' => $row->seller_sku,
+                'platform' => $platform,
+                'platform_label' => self::PLATFORM_LABEL[$platform] ?? $platform,
+                'shop' => $shop?->name,
+                'listing_status' => $row->listing_status,
+                'is_active' => (bool) $row->is_active,
+                'filled' => $ready['filled'] ?? 0,
+                'total' => $ready['total'] ?? 0,
+                'push' => ['reasons' => $pushReasons[$row->id] ?? [], 'last' => $lastPush[$row->id] ?? null],
+                'work_status' => $row->work_status,
+                'manual' => $row->manual_status !== null,
+                'cells' => (object) array_intersect_key($values, $shown),
+                'status_by' => $by?->name,
+                'status_at' => $by?->updated_at ? Carbon::parse($by->updated_at)->toIso8601String() : null,
+            ];
+        });
     }
 
     /**
@@ -683,6 +885,7 @@ class WorkGridController extends Controller
     {
         return $request->validate([
             'name' => ['required', 'string', 'max:150'],
+            'is_ecommerce' => ['sometimes', 'boolean'],
             'columns' => ['nullable', 'array', 'max:'.self::MAX_COLUMNS],
             'columns.*' => ['integer', 'distinct', 'exists:attributes,id'],
         ]);

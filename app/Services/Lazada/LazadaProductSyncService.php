@@ -29,6 +29,19 @@ class LazadaProductSyncService
 
     public function __construct(private readonly LazadaClient $client) {}
 
+    private bool $contentOnly = false;
+
+    /**
+     * The next push() updates the listing already on the platform only (never creates one) and
+     * leaves its stock as it is — the E-Commerce work grid's push (EcommercePush).
+     */
+    public function contentOnly(): static
+    {
+        $this->contentOnly = true;
+
+        return $this;
+    }
+
     public static function forShop(SalesPlatformShop $shop): self
     {
         $account = $shop->lazadaCredentials();
@@ -469,6 +482,12 @@ class LazadaProductSyncService
         $payload = $this->uploadVideoToLazada($payload);
 
         $existing = $this->findProductMatch($product->sku);
+        if ($this->contentOnly) {
+            if (! $existing) {
+                throw new RuntimeException("Product '{$product->sku}' is not on Lazada yet — this push only updates a listing that is there.");
+            }
+            unset($payload['skus'][0]['quantity']);
+        }
 
         if ($existing) {
             // Confirmed live, 2026-08-13: /product/update rejects the

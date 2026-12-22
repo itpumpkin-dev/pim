@@ -41,6 +41,7 @@ import {
 import { type ReactElement, type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { type ListingContext, ListingContextBanner, listingQuery, MarketplaceValue } from './listing-context';
 import styles from './show.module.css';
 
 interface AttributeOption {
@@ -137,6 +138,8 @@ interface Props {
     canViewHistory?: boolean;
     /** สิทธิ์แยกต่างหากของแผง Sales Channels — ไม่ได้พ่วงกับ products.list_products ทั่วไปอีกต่อไป (ดู routes/catalog.php) */
     canViewSalesChannels?: boolean;
+    /** opened from the E-Commerce work grid (?listing=): the listing's values next to the fields */
+    listingContext?: ListingContext | null;
 }
 
 const breadcrumbs: BreadcrumbItem[] = [
@@ -347,6 +350,7 @@ export default function ProductShow({
     publishedShopIds = [],
     canViewHistory = false,
     canViewSalesChannels = false,
+    listingContext = null,
 }: Props) {
     const { locales, locale: currentLocaleCode, setLocale } = useLocale();
     const { t } = useTranslation('catalog');
@@ -471,7 +475,7 @@ export default function ProductShow({
                                         design="Emphasized"
                                         icon="edit"
                                         text={t('editAction')}
-                                        onClick={() => router.visit(`/catalog/products/${product.id}/edit`)}
+                                        onClick={() => router.visit(`/catalog/products/${product.id}/edit${listingQuery(listingContext)}`)}
                                     />
                                 )}
                                 <ToolbarButton
@@ -532,6 +536,7 @@ export default function ProductShow({
                                 <Text>{formatLocalDateTime(product.created_at)}</Text>
                             </HeaderFact>
                         </div>
+                        {listingContext && <ListingContextBanner context={listingContext} exitHref={`/catalog/products/${product.id}`} />}
                     </ObjectPageHeader>
                 }
             >
@@ -547,6 +552,9 @@ export default function ProductShow({
                         const renderItem = (attr: AttributeItem) => (
                             <DisplayItem key={attr.id} label={localizedLabel(attr, activeLocaleId)}>
                                 <RenderAttributeValue attr={attr} value={getValue(attr, groupKey)} />
+                                {listingContext && (
+                                    <MarketplaceValue fields={listingContext.fields[attr.id]} platformLabel={listingContext.listing.platform_label} />
+                                )}
                             </DisplayItem>
                         );
 

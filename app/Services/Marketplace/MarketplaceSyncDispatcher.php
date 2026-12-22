@@ -17,7 +17,10 @@ use App\Models\SalesPlatformShop;
  */
 class MarketplaceSyncDispatcher
 {
-    public function queue(Product $product, SalesPlatformShop $shop, string $platform, string $action, ?int $userId = null): ProductMarketplaceSyncJob
+    /**
+     * @param  array{content_only?: bool, refresh_item_id?: string, listing_id?: int}  $options  see SyncProductToMarketplaceJob
+     */
+    public function queue(Product $product, SalesPlatformShop $shop, string $platform, string $action, ?int $userId = null, array $options = []): ProductMarketplaceSyncJob
     {
         $syncJob = ProductMarketplaceSyncJob::create([
             'product_id' => $product->id,
@@ -26,6 +29,7 @@ class MarketplaceSyncDispatcher
             'action' => $action,
             'status' => 'queued',
             'user_id' => $userId,
+            'options' => $options ?: null,
         ]);
 
         SyncProductToMarketplaceJob::dispatch($syncJob->id, $userId);

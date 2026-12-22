@@ -30,6 +30,7 @@ use App\Http\Controllers\Catalog\MarketplaceProductMasterController;
 use App\Http\Controllers\Catalog\MarketplacePushHistoryController;
 use App\Http\Controllers\Catalog\MarketplaceSettingsController;
 use App\Http\Controllers\Catalog\MasterExportController;
+use App\Http\Controllers\Catalog\OnlineProductController;
 use App\Http\Controllers\Catalog\PlatformPushController;
 use App\Http\Controllers\Catalog\PointController;
 use App\Http\Controllers\Catalog\ProductCategoryTraceController;
@@ -517,6 +518,17 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::put('work-grids/{workGridView}/columns', [WorkGridController::class, 'updateColumns'])->name('workGrids.columns')->middleware('permission:work_grids,list_work_grids');
     Route::put('work-grids/{workGridView}/shown-columns', [WorkGridController::class, 'updateShownColumns'])->name('workGrids.shownColumns')->middleware('permission:work_grids,list_work_grids');
     Route::put('work-grids/{workGridView}/status', [WorkGridController::class, 'setStatus'])->name('workGrids.status')->middleware('permission:work_grids,list_work_grids');
+    // E-Commerce grid "ส่งอัปเดต" — a real write to the marketplace; per-platform push permission checked per listing (EcommercePush)
+    Route::post('work-grids/{workGridView}/push', [WorkGridController::class, 'push'])->name('workGrids.push')->middleware('permission:work_grids,list_work_grids');
+    Route::get('work-grids/{workGridView}/push-jobs', [WorkGridController::class, 'pushJobs'])->name('workGrids.pushJobs')->middleware('permission:work_grids,list_work_grids');
+    // มาสเตอร์สินค้าออนไลน์ — the E-Commerce grid's product pages (OnlineProductController); edit / draft need the platform's push permission (checked there)
+    Route::get('online-products/{listing}', [OnlineProductController::class, 'show'])->name('onlineProducts.show')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
+    Route::get('online-products/{listing}/edit', [OnlineProductController::class, 'edit'])->name('onlineProducts.edit')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
+    Route::put('online-products/{listing}', [OnlineProductController::class, 'update'])->name('onlineProducts.update')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
+    Route::delete('online-products/{listing}/draft', [OnlineProductController::class, 'discardDraft'])->name('onlineProducts.discardDraft')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
+    Route::put('online-products/{listing}/manage', [OnlineProductController::class, 'manage'])->name('onlineProducts.manage')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
+    Route::post('online-products/{listing}/images', [OnlineProductController::class, 'uploadImage'])->name('onlineProducts.uploadImage')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
+    Route::post('online-products/{listing}/refresh', [OnlineProductController::class, 'refresh'])->name('onlineProducts.refresh')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
     Route::delete('work-grids/{workGridView}', [WorkGridController::class, 'destroy'])->name('workGrids.destroy')->middleware('permission:work_grids,delete_work_grids');
     Route::get('family-bindings/trace', [ProductCategoryTraceController::class, 'index'])->name('productCategoryTrace.index')->middleware('permission:products,list_products');
     Route::delete('family-bindings/trace/{product}/categories/{category}', [ProductCategoryTraceController::class, 'destroyLink'])->name('productCategoryTrace.destroyLink')->middleware('permission:products,edit_products');
