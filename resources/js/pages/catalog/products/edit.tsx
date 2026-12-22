@@ -19,6 +19,7 @@ import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { localizedLabel, type Translation } from '@/lib/localized-label';
 import { PRODUCT_STATUS_LABEL_KEYS, PRODUCT_STATUS_TONES, PRODUCT_STATUSES, type ProductStatus } from '@/lib/product-status';
+import { draftChanges, type DraftAttribute } from '@/pages/catalog/products/draft-changes';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import type { FormDataConvertible } from '@inertiajs/core';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
@@ -308,6 +309,9 @@ interface ProductForm {
     associations: { related: number[]; up_sell: number[]; cross_sell: number[] };
     [key: string]: any;
 }
+
+/** rows the "what the draft changes" table lists before "and N more" */
+const DRAFT_CHANGE_ROWS = 100;
 
 // `product.created_at`/`updated_at` เป็นรูปแบบ ISO 8601 ที่ระบุ UTC offset ชัดเจน
 // (ดูที่ ProductController::edit()) ฟังก์ชันนี้แปลงให้เป็นเวลาท้องถิ่นของผู้ดู
@@ -1328,6 +1332,48 @@ export default function ProductEdit({
         clearDraft();
         setDraftPrompt(null);
     };
+    // what restoring the draft would change, against what the page shows now (the saved product)
+    const [draftChangesOpen, setDraftChangesOpen] = useState(false);
+    const draftChangeList = useMemo(() => {
+        if (!draftPrompt) return [];
+        const attributes = new Map<string, DraftAttribute>();
+        [
+            ...assignedGroups.flatMap((g) => g.attributes),
+            ...masterCategoryAttributes,
+            ...configurableAttributes,
+            ...(productTypeAttribute ? [productTypeAttribute] : []),
+        ].forEach((a) => attributes.set(String(a.id), a));
+        const fieldLabels: Record<string, string> = {
+            sku: 'SKU',
+            enabled: t('publishing'),
+            show_on_home: t('showOnHome'),
+            status: t('productStatus'),
+        };
+        const count = (value: unknown) => (Array.isArray(value) ? value.length : 0);
+        return draftChanges(data as unknown as Record<string, unknown>, draftPrompt.data as unknown as Record<string, unknown>, {
+            attributes,
+            attributeLabel: (a) => localizedLabel(a as AttributeItem, activeLocaleId),
+            channelName: (key) =>
+                key === 'global' ? null : ([...channels, ...channelGroups.flatMap((g) => g.channels)].find((c) => String(c.id) === key)?.name ?? key),
+            localeName: (key) => (key === 'default' ? null : (locales.find((l) => String(l.id) === key)?.display_name ?? key)),
+            fieldLabel: (key) => fieldLabels[key] ?? t(`draftField.${key}`, { defaultValue: key }),
+            fieldValue: (key, value) => {
+                if (key === 'status') return t(PRODUCT_STATUS_LABEL_KEYS[value as ProductStatus] ?? String(value));
+                if (typeof value === 'boolean') return value ? t('draftYes') : t('draftNo');
+                if (Array.isArray(value)) return t('draftItems', { count: value.length });
+                if (value && typeof value === 'object')
+                    return Object.entries(value as Record<string, unknown>)
+                        .map(([k, v]) => `${k}: ${count(v)}`)
+                        .join(' · ');
+                return String(value);
+            },
+            empty: t('draftEmpty'),
+            file: t('draftFileNotKept'),
+            edited: t('draftEdited'),
+        });
+        // compared once, when the draft is found: later edits on the page are not the draft's changes
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [draftPrompt]);
 
     // Optimistic concurrency: ส่ง updated_at ที่ product prop ถืออยู่ ณ ตอนกด
     // save กลับไปด้วยเสมอ — เป็นค่าล่าสุดที่หน้านี้ "เห็น" จริงๆ ไม่ว่าจะมาจาก
@@ -2070,12 +2116,50 @@ export default function ProductEdit({
                                 <div style={{ marginBottom: '0.5rem' }}>
                                     {t('autosaveDraftFoundMessage', { time: new Date(draftPrompt.savedAt).toLocaleString() })}
                                 </div>
-                                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                                     <Button design="Emphasized" onClick={restoreDraft}>
                                         {t('restoreDraft')}
                                     </Button>
                                     <Button onClick={discardDraft}>{t('discardDraft')}</Button>
+                                    <Button
+                                        design="Transparent"
+                                        icon={draftChangesOpen ? 'navigation-up-arrow' : 'navigation-down-arrow'}
+                                        disabled={draftChangeList.length === 0}
+                                        onClick={() => setDraftChangesOpen((v) => !v)}
+                                    >
+                                        {draftChangeList.length === 0
+                                            ? t('draftChangesNone')
+                                            : t(draftChangesOpen ? 'draftChangesHide' : 'draftChangesShow', { count: draftChangeList.length })}
+                                    </Button>
                                 </div>
+                                {draftChangesOpen && draftChangeList.length > 0 && (
+                                    <table className={styles.draftChanges}>
+                                        <thead>
+                                            <tr>
+                                                <th>{t('draftChangesField')}</th>
+                                                <th>{t('draftChangesCurrent')}</th>
+                                                <th>{t('draftChangesDraft')}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {draftChangeList.slice(0, DRAFT_CHANGE_ROWS).map((change, i) => (
+                                                <tr key={i}>
+                                                    <td>
+                                                        {change.label}
+                                                        {change.scope && <span className={styles.draftChangeScope}> · {change.scope}</span>}
+                                                    </td>
+                                                    <td className={styles.draftChangeBefore}>{change.before}</td>
+                                                    <td>{change.after}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                )}
+                                {draftChangesOpen && draftChangeList.length > DRAFT_CHANGE_ROWS && (
+                                    <div className={styles.draftChangeScope}>
+                                        {t('draftChangesMore', { count: draftChangeList.length - DRAFT_CHANGE_ROWS })}
+                                    </div>
+                                )}
                             </FioriMessageStrip>
                         </div>
                     )}
