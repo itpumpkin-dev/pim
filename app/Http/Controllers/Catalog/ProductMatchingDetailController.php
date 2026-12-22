@@ -9,16 +9,25 @@ use App\Models\MarketplaceListingDetail;
 use App\Services\Catalog\AttributeValueFormatter;
 use App\Services\Catalog\LocaleFallback;
 use App\Services\Catalog\ProductNameLookup;
+use App\Services\Lazada\LazadaClient;
+use App\Services\Lazada\LazadaProductSyncService;
 use App\Services\Marketplace\Listings\Details\MarketplaceListingDetailService;
 use App\Services\Marketplace\Listings\Details\MarketplaceListingPostmanExport;
 use App\Services\Marketplace\Listings\MarketplaceListingFetcherResolver;
+use App\Services\Shopee\ShopeeClient;
+use App\Services\Shopee\ShopeeProductSyncService;
+use App\Services\TikTok\TikTokClient;
+use App\Services\TikTok\TikTokProductSyncService;
+use App\Services\WooCommerce\WooCommerceProductSyncService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use RuntimeException;
+use Throwable;
 
 /**
  * "รายละเอียด" dialog of the Product Matching page — JSON endpoints.
@@ -76,6 +85,105 @@ class ProductMatchingDetailController extends Controller
         $this->authorizeShop($request, $listing);
 
         return response()->json($this->rawPayload($listing, $this->service->fetch($listing->shop, (string) $listing->item_id, force: true)));
+    }
+
+    /**
+     * Raw JSON › Attributes: the platform's attribute schema for the item's category, fetched from
+     * its API (read-only, kept 10 minutes) — the listing's own category from the platform, else the
+     * matched product's. Shown as the API returned it.
+     */
+    public function rawAttributes(Request $request, MarketplaceListing $listing): JsonResponse
+    {
+        $this->authorizeShop($request, $listing);
+        $platform = MarketplaceListingFetcherResolver::platformKey($listing->shop) ?? $listing->platform;
+        $detail = $listing->detail;
+        $categoryId = $detail?->category_id ?: ($platform !== 'woocommerce' ? $listing->product?->{"{$platform}_category_id"} : null);
+
+        if ($platform === 'woocommerce') {
+            return response()->json(['message' => 'WooCommerce ไม่มีแอตทริบิวต์ตามหมวดหมู่'], 422);
+        }
+        if (! $categoryId) {
+            return response()->json(['message' => 'ยังไม่รู้หมวดหมู่ของสินค้านี้บนแพลตฟอร์ม — กด "ดึงใหม่จาก API" ก่อน'], 422);
+        }
+
+        $shop = $listing->shop;
+        try {
+            [$endpoint, $response] = Cache::remember(
+                "raw-json:category-attributes:{$platform}:{$shop->id}:{$categoryId}",
+                now()->addMinutes(10),
+                fn () => match ($platform) {
+                    'lazada' => ['/category/attributes/get', (new LazadaClient($shop->lazadaCredentials() ?? throw new RuntimeException('ร้านนี้ยังไม่ได้เชื่อมบัญชี Lazada')))
+                        ->getCategoryAttributes((int) $categoryId, 'th_TH')],
+                    'shopee' => ['/api/v2/product/get_attribute_tree', (new ShopeeClient($shop->shopeeCredentials() ?? throw new RuntimeException('ร้านนี้ยังไม่ได้เชื่อมบัญชี Shopee')))
+                        ->getAttributeTree([(int) $categoryId], 'th')],
+                    'tiktok' => ["/product/202309/categories/{$categoryId}/attributes", (new TikTokClient($shop->tiktokCredentials() ?? throw new RuntimeException('ร้านนี้ยังไม่ได้เชื่อมบัญชี TikTok')))
+                        ->getAttributes((string) $categoryId)],
+                    default => throw new RuntimeException("ยังไม่รองรับแพลตฟอร์ม {$platform}"),
+                },
+            );
+        } catch (Throwable $e) {
+            report($e);
+
+            return response()->json(['message' => 'ดึงแอตทริบิวต์จาก API ไม่สำเร็จ: '.$e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'category_id' => (string) $categoryId,
+            'category_name' => $detail?->category_name,
+            'response' => [$endpoint => $this->redact($response)],
+        ]);
+    }
+
+    /**
+     * Raw JSON › Payload: what PIM would send if the matched product were pushed to this shop now —
+     * the platform's buildPayload(), which only reads the database (images / video are uploaded by
+     * push() itself). Nothing is sent.
+     */
+    public function rawPushPayload(Request $request, MarketplaceListing $listing): JsonResponse
+    {
+        $this->authorizeShop($request, $listing);
+        $platform = MarketplaceListingFetcherResolver::platformKey($listing->shop) ?? $listing->platform;
+        $product = $listing->product;
+        if (! $product) {
+            return response()->json(['message' => 'รายการนี้ยังไม่ได้จับคู่กับสินค้าใน PIM — จับคู่ก่อนจึงจะดู Payload ได้'], 422);
+        }
+        // a variant goes out with its parent
+        $product = $product->parent ?? $product;
+
+        // no platform category in PIM yet (neither on the product nor through its categories): use
+        // the one the item has on the platform — on this in-memory copy only, never saved
+        $categorySource = 'pim';
+        $listingCategory = $listing->detail?->category_id;
+        if ($platform !== 'woocommerce' && ! $product->{"{$platform}_category_id"} && $listingCategory
+            && ! $product->categories()->whereNotNull("{$platform}_category_id")->exists()) {
+            $product->{"{$platform}_category_id"} = (int) $listingCategory;
+            $categorySource = 'listing';
+        }
+
+        try {
+            $service = match ($platform) {
+                'lazada' => LazadaProductSyncService::forShop($listing->shop),
+                'shopee' => ShopeeProductSyncService::forShop($listing->shop),
+                'tiktok' => TikTokProductSyncService::forShop($listing->shop),
+                'woocommerce' => WooCommerceProductSyncService::forShop($listing->shop),
+                default => throw new RuntimeException("ยังไม่รองรับแพลตฟอร์ม {$platform}"),
+            };
+            // what is still missing (name, price, brand, a mandatory attribute, …) is listed, not fatal
+            ['payload' => $payload, 'problems' => $problems] = $service->previewPayload($product, $listing->shop);
+        } catch (Throwable $e) {
+            report($e);
+
+            return response()->json(['message' => 'สร้าง Payload ไม่สำเร็จ: '.$e->getMessage()], 422);
+        }
+
+        return response()->json([
+            'product' => ['id' => $product->id, 'sku' => $product->sku],
+            // 'listing': the category came from the platform item, PIM has none set yet
+            'category_source' => $categorySource,
+            // what a push would still stop on
+            'problems' => $problems,
+            'payload' => $this->redact($payload),
+        ]);
     }
 
     public function postman(Request $request, MarketplaceListing $listing, MarketplaceListingPostmanExport $export): JsonResponse

@@ -3,13 +3,16 @@
 use App\Models\Attribute;
 use App\Models\AttributeOption;
 use App\Models\Locale;
+use App\Models\MarketplaceListing;
 use App\Models\Product;
+use App\Models\ProductValue;
 use App\Models\SalesPlatform;
 use App\Models\SalesPlatformShop;
 use App\Models\ShopeeAttribute;
 use App\Models\ShopeeAttributeMapping;
 use App\Models\ShopeeAttributeOptionMapping;
 use App\Models\ShopeeBrand;
+use App\Models\ShopeeCategory;
 use App\Models\ShopeeSellerAccount;
 use App\Services\Shopee\ShopeeClient;
 use App\Services\Shopee\ShopeeProductSyncService;
@@ -31,7 +34,7 @@ function spsShop(): SalesPlatformShop
 
 function spsAccount(): ShopeeSellerAccount
 {
-    $account = new ShopeeSellerAccount();
+    $account = new ShopeeSellerAccount;
     $account->shop_id = 'shop123';
     $account->partner_id = 'partner123';
     $account->access_token = 'token123';
@@ -53,7 +56,7 @@ function spsMapField(string $targetField, string $attributeCode): Attribute
 
 function spsSetValue(Product $product, Attribute $attribute, string $value): void
 {
-    \App\Models\ProductValue::create(['product_id' => $product->id, 'attribute_id' => $attribute->id, 'value' => $value]);
+    ProductValue::create(['product_id' => $product->id, 'attribute_id' => $attribute->id, 'value' => $value]);
 }
 
 /** A product with name/price/an image and everything else needed to get past buildPayload()'s early guard clauses. */
@@ -98,7 +101,7 @@ beforeEach(function () {
     config(['services.shopee.base_url' => 'https://partner.shopeemobile.com']);
     $this->service = new ShopeeProductSyncService(new ShopeeClient(spsAccount()));
     // FK target for the shopee_category_id=100 override used throughout this file.
-    \App\Models\ShopeeCategory::firstOrCreate(['id' => 100], ['name' => 'Test Category', 'is_leaf' => true]);
+    ShopeeCategory::firstOrCreate(['id' => 100], ['name' => 'Test Category', 'is_leaf' => true]);
 });
 
 // --- buildPayload guard clauses ---
@@ -231,7 +234,7 @@ test('a locale-based multiselect attribute still resolves correctly when localeC
     $mapping = ShopeeAttributeMapping::create(['attribute_id' => $attr->id, 'target_field' => 'shopee_attribute', 'shopee_attribute_id' => 8, 'sort_order' => 0]);
     $s = AttributeOption::create(['attribute_id' => $attr->id, 'code' => 's', 'admin_label' => 'S']);
     ShopeeAttributeOptionMapping::create(['shopee_attribute_mapping_id' => $mapping->id, 'attribute_option_id' => $s->id, 'shopee_option_value' => '10']);
-    \App\Models\ProductValue::create(['product_id' => $product->id, 'attribute_id' => $attr->id, 'locale_id' => $th->id, 'value' => json_encode(['s'])]);
+    ProductValue::create(['product_id' => $product->id, 'attribute_id' => $attr->id, 'locale_id' => $th->id, 'value' => json_encode(['s'])]);
     spsFakeChannelsAndAttributes(schema: [['attribute_id' => 8, 'name' => 'Sizes', 'mandatory' => false]]);
 
     $payload = $this->service->buildPayload($product, spsShop());
@@ -443,9 +446,9 @@ function spsFakePushDeps(array $extra = []): void
     ], $extra));
 }
 
-function spsLinkedListing(SalesPlatformShop $shop, Product $product, string $itemId, array $attrs = []): \App\Models\MarketplaceListing
+function spsLinkedListing(SalesPlatformShop $shop, Product $product, string $itemId, array $attrs = []): MarketplaceListing
 {
-    return \App\Models\MarketplaceListing::create(array_merge([
+    return MarketplaceListing::create(array_merge([
         'sales_platform_shop_id' => $shop->id, 'platform' => 'shopee', 'item_id' => $itemId, 'variant_id' => '',
         'seller_sku' => $product->sku, 'product_id' => $product->id, 'match_method' => 'auto_sku', 'is_active' => true,
     ], $attrs));
@@ -478,3 +481,30 @@ test('push keeps using add_item when the linked Shopee listing is a model of a h
     Http::assertNotSent(fn ($request) => str_contains($request->url(), '/update_item'));
     Http::assertSent(fn ($request) => str_contains($request->url(), '/add_item'));
 })->with(['model row', 'two listings']);
+
+// --- previewPayload (Raw JSON › Payload) ---
+
+test('previewPayload builds the payload anyway and lists every problem a push would stop on, with no write call', function () {
+    $product = spsProduct(['shopee_category_id' => 100]);
+    spsFakeChannelsAndAttributes(schema: [
+        ['attribute_id' => 1, 'name' => 'TIS No.', 'mandatory' => true],
+    ]);
+
+    $preview = $this->service->previewPayload($product, spsShop());
+
+    expect($preview['payload'])->toHaveKey('category_id', 100)
+        ->and(implode(' | ', $preview['problems']))
+        ->toContain('missing a name or price')
+        ->toContain('no image')
+        ->toContain('TIS No.');
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'add_item') || str_contains($request->url(), 'upload'));
+});
+
+test('after a preview, a push build stops on the first problem again', function () {
+    $product = spsProduct(['shopee_category_id' => 100]);
+    spsFakeChannelsAndAttributes();
+
+    $this->service->previewPayload($product, spsShop());
+
+    expect(fn () => $this->service->buildPayload($product, spsShop()))->toThrow(RuntimeException::class, 'missing a name or price');
+});

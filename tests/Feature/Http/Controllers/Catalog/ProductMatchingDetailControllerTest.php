@@ -252,3 +252,52 @@ test('raw routes carry the marketplace permissions', function () {
         ->and($refresh->methods())->toBe(['POST'])
         ->and($refresh->gatherMiddleware())->toContain('permission:products,edit_products');
 });
+
+test('raw attributes needs the item\'s category, and an account to ask the platform', function () {
+    $listing = pmdListing($this->shop);
+    pmdCall($this->user, 'raw', $listing);
+
+    MarketplaceListingDetail::where('sales_platform_shop_id', $this->shop->id)->update(['category_id' => null]);
+    $response = pmdCall($this->user, 'rawAttributes', $listing->fresh());
+    expect($response->getStatusCode())->toBe(422)->and($response->getData(true)['message'])->toContain('ยังไม่รู้หมวดหมู่');
+
+    // the test shop has no Shopee account linked: the reason comes back, nothing is cached
+    MarketplaceListingDetail::where('sales_platform_shop_id', $this->shop->id)->update(['category_id' => 990001]);
+    $response = pmdCall($this->user, 'rawAttributes', $listing->fresh());
+    expect($response->getStatusCode())->toBe(422)
+        ->and($response->getData(true)['message'])->toStartWith('ดึงแอตทริบิวต์จาก API ไม่สำเร็จ');
+});
+
+test('raw payload needs a matched product, and reports a payload that cannot be built instead of failing', function () {
+    $unmatched = pmdListing($this->shop);
+    $response = pmdCall($this->user, 'rawPushPayload', $unmatched);
+    expect($response->getStatusCode())->toBe(422)
+        ->and($response->getData(true)['message'])->toContain('ยังไม่ได้จับคู่');
+
+    // matched, but this test shop has no Shopee account linked: the reason comes back as a message
+    $product = Product::create(['sku' => 'PMD-PAYLOAD-'.uniqid()]);
+    $matched = pmdListing($this->shop, ['variant_id' => '226855724399', 'product_id' => $product->id]);
+    $response = pmdCall($this->user, 'rawPushPayload', $matched);
+    expect($response->getStatusCode())->toBe(422)
+        ->and($response->getData(true)['message'])->toStartWith('สร้าง Payload ไม่สำเร็จ');
+    expect($this->fake->calls)->toBe(0);
+});
+
+test('raw attributes / payload are 403 for a shop the user cannot access, and read-only routes', function () {
+    $allowed = pmdShop();
+    $user = User::factory()->create();
+    $role = Role::create(['label' => 'PMD extra restricted '.uniqid()]);
+    $user->roles()->attach($role->id);
+    DB::table('role_sales_platform_restrictions')->insert(['role_id' => $role->id, 'sales_platform_id' => $allowed->sales_platform_id, 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('role_sales_platform_shop')->insert(['role_id' => $role->id, 'sales_platform_shop_id' => $allowed->id, 'created_at' => now(), 'updated_at' => now()]);
+
+    $listing = pmdListing($this->shop);
+    expect(fn () => pmdCall($user, 'rawAttributes', $listing))->toThrow(HttpException::class);
+    expect(fn () => pmdCall($user, 'rawPushPayload', $listing))->toThrow(HttpException::class);
+
+    foreach (['catalog.marketplace.productMatching.raw.attributes', 'catalog.marketplace.productMatching.raw.payload'] as $name) {
+        $route = Route::getRoutes()->getByName($name);
+        expect($route->methods())->toContain('GET')
+            ->and($route->gatherMiddleware())->toContain('permission:marketplace,list_marketplace');
+    }
+});

@@ -9,6 +9,7 @@ use App\Models\ShopeeAttributeMapping;
 use App\Models\ShopeeAttributeOptionMapping;
 use App\Models\ShopeeBrand;
 use App\Services\Marketplace\Listings\LinkedListingResolver;
+use App\Services\Marketplace\PreviewsPayload;
 use App\Services\Marketplace\ResolvesProductAttributeValues;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -39,6 +40,7 @@ use RuntimeException;
  */
 class ShopeeProductSyncService
 {
+    use PreviewsPayload;
     use ResolvesProductAttributeValues;
 
     public function __construct(private readonly ShopeeClient $client)
@@ -117,21 +119,21 @@ class ShopeeProductSyncService
         $videoUrl = $this->resolveMappedField($mappings, 'video', $product, $shop->channel_id);
 
         if (!$name || !$price) {
-            throw new RuntimeException("Product '{$product->sku}' is missing a name or price — cannot push to Shopee.");
+            $this->problem("Product '{$product->sku}' is missing a name or price — cannot push to Shopee.");
         }
 
         if (empty($imageUrls)) {
-            throw new RuntimeException("Product '{$product->sku}' has no image — Shopee requires at least one.");
+            $this->problem("Product '{$product->sku}' has no image — Shopee requires at least one.");
         }
 
         $enabledChannelIds = $this->enabledLogisticsChannelIds();
         if (empty($enabledChannelIds)) {
-            throw new RuntimeException("Shop '{$shop->name}' has no enabled Shopee logistics channel — cannot push.");
+            $this->problem("Shop '{$shop->name}' has no enabled Shopee logistics channel — cannot push.");
         }
 
         $attributes = $this->resolveAttributes($mappings, $product, $shop->channel_id, $shopeeCategoryId);
         if (!empty($attributes['missing'])) {
-            throw new RuntimeException(
+            $this->problem(
                 'Shopee category requires attribute(s) this app has no data for and cannot auto-fill: '
                 .implode(', ', $attributes['missing'])
                 .' — often a regulatory requirement (e.g. Thai TIS certification) for this category. '
@@ -619,7 +621,9 @@ class ShopeeProductSyncService
 
         $mapped = $this->mappedBrandOptionId($product, 'shopee_brand_id');
         if ($mapped === null) {
-            throw new RuntimeException("Product '{$product->sku}' has no brand mapped to a Shopee brand yet.");
+            $this->problem("Product '{$product->sku}' has no brand mapped to a Shopee brand yet.");
+
+            return 0; // preview only — a push stopped above
         }
 
         return (int) $mapped;

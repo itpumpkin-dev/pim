@@ -8,6 +8,7 @@ use App\Models\Brand;
 use App\Models\WooCommerceAttributeMapping;
 use App\Models\WooCommerceBrand;
 use App\Models\WooCommerceCategory;
+use App\Services\Marketplace\PreviewsPayload;
 use App\Services\Marketplace\ResolvesProductAttributeValues;
 use App\Services\WooCommerce\WooCommerceApiException;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +47,7 @@ use RuntimeException;
  */
 class WooCommerceProductSyncService
 {
+    use PreviewsPayload;
     use ResolvesProductAttributeValues;
 
     public function __construct(private readonly WooCommerceClient $client)

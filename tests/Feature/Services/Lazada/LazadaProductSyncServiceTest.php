@@ -143,6 +143,27 @@ test('buildPayload throws when the product has no brand mapped via either the Ma
     $this->service->buildPayload($product, lpsShop());
 })->throws(RuntimeException::class, 'has no brand mapped to Lazada yet');
 
+// --- previewPayload (Raw JSON › Payload) ---
+
+test('previewPayload builds the payload anyway and lists name/price, brand and mandatory-attribute problems, with no write call', function () {
+    LazadaCategory::firstOrCreate(['id' => 100], ['name' => 'Test Category', 'is_leaf' => true]);
+    $product = lpsProduct(['lazada_category_id' => 100]);
+    lpsFakeCategoryAttributes([
+        ['name' => 'product_warranty', 'label' => 'Warranty', 'attribute_type' => 'normal', 'is_mandatory' => true],
+    ]);
+
+    $preview = $this->service->previewPayload($product, lpsShop());
+
+    expect($preview['payload'])->toHaveKey('primary_category_id', 100)
+        ->and(implode(' | ', $preview['problems']))
+        ->toContain('missing a name or price')
+        ->toContain('no brand mapped to Lazada')
+        ->toContain('Warranty');
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), '/product/create') || str_contains($request->url(), '/image/'));
+    // a push build still stops on the first problem afterwards
+    expect(fn () => $this->service->buildPayload($product, lpsShop()))->toThrow(RuntimeException::class, 'missing a name or price');
+});
+
 // --- brand resolution: two independent routes ---
 
 test('buildPayload prefers the Master Brand page override (products.lazada_brand_id) when present', function () {

@@ -528,3 +528,21 @@ test('push keeps creating a new product when the link is ambiguous, a pack, a bu
     Http::assertNotSent(fn ($request) => $request->method() === 'PUT');
     expect(DB::table('product_platform_shops')->where('product_id', $product->id)->value('platform_item_id'))->toBe('tt-new');
 })->with(['two listings', 'pack', 'ignored', 'bundle', 'multi-variant']);
+
+// --- previewPayload (Raw JSON › Payload) ---
+
+test('previewPayload builds the payload anyway and lists name/price, image and brand problems, with no write call', function () {
+    TikTokCategory::firstOrCreate(['id' => 100], ['name' => 'Test Category', 'is_leaf' => true]);
+    $product = tpsProduct(['tiktok_category_id' => 100]);
+    tpsFakeBuildDeps();
+
+    $preview = $this->service->previewPayload($product, tpsShop());
+
+    expect($preview['payload'])->toHaveKey('category_id', '100')
+        ->and(implode(' | ', $preview['problems']))
+        ->toContain('missing a name or price')
+        ->toContain('no image')
+        ->toContain('no brand mapped to a TikTok brand');
+    Http::assertNotSent(fn ($request) => $request->method() !== 'GET');
+    expect(fn () => $this->service->buildPayload($product, tpsShop()))->toThrow(RuntimeException::class, 'missing a name or price');
+});

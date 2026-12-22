@@ -10,6 +10,7 @@ use App\Models\LazadaBrand;
 use App\Models\LazadaProduct;
 use App\Models\Product;
 use App\Models\SalesPlatformShop;
+use App\Services\Marketplace\PreviewsPayload;
 use App\Services\Marketplace\ResolvesProductAttributeValues;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,7 @@ use RuntimeException;
  */
 class LazadaProductSyncService
 {
+    use PreviewsPayload;
     use ResolvesProductAttributeValues;
 
     public function __construct(private readonly LazadaClient $client) {}
@@ -77,7 +79,7 @@ class LazadaProductSyncService
         $videoUrl = $this->resolveMappedField($mappings, 'video', $product, $shop->channel_id);
 
         if (! $name || ! $price) {
-            throw new RuntimeException("Product '{$product->sku}' is missing a name or price — cannot push to Lazada.");
+            $this->problem("Product '{$product->sku}' is missing a name or price — cannot push to Lazada.");
         }
 
         $skuFields = [
@@ -127,7 +129,7 @@ class LazadaProductSyncService
             ?? $this->resolveGenericBrandName(is_string($genericBrandValue) ? $genericBrandValue : null);
 
         if (! $brandName) {
-            throw new RuntimeException(
+            $this->problem(
                 "Product '{$product->sku}' has no brand mapped to Lazada yet — map it via the Master Brand page, or via this page's 'brand' attribute row."
             );
         }
@@ -1027,8 +1029,6 @@ class LazadaProductSyncService
                 .' — re-check the option mapping for this attribute (Lazada may have changed its option list)';
         }
 
-        throw new RuntimeException(
-            'Cannot push to Lazada — '.implode('; ', $parts).'.'
-        );
+        $this->problem('Cannot push to Lazada — '.implode('; ', $parts).'.');
     }
 }

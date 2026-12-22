@@ -10,6 +10,7 @@ use App\Models\TikTokAttributeMapping;
 use App\Models\TikTokAttributeOptionMapping;
 use App\Models\TikTokBrand;
 use App\Services\Marketplace\Listings\LinkedListingResolver;
+use App\Services\Marketplace\PreviewsPayload;
 use App\Services\Marketplace\ResolvesProductAttributeValues;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -61,6 +62,7 @@ use RuntimeException;
  */
 class TikTokProductSyncService
 {
+    use PreviewsPayload;
     use ResolvesProductAttributeValues;
 
     /** Tags push()'s result via withAutoBrandMapping() — see ensureTikTokBrandMapped(). */
@@ -132,18 +134,18 @@ class TikTokProductSyncService
         $description = $this->resolveMappedField($mappings, 'description', $product, $shop->channel_id, localeCode: 'th') ?: $name;
 
         if (! $name || ! $price) {
-            throw new RuntimeException("Product '{$product->sku}' is missing a name or price — cannot push to TikTok.");
+            $this->problem("Product '{$product->sku}' is missing a name or price — cannot push to TikTok.");
         }
 
         if (empty($imageUrls)) {
-            throw new RuntimeException("Product '{$product->sku}' has no image — TikTok requires at least one main image.");
+            $this->problem("Product '{$product->sku}' has no image — TikTok requires at least one main image.");
         }
 
         $warehouseId = $this->resolveWarehouseId();
 
         $attributes = $this->resolveProductAttributes($mappings, $product, $shop->channel_id, (string) $tiktokCategoryId);
         if (! empty($attributes['missing'])) {
-            throw new RuntimeException(
+            $this->problem(
                 'TikTok category requires product attribute(s) this app has no data for and cannot auto-fill: '
                 .implode(', ', $attributes['missing'])
                 .' — map these on the "จับคู่เนื้อหา TikTok" mapping page.'
@@ -651,7 +653,9 @@ class TikTokProductSyncService
 
         $mapped = $this->mappedBrandOptionId($product, 'tiktok_brand_id');
         if ($mapped === null) {
-            throw new RuntimeException("Product '{$product->sku}' has no brand mapped to a TikTok brand yet.");
+            $this->problem("Product '{$product->sku}' has no brand mapped to a TikTok brand yet.");
+
+            return 0; // preview only — a push stopped above
         }
 
         return (int) $mapped;
