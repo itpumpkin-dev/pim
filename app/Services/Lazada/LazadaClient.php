@@ -7,6 +7,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use RuntimeException;
 
 /**
@@ -378,6 +379,13 @@ class LazadaClient
     private const THROTTLE_BACKOFF_SECONDS = [2, 5, 10];
 
     /**
+     * Lazada's own service failing now and then ("E506: Get product failed", type ISP — seen on
+     * the nightly listing sync, a whole shop's run lost to one page): retried, but only on GET
+     * calls — every GET here only reads; create / update / deactivate are POST and never resent.
+     */
+    private const TRANSIENT_READ_CODES = ['506'];
+
+    /**
      * Uploads one video to Lazada's Media Center and returns its video_id,
      * for the `video` product attribute — added after a real push hit
      * `BIZ_CHECK_EXTERNAL_VIDEO_IS_FORBIDDEN` (2026-08-22): Lazada rejects
@@ -668,9 +676,14 @@ class LazadaClient
             // service sentinel", ApiCallLimit) rejects the call before it is
             // processed, so it is safe to wait and send it again.
             $code = (string) ($response->json('code') ?? '0');
-            if (in_array($code, self::THROTTLE_CODES, true) && $attempt < count(self::THROTTLE_BACKOFF_SECONDS)) {
-                Log::warning('Lazada API throttled, retrying', ['api_path' => $apiPath, 'code' => $code, 'attempt' => $attempt + 1]);
-                sleep(self::THROTTLE_BACKOFF_SECONDS[$attempt]);
+            $throttled = in_array($code, self::THROTTLE_CODES, true);
+            // and a read Lazada's side failed to serve (E506): reading again changes nothing
+            $transientRead = $method === 'GET' && in_array($code, self::TRANSIENT_READ_CODES, true);
+            if (($throttled || $transientRead) && $attempt < count(self::THROTTLE_BACKOFF_SECONDS)) {
+                Log::warning($throttled ? 'Lazada API throttled, retrying' : 'Lazada API failed on its side, retrying', [
+                    'api_path' => $apiPath, 'code' => $code, 'attempt' => $attempt + 1, 'request_id' => $response->json('request_id'),
+                ]);
+                Sleep::for(self::THROTTLE_BACKOFF_SECONDS[$attempt])->seconds();
                 $attempt++;
 
                 continue;
