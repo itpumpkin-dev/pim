@@ -26,6 +26,9 @@ class StoreUserRequest extends FormRequest
         return [
             'username' => ['required', 'string', 'max:100', 'alpha_dash', 'unique:'.User::class],
             'employee_id' => ['required', 'string', 'max:50', 'unique:'.User::class],
+            // Lark directory open_id, from "ดึงข้อมูล"
+            'lark_employee_id' => ['nullable', 'string', 'max:64', 'regex:/^ou_[A-Za-z0-9]+$/'],
+            'lark_enterprise_email' => ['nullable', 'email', 'max:255'],
             'password' => ['required', 'confirmed', Password::defaults()],
             'first_name' => ['required', 'string', 'max:100'],
             'last_name' => ['required', 'string', 'max:100'],

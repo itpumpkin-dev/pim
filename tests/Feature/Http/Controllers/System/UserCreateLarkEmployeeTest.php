@@ -70,6 +70,9 @@ test('lark-employee maps the HR record (search API rich-text cells included) ont
         'department' => 'แผนกขาย กทม.',
         'job_position' => 'พนักงานขาย (กทม.)',
         'has_photo' => false,
+        'lark_employee_id' => null,
+        'lark_enterprise_email' => null,
+        'lark_lookup' => 'not_configured',
     ]]);
 
     Http::assertSent(fn ($request) => str_contains($request->url(), '/records/search')
@@ -229,3 +232,174 @@ test('store() rejects an uploaded avatar over 2MB', function () {
 
     uclStoreRequestWithFile([], \Illuminate\Http\UploadedFile::fake()->image('big.jpg')->size(3000));
 })->throws(\Illuminate\Validation\ValidationException::class);
+
+/**
+ * The second Lark app (LARK_APP_ID_EMP) finds the employee in Lark's directory by name:
+ * the first name and the last name are each searched, and the one open_id in both is kept.
+ *
+ * @param  array<string, list<string>|int>  $byQuery  query => open_ids found, or an error code
+ * @param  array<string, string>  $emails  open_id => its enterprise email (else "<id>@lark.test")
+ */
+function uclFakeLarkDirectory(array $byQuery, array $emails = [], string $hrEmail = 'p@example.com', string $hrFirstName = 'ปริญญา'): void
+{
+    config()->set('services.lark', [
+        'base_url' => 'https://lark.test/open-apis',
+        'app_id' => 'cli_test',
+        'app_secret' => 'secret',
+        'employee_app_token' => 'app_token',
+        'employee_table_id' => 'tbl_test',
+        'directory_app_id' => 'cli_emp',
+        'directory_app_secret' => 'emp_secret',
+    ]);
+    Cache::forget('lark.tenant_access_token');
+    Cache::forget('lark.directory_tenant_access_token');
+
+    Http::fake([
+        // one auth URL, two apps: each gets its own token
+        'lark.test/open-apis/auth/*' => fn ($request) => Http::response([
+            'code' => 0,
+            'tenant_access_token' => $request['app_id'] === 'cli_emp' ? 't-emp' : 't-abc',
+            'expire' => 7200,
+        ]),
+        'lark.test/open-apis/bitable/*' => Http::response(['code' => 0, 'data' => ['items' => [[
+            'fields' => ['PRS_NO' => '68263', 'EMP_NAME' => $hrFirstName, 'EMP_SURNME' => 'น้ำแก้ว', 'EMP_EMAIL' => $hrEmail],
+        ]], 'total' => 1]]),
+        'lark.test/open-apis/directory/*' => function ($request) use ($byQuery, $emails) {
+            $found = $byQuery[$request['query']] ?? [];
+            if (is_int($found)) {
+                return Http::response(['code' => $found, 'msg' => 'no permission']);
+            }
+
+            return Http::response(['code' => 0, 'data' => [
+                'employees' => array_map(fn ($id) => ['base_info' => [
+                    'employee_id' => $id,
+                    'email' => 'personal.'.$id.'@example.com',
+                    'enterprise_email' => $emails[$id] ?? "{$id}@lark.test",
+                ]], $found),
+                'page_response' => ['has_more' => false],
+            ]]);
+        },
+    ]);
+}
+
+test('lark-employee finds the Lark id: the one open_id both the first and the last name find', function () {
+    uclFakeLarkDirectory([
+        'ปริญญา' => ['ou_aaa', 'ou_target'],
+        'น้ำแก้ว' => ['ou_target', 'ou_bbb'],
+    ]);
+
+    $employee = uclLookup('68263')->getData(true)['employee'];
+
+    expect($employee['lark_employee_id'])->toBe('ou_target');
+    expect($employee['lark_enterprise_email'])->toBe('ou_target@lark.test');
+    expect($employee['lark_lookup'])->toBe('found');
+    expect($employee['first_name'])->toBe('ปริญญา');
+
+    // searched with the directory app's own token, never the Base app's
+    Http::assertSent(fn ($r) => str_contains($r->url(), '/directory/v1/employees/search')
+        && $r->hasHeader('Authorization', 'Bearer t-emp')
+        && in_array('base_info.enterprise_email', $r['required_fields'], true));
+    Http::assertNotSent(fn ($r) => str_contains($r->url(), '/directory/') && $r->hasHeader('Authorization', 'Bearer t-abc'));
+});
+
+test('lark-employee keeps no Lark id when two people share the name, or nobody has it', function (array $byQuery) {
+    uclFakeLarkDirectory($byQuery);
+
+    $employee = uclLookup('68263')->getData(true)['employee'];
+
+    expect($employee['lark_employee_id'])->toBeNull();
+    expect($employee['lark_lookup'])->toBe('not_found');
+})->with([
+    'two of that name' => [['ปริญญา' => ['ou_a', 'ou_b'], 'น้ำแก้ว' => ['ou_a', 'ou_b']]],
+    'no one' => [['ปริญญา' => [], 'น้ำแก้ว' => ['ou_a']]],
+]);
+
+test('lark-employee still returns the HR data when the directory search fails', function () {
+    uclFakeLarkDirectory(['ปริญญา' => 99991672]);
+
+    $response = uclLookup('68263');
+
+    expect($response->status())->toBe(200);
+    $employee = $response->getData(true)['employee'];
+    expect($employee['email'])->toBe('p@example.com');
+    expect($employee['lark_employee_id'])->toBeNull();
+    expect($employee['lark_lookup'])->toBe('failed');
+});
+
+test('store() saves the Lark id the lookup found', function () {
+    uclController()->store(uclStoreRequest(['lark_employee_id' => 'ou_e4f5e08ed3cfa5b4']), app(LarkEmployeeDirectory::class));
+
+    expect(User::where('first_name', 'UclPhoto')->latest('id')->first()->lark_employee_id)->toBe('ou_e4f5e08ed3cfa5b4');
+});
+
+test('store() rejects a Lark id that is not an open_id', function () {
+    uclStoreRequest(['lark_employee_id' => '68263']);
+})->throws(\Illuminate\Validation\ValidationException::class);
+
+test('lark-employee finds the employee by the HR email first, among two of that name too', function () {
+    uclFakeLarkDirectory(
+        // the HR email finds both namesakes (a search is fuzzy): the one with that email is kept
+        ['p@example.com' => ['ou_a', 'ou_b'], 'ปริญญา' => ['ou_a', 'ou_b'], 'น้ำแก้ว' => ['ou_a', 'ou_b']],
+        ['ou_a' => 'other@lark.test', 'ou_b' => 'P@Example.com'],
+    );
+
+    $employee = uclLookup('68263')->getData(true)['employee'];
+
+    expect($employee['lark_employee_id'])->toBe('ou_b');
+    expect($employee['lark_enterprise_email'])->toBe('P@Example.com');
+    Http::assertNotSent(fn ($r) => str_contains($r->url(), '/directory/') && $r['query'] === 'ปริญญา');
+});
+
+test('lark-employee falls back to the name when the HR email is not in Lark', function () {
+    uclFakeLarkDirectory(['ปริญญา' => ['ou_target'], 'น้ำแก้ว' => ['ou_target']], [], 'personal@gmail.test');
+
+    $employee = uclLookup('68263')->getData(true)['employee'];
+
+    expect($employee['lark_employee_id'])->toBe('ou_target');
+    expect($employee['lark_enterprise_email'])->toBe('ou_target@lark.test');
+});
+
+test('store() saves the Lark enterprise email, and rejects one that is not an email', function () {
+    uclController()->store(uclStoreRequest(['lark_employee_id' => 'ou_abc', 'lark_enterprise_email' => 'p@lark.test']), app(LarkEmployeeDirectory::class));
+
+    expect(User::where('first_name', 'UclPhoto')->latest('id')->first()->lark_enterprise_email)->toBe('p@lark.test');
+    expect(fn () => uclStoreRequest(['lark_enterprise_email' => 'not-an-email']))->toThrow(\Illuminate\Validation\ValidationException::class);
+});
+
+test('lark-employee falls back to the name when Lark refuses the email search', function () {
+    uclFakeLarkDirectory(['p@example.com' => 2220001, 'ปริญญา' => ['ou_target'], 'น้ำแก้ว' => ['ou_target']]);
+
+    $employee = uclLookup('68263')->getData(true)['employee'];
+
+    expect($employee['lark_employee_id'])->toBe('ou_target');
+    expect($employee['lark_lookup'])->toBe('found');
+});
+
+test('lark-employee searches each word of a name with spaces (a query with a space is refused)', function () {
+    uclFakeLarkDirectory(
+        ['ปริญญา' => ['ou_target', 'ou_x'], 'น้ำแก้ว' => ['ou_target', 'ou_x'], 'วิว' => ['ou_target']],
+        hrEmail: 'personal@gmail.test',
+        hrFirstName: 'วิว  ปริญญา',
+    );
+
+    $employee = uclLookup('68263')->getData(true)['employee'];
+
+    expect($employee['lark_employee_id'])->toBe('ou_target');
+    Http::assertNotSent(fn ($r) => str_contains($r->url(), '/directory/') && str_contains((string) $r['query'], ' '));
+});
+
+test('lark-employee still returns the HR data when Lark\'s directory cannot be reached', function () {
+    uclFakeLarkDirectory(['p@example.com' => -1]);
+    // after the fake's stubs: replace the directory stub with one that can't connect
+    Http::swap(new \Illuminate\Http\Client\Factory);
+    Http::fake([
+        'lark.test/open-apis/auth/*' => Http::response(['code' => 0, 'tenant_access_token' => 't-abc', 'expire' => 7200]),
+        'lark.test/open-apis/bitable/*' => Http::response(['code' => 0, 'data' => ['items' => [['fields' => ['PRS_NO' => '68263', 'EMP_NAME' => 'ปริญญา']]], 'total' => 1]]),
+        'lark.test/open-apis/directory/*' => fn () => throw new \Illuminate\Http\Client\ConnectionException('timed out'),
+    ]);
+
+    $response = uclLookup('68263');
+
+    expect($response->status())->toBe(200);
+    expect($response->getData(true)['employee']['lark_lookup'])->toBe('failed');
+});

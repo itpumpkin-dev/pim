@@ -30,6 +30,8 @@ class User extends Authenticatable
         'username',
         'name_prefix',
         'employee_id',
+        'lark_employee_id',
+        'lark_enterprise_email',
         'password_hash',
         'first_name',
         'last_name',

@@ -19,6 +19,10 @@ interface ManagerOption {
 interface CreateUserForm {
     username: string;
     employee_id: string;
+    /** the employee's id in Lark's directory ("ou_…"), found by "ดึงข้อมูล"; '' when not found */
+    lark_employee_id: string;
+    /** their Lark enterprise email, found with the Lark id; '' when not found */
+    lark_enterprise_email: string;
     password: string;
     password_confirmation: string;
     first_name: string;
@@ -46,6 +50,10 @@ interface LarkEmployee {
     department: string | null;
     job_position: string | null;
     has_photo: boolean;
+    lark_employee_id: string | null;
+    lark_enterprise_email: string | null;
+    /** the Lark directory search: found / not_found (none, or several of that name) / failed / not_configured */
+    lark_lookup: 'found' | 'not_found' | 'failed' | 'not_configured';
 }
 
 // Username/Employee ID render แยกด้านบน (Employee ID มีปุ่ม "ดึงข้อมูล" ของตัวเอง)
@@ -108,6 +116,8 @@ export default function CreateUserDialog({ open, onClose, managerOptions = [] }:
     const { data, setData, post, processing, errors, reset, clearErrors, setError } = useForm<CreateUserForm>({
         username: '',
         employee_id: '',
+        lark_employee_id: '',
+        lark_enterprise_email: '',
         password: '',
         password_confirmation: '',
         first_name: '',
@@ -124,6 +134,8 @@ export default function CreateUserDialog({ open, onClose, managerOptions = [] }:
     // แล้วเติมชื่อ/นามสกุล/อีเมล/แผนก/ตำแหน่งให้ ไม่บังคับกด (กรอกเองได้) และ
     // ไม่ทับช่องที่ Lark ไม่มีค่า (เช่น พนักงานบางคนไม่มีอีเมลในระบบ HR)
     const [fetching, setFetching] = useState(false);
+    // the Employee ID as typed now, for a "ดึงข้อมูล" answer arriving after it changed
+    const typedEmployeeId = useRef('');
     const [fetchMessage, setFetchMessage] = useState<{ severity: 'success' | 'warning' | 'error'; text: string } | null>(null);
     // รูปพรีวิวจาก EMP_PHOTO (ผ่าน backend proxy — URL ของ Lark ต้องใช้ tenant token)
     // ผูกกับ employee id ที่ดึงมา ถ้าแก้ Employee ID ทีหลังจะล้างทิ้งพร้อมติ๊ก
@@ -133,12 +145,14 @@ export default function CreateUserDialog({ open, onClose, managerOptions = [] }:
     const clearFetched = () => {
         setFetchMessage(null);
         setPhotoUrl(null);
-        setData('use_lark_photo', false);
+        // the Lark id belongs to the employee fetched: gone with them
+        setData((prev) => ({ ...prev, use_lark_photo: false, lark_employee_id: '', lark_enterprise_email: '' }));
     };
 
     const fetchEmployee = async () => {
         const employeeId = data.employee_id.trim();
         if (!employeeId || fetching) return;
+        typedEmployeeId.current = data.employee_id;
 
         setFetching(true);
         clearFetched();
@@ -151,25 +165,47 @@ export default function CreateUserDialog({ open, onClose, managerOptions = [] }:
                 throw new Error(body.message || `HTTP ${res.status}`);
             }
 
+            // Employee ID edited while it loaded (the Lark search takes seconds): not this one's data
+            if (typedEmployeeId.current.trim() !== employeeId) return;
+
             const employee: LarkEmployee = body.employee;
             const filled: Record<string, string> = {};
             if (employee.first_name) filled.first_name = employee.first_name;
             if (employee.last_name) filled.last_name = employee.last_name;
-            if (employee.email) filled.email = employee.email.toLowerCase();
+            // no email in HR: the Lark enterprise email stands in
+            const email = employee.email || employee.lark_enterprise_email;
+            if (email) filled.email = email.toLowerCase();
             if (employee.department) filled.department_name = employee.department;
             if (employee.job_position) filled.job_position_name = employee.job_position;
 
-            setData((prev) => ({ ...prev, ...filled, use_lark_photo: employee.has_photo }) as CreateUserForm);
+            setData(
+                (prev) =>
+                    ({
+                        ...prev,
+                        ...filled,
+                        use_lark_photo: employee.has_photo,
+                        lark_employee_id: employee.lark_employee_id ?? '',
+                        lark_enterprise_email: employee.lark_enterprise_email ?? '',
+                    }) as CreateUserForm,
+            );
             setPhotoUrl(employee.has_photo ? `${route('system.user.larkEmployeePhoto')}?employee_id=${encodeURIComponent(employeeId)}` : null);
             clearErrors(...(Object.keys(filled) as Extract<keyof CreateUserForm, string>[]));
 
             const name = [employee.first_name, employee.last_name].filter(Boolean).join(' ');
+            const notes = [
+                !employee.email && !employee.lark_enterprise_email && 'ไม่มีอีเมลในระบบ HR กรุณากรอกเอง',
+                !employee.email && employee.lark_enterprise_email && 'ไม่มีอีเมลในระบบ HR จึงใช้อีเมลจาก Lark แทน',
+                employee.lark_lookup === 'not_found' && 'ไม่พบใน Lark Directory หรือพบหลายคนชื่อซ้ำ จึงไม่ได้เก็บ Lark ID',
+                employee.lark_lookup === 'failed' && 'ค้น Lark Directory ไม่สำเร็จ จึงไม่ได้เก็บ Lark ID',
+            ].filter(Boolean);
+            const linked = employee.lark_lookup === 'found' ? ' และพบใน Lark Directory' : '';
             setFetchMessage(
-                employee.email
-                    ? { severity: 'success', text: `ดึงข้อมูล ${name} แล้ว` }
-                    : { severity: 'warning', text: `ดึงข้อมูล ${name} แล้ว — ไม่มีอีเมลในระบบ HR กรุณากรอกเอง` },
+                notes.length === 0
+                    ? { severity: 'success', text: `ดึงข้อมูล ${name}${linked} แล้ว` }
+                    : { severity: 'warning', text: `ดึงข้อมูล ${name}${linked} แล้ว — ${notes.join(' · ')}` },
             );
         } catch (e) {
+            if (typedEmployeeId.current.trim() !== employeeId) return;
             setFetchMessage({ severity: 'error', text: e instanceof Error ? e.message : String(e) });
         } finally {
             setFetching(false);
@@ -212,6 +248,7 @@ export default function CreateUserDialog({ open, onClose, managerOptions = [] }:
     const handleClose = () => {
         clearErrors();
         reset();
+        typedEmployeeId.current = ''; // a "ดึงข้อมูล" still loading fills nothing in
         setFetchMessage(null);
         setPhotoUrl(null);
         setAvatarPreview(null);
@@ -305,6 +342,7 @@ export default function CreateUserDialog({ open, onClose, managerOptions = [] }:
                                 value={data.employee_id}
                                 onInput={(e) => {
                                     setData('employee_id', e.target.value);
+                                    typedEmployeeId.current = e.target.value;
                                     clearErrors('employee_id');
                                     clearFetched();
                                 }}
@@ -334,6 +372,29 @@ export default function CreateUserDialog({ open, onClose, managerOptions = [] }:
                                 {fetchMessage.text}
                             </FioriMessageStrip>
                         )}
+                    </FieldBlock>
+
+                    {/* Lark ID มาจากปุ่ม "ดึงข้อมูล" เท่านั้น (ค้นใน Lark Directory) — แสดงให้เห็น แต่พิมพ์เองไม่ได้ */}
+                    <FieldBlock id="create-user-lark-employee-id" label="Lark Employee ID" error={errors.lark_employee_id}>
+                        <Input
+                            id="create-user-lark-employee-id"
+                            style={{ width: '100%' }}
+                            value={data.lark_employee_id}
+                            readonly
+                            placeholder="กด ดึงข้อมูล เพื่อค้นจาก Lark Directory"
+                            valueState={errors.lark_employee_id ? 'Negative' : 'None'}
+                        />
+                    </FieldBlock>
+
+                    <FieldBlock id="create-user-lark-enterprise-email" label="Lark Enterprise Email" error={errors.lark_enterprise_email}>
+                        <Input
+                            id="create-user-lark-enterprise-email"
+                            style={{ width: '100%' }}
+                            value={data.lark_enterprise_email}
+                            readonly
+                            placeholder="กด ดึงข้อมูล เพื่อค้นจาก Lark Directory"
+                            valueState={errors.lark_enterprise_email ? 'Negative' : 'None'}
+                        />
                     </FieldBlock>
 
                     {/* รูปโปรไฟล์ — อัปโหลดเองได้เลย (ชนะรูปจาก HR เสมอ) หรือถ้ากดดึงข้อมูล

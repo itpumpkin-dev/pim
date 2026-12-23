@@ -152,6 +152,11 @@ return [
         'app_secret' => env('LARK_APP_SECRET_BASE_API'),
         'employee_app_token' => env('LARK_BASE_APP_TOKEN'),
         'employee_table_id' => env('LARK_BASE_TABLE_ID'),
+        // a second Lark app, with Directory access: the "ดึงข้อมูล" button also finds the
+        // employee in Lark's directory (employees/search) for their Lark id and enterprise email
+        // (users.lark_employee_id / lark_enterprise_email)
+        'directory_app_id' => env('LARK_APP_ID_EMP'),
+        'directory_app_secret' => env('LARK_APP_SECRET_EMP'),
     ],
 
 ];

@@ -156,6 +156,9 @@ class UserController extends Controller
         $user = User::create([
             'username' => $request->username,
             'employee_id' => $request->employee_id,
+            // found by "ดึงข้อมูล" in Lark's directory (larkEmployee())
+            'lark_employee_id' => $request->lark_employee_id ?: null,
+            'lark_enterprise_email' => $request->lark_enterprise_email ?: null,
             'password_hash' => $request->password,
             'first_name' => $request->first_name,
             'last_name' => $request->last_name,
@@ -238,6 +241,23 @@ class UserController extends Controller
 
         if (! $employee) {
             return response()->json(['message' => "ไม่พบพนักงานรหัส {$validated['employee_id']} ในระบบ HR"], 404);
+        }
+
+        // and them in Lark's directory (the second app, LARK_APP_ID_EMP), by the HR email or name —
+        // never stops the form filling: found / not_found (none, or two of that name) / failed
+        $employee['lark_employee_id'] = null;
+        $employee['lark_enterprise_email'] = null;
+        $employee['lark_lookup'] = 'not_configured';
+        if ($directory->directoryConfigured()) {
+            try {
+                $lark = $directory->findLarkEmployee($employee['first_name'], $employee['last_name'], $employee['email']);
+                $employee['lark_employee_id'] = $lark['employee_id'] ?? null;
+                $employee['lark_enterprise_email'] = $lark['enterprise_email'] ?? null;
+                $employee['lark_lookup'] = $lark ? 'found' : 'not_found';
+            } catch (\RuntimeException|\Illuminate\Http\Client\ConnectionException $e) {
+                report($e);
+                $employee['lark_lookup'] = 'failed';
+            }
         }
 
         return response()->json(['employee' => $employee]);
