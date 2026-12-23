@@ -525,7 +525,6 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // สร้างสินค้าใหม่บนหน้าร้าน (OnlineProductCreateController) — a draft only; shop access + the platform's push permission checked there
     Route::get('online-products/new/options', [OnlineProductCreateController::class, 'options'])->name('onlineProducts.new.options')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
     Route::get('online-products/new/lookup', [OnlineProductCreateController::class, 'lookup'])->name('onlineProducts.new.lookup')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
-    Route::get('online-products/new/bound', [OnlineProductCreateController::class, 'bound'])->name('onlineProducts.new.bound')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
     Route::get('online-products/new/suggest', [OnlineProductCreateController::class, 'suggest'])->name('onlineProducts.new.suggest')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
     Route::post('online-products/new', [OnlineProductCreateController::class, 'store'])->name('onlineProducts.new.store')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');
     Route::get('online-products/new/{draft}/edit', [OnlineProductCreateController::class, 'edit'])->name('onlineProducts.new.edit')->middleware('permission:work_grids,list_work_grids,marketplace,list_marketplace');

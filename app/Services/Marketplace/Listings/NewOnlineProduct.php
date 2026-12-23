@@ -35,14 +35,15 @@ use App\Services\WooCommerce\WooCommerceSiteMappings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 /**
  * สร้างสินค้าใหม่บนหน้าร้าน (OnlineProductCreateController): what a product not on a shop yet needs
  * before it can be made there —
- *  - the PIM categories / brands bound to the shop's platform (WooCommerce: to the shop's site),
- *    and the platform's category / brand one of them is bound to;
+ *  - the platform's own categories (a leaf) and brands to pick from (WooCommerce: the shop's
+ *    site's), and the PIM ones bound to them, if any, kept beside them;
  *  - the platform category's attributes, with their options (the {platform}_category_attributes
  *    the attribute-mapping pages sync; a category never synced is synced from the platform here,
  *    a read). WooCommerce categories have none;
@@ -92,128 +93,201 @@ class NewOnlineProduct
         return in_array($key, self::PLATFORMS, true) ? $key : null;
     }
 
-    // ---- categories / brands bound to the shop's platform ----
+    // ---- the platform's own categories / brands ----
 
-    /** the PIM categories bound to the shop's platform: a query to search in */
-    public function boundCategories(SalesPlatformShop $shop, string $platform): Builder
+    private const CATEGORY_MODELS = [
+        'lazada' => LazadaCategory::class, 'shopee' => ShopeeCategory::class,
+        'tiktok' => TikTokCategory::class, 'woocommerce' => WooCommerceCategory::class,
+    ];
+
+    private const BRAND_MODELS = [
+        'lazada' => LazadaBrand::class, 'shopee' => ShopeeBrand::class,
+        'tiktok' => TikTokBrand::class, 'woocommerce' => WooCommerceBrand::class,
+    ];
+
+    /** Shopee takes brand_id 0 for a product without a brand */
+    public const SHOPEE_NO_BRAND = ['id' => '0', 'name' => 'No brand (ไม่มีแบรนด์)'];
+
+    /** the platform's categories a product can be made in (a leaf; WooCommerce: any of the shop's site) */
+    private function categoryQuery(SalesPlatformShop $shop, string $platform): Builder
     {
-        if ($platform === 'woocommerce') {
-            return Category::query()->whereIn('id', $shop->woocommerce_site_id ? $this->woo->categoryMap($shop->woocommerce_site_id)->keys()->all() : []);
-        }
+        $query = self::CATEGORY_MODELS[$platform]::query()->withoutGlobalScopes();
 
-        return Category::query()->whereNotNull("{$platform}_category_id");
+        return $platform === 'woocommerce'
+            ? $query->where('woocommerce_site_id', $shop->woocommerce_site_id ?? 0)
+            : $query->where('is_leaf', true);
     }
 
-    public function boundBrands(SalesPlatformShop $shop, string $platform): Builder
+    private function brandQuery(SalesPlatformShop $shop, string $platform): Builder
     {
-        if ($platform === 'woocommerce') {
-            return Brand::query()->whereIn('id', $shop->woocommerce_site_id ? $this->woo->brandMap($shop->woocommerce_site_id)->keys()->all() : []);
-        }
+        $query = self::BRAND_MODELS[$platform]::query()->withoutGlobalScopes();
 
-        return Brand::query()->whereNotNull("{$platform}_brand_id");
+        return $platform === 'woocommerce' ? $query->where('woocommerce_site_id', $shop->woocommerce_site_id ?? 0) : $query;
     }
 
     /**
-     * Every PIM category and brand bound to the shop's platform, with the platform's own one beside it
-     * (the create dialog's "which are bound" info).
+     * The create dialog's category picker: the platform's categories by name, each with its path.
+     * Ids as text: TikTok's don't fit a JavaScript number.
      *
-     * @return array{categories: list<array{code: string, name: string, platform: string}>, brands: list<array{code: string, name: string, platform: string}>}
+     * @return list<array{id: string, code: string, name: string}>
      */
-    public function boundList(SalesPlatformShop $shop, string $platform): array
+    public function searchCategories(SalesPlatformShop $shop, string $platform, string $q, int $limit = 30): array
     {
-        $out = [];
-        foreach (['categories' => [Category::class, 'category'], 'brands' => [Brand::class, 'brand']] as $key => [$model, $kind]) {
-            $map = $platform === 'woocommerce'
-                ? ($shop->woocommerce_site_id ? ($kind === 'category' ? $this->woo->categoryMap($shop->woocommerce_site_id) : $this->woo->brandMap($shop->woocommerce_site_id))->all() : [])
-                : $model::query()->whereNotNull("{$platform}_{$kind}_id")->pluck("{$platform}_{$kind}_id", 'id')->all();
-            $platformModel = match ([$platform, $kind]) {
-                ['lazada', 'category'] => LazadaCategory::class, ['shopee', 'category'] => ShopeeCategory::class,
-                ['tiktok', 'category'] => TikTokCategory::class, ['woocommerce', 'category'] => WooCommerceCategory::class,
-                ['lazada', 'brand'] => LazadaBrand::class, ['shopee', 'brand'] => ShopeeBrand::class,
-                ['tiktok', 'brand'] => TikTokBrand::class, ['woocommerce', 'brand'] => WooCommerceBrand::class,
-            };
-            $names = $map === [] ? collect() : $platformModel::query()->withoutGlobalScopes()
-                ->whereIn('id', array_values(array_unique(array_map('strval', $map))))
-                ->get()->mapWithKeys(fn ($r) => [(string) $r->id => (($r->name_th ?? null) ?: $r->name)]);
-            $out[$key] = $model::query()->whereIn('id', array_keys($map))->orderBy('name')->get(['id', 'code', 'name'])
-                ->map(fn ($r) => [
-                    'code' => (string) $r->code,
-                    'name' => (string) $r->name,
-                    'platform' => (string) ($names[(string) $map[$r->id]] ?? $map[$r->id]),
-                ])->values()->all();
+        $query = $this->categoryQuery($shop, $platform);
+        if ($q !== '') {
+            $like = '%'.addcslashes($q, '%_\\').'%';
+            $thai = in_array($platform, ['shopee', 'tiktok'], true);
+            $query->where(fn ($w) => $thai ? $w->where('name', 'ilike', $like)->orWhere('name_th', 'ilike', $like) : $w->where('name', 'ilike', $like));
+        }
+        $rows = $query->orderBy('name')->limit($limit)->get();
+        $paths = $this->categoryPaths($platform, $rows);
+
+        return $rows->map(fn ($r) => ['id' => (string) $r->id, 'code' => '', 'name' => $paths[(string) $r->id]])->values()->all();
+    }
+
+    /** @return list<array{id: string, code: string, name: string}> */
+    public function searchBrands(SalesPlatformShop $shop, string $platform, string $q, int $limit = 30): array
+    {
+        $query = $this->brandQuery($shop, $platform);
+        if ($q !== '') {
+            $escaped = addcslashes($q, '%_\\');
+            $query->where('name', 'ilike', "%{$escaped}%")
+                ->orderByRaw('case when name ilike ? then 0 when name ilike ? then 1 else 2 end', [$escaped, "{$escaped}%"]);
+        }
+        $out = $query->orderBy('name')->limit($limit)->get(['id', 'name'])
+            ->map(fn ($r) => ['id' => (string) $r->id, 'code' => '', 'name' => (string) $r->name])->values()->all();
+        if ($platform === 'shopee' && ($q === '' || str_contains(mb_strtolower(self::SHOPEE_NO_BRAND['name']), mb_strtolower($q)))) {
+            array_unshift($out, self::SHOPEE_NO_BRAND + ['code' => '']);
         }
 
         return $out;
     }
 
-    public function platformCategoryId(SalesPlatformShop $shop, string $platform, Category $category): ?string
+    /** a category of the platform a product can be made in */
+    public function isCategory(SalesPlatformShop $shop, string $platform, string $id): bool
     {
-        $id = $platform === 'woocommerce'
-            ? ($shop->woocommerce_site_id ? $this->woo->categoryMap($shop->woocommerce_site_id, [$category->id])->get($category->id) : null)
-            : $category->{"{$platform}_category_id"};
-
-        return $id ? (string) $id : null;
+        return self::isKey($id) && $this->categoryQuery($shop, $platform)->whereKey($id)->exists();
     }
 
-    public function platformBrandId(SalesPlatformShop $shop, string $platform, Brand $brand): ?string
+    /** digits that fit the bigint key (a longer one would make the query fail, not miss) */
+    private static function isKey(string $id): bool
     {
-        $id = $platform === 'woocommerce'
-            ? ($shop->woocommerce_site_id ? $this->woo->brandMap($shop->woocommerce_site_id, [$brand->id])->get($brand->id) : null)
-            : $brand->{"{$platform}_brand_id"};
-
-        return $id ? (string) $id : null;
+        return ctype_digit($id) && (strlen($id) < 19 || (strlen($id) === 19 && strcmp($id, (string) PHP_INT_MAX) <= 0));
     }
 
-    /** the platform's own name of a category: with its parents ("Tools > Power Tools > Drills") where the tree has them */
-    public function platformCategoryName(string $platform, string $id): ?string
+    public function isBrand(SalesPlatformShop $shop, string $platform, string $id): bool
     {
-        $model = match ($platform) {
-            'lazada' => LazadaCategory::class,
-            'shopee' => ShopeeCategory::class,
-            'tiktok' => TikTokCategory::class,
-            'woocommerce' => WooCommerceCategory::class,
-        };
-        $names = [];
-        for ($i = 0, $next = $id; $next && $i < 8; $i++) {
-            $row = $model::query()->withoutGlobalScopes()->find($next);
-            if (! $row) {
-                break;
-            }
-            array_unshift($names, ($row->name_th ?? null) ?: $row->name);
-            $next = $row->parent_id ?: null;
+        if ($platform === 'shopee' && $id === self::SHOPEE_NO_BRAND['id']) {
+            return true;
         }
 
-        return $names ? implode(' > ', $names) : null;
+        return self::isKey($id) && $this->brandQuery($shop, $platform)->whereKey($id)->exists();
+    }
+
+    /** the PIM category / brand bound to the platform's one, if some is (kept on the draft beside it) */
+    public function boundPimCategory(SalesPlatformShop $shop, string $platform, string $id): ?Category
+    {
+        if ($platform === 'woocommerce') {
+            $pimId = $shop->woocommerce_site_id ? $this->woo->categoryMap($shop->woocommerce_site_id)->search((int) $id) : false;
+
+            return $pimId !== false ? Category::find($pimId) : null;
+        }
+
+        return Category::where("{$platform}_category_id", $id)->orderBy('id')->first();
+    }
+
+    public function boundPimBrand(SalesPlatformShop $shop, string $platform, string $id): ?Brand
+    {
+        if ($platform === 'woocommerce') {
+            $pimId = $shop->woocommerce_site_id ? $this->woo->brandMap($shop->woocommerce_site_id)->search((int) $id) : false;
+
+            return $pimId !== false ? Brand::find($pimId) : null;
+        }
+
+        return Brand::where("{$platform}_brand_id", $id)->orderBy('id')->first();
+    }
+
+    /**
+     * "Tools > Power Tools > Drills" for each category, its parents read a level at a time.
+     *
+     * @return array<string, string> id => path
+     */
+    private function categoryPaths(string $platform, Collection $rows): array
+    {
+        $known = $rows->keyBy(fn ($r) => (string) $r->id)->all();
+        $want = $rows->pluck('parent_id')->filter()->map(fn ($id) => (string) $id)->unique()->values()->all();
+        for ($i = 0; $i < 8 && $want !== []; $i++) {
+            $found = self::CATEGORY_MODELS[$platform]::query()->withoutGlobalScopes()->whereIn('id', $want)->get();
+            foreach ($found as $r) {
+                $known[(string) $r->id] = $r;
+            }
+            $want = $found->pluck('parent_id')->filter()->map(fn ($id) => (string) $id)
+                ->reject(fn ($id) => isset($known[$id]))->unique()->values()->all();
+        }
+        $paths = [];
+        foreach ($rows as $row) {
+            $names = [];
+            for ($node = $row, $i = 0; $node && $i < 9; $i++) {
+                array_unshift($names, ($node->name_th ?? null) ?: $node->name);
+                $parent = $node->parent_id ? (string) $node->parent_id : null;
+                $node = $parent !== null && $parent !== (string) $node->id ? ($known[$parent] ?? null) : null;
+            }
+            $paths[(string) $row->id] = implode(' > ', $names);
+        }
+
+        return $paths;
+    }
+
+    /** the platform's own name of a category: with its parents ("Tools > Power Tools > Drills") */
+    public function platformCategoryName(string $platform, string $id): ?string
+    {
+        $row = self::CATEGORY_MODELS[$platform]::query()->withoutGlobalScopes()->find($id);
+
+        return $row ? $this->categoryPaths($platform, collect([$row]))[(string) $row->id] : null;
     }
 
     public function platformBrandName(string $platform, ?string $id): ?string
     {
-        if (! $id) {
+        if ($id === null || $id === '') {
             return null;
         }
-        $model = match ($platform) {
-            'lazada' => LazadaBrand::class,
-            'shopee' => ShopeeBrand::class,
-            'tiktok' => TikTokBrand::class,
-            'woocommerce' => WooCommerceBrand::class,
-        };
+        if ($platform === 'shopee' && $id === self::SHOPEE_NO_BRAND['id']) {
+            return self::SHOPEE_NO_BRAND['name'];
+        }
 
-        return $model::query()->withoutGlobalScopes()->find($id)?->name;
+        return self::BRAND_MODELS[$platform]::query()->withoutGlobalScopes()->find($id)?->name;
     }
 
-    /** the first of the product's categories bound to the shop's platform, and its brand (pbrand) if bound */
+    /**
+     * The platform category / brand a push of the product would use, to start the dialog with: the
+     * product's own override, else its first PIM category bound to the platform; its brand (pbrand)'s.
+     *
+     * @return array{category: ?array{id: string, code: string, name: string}, brand: ?array{id: string, code: string, name: string}}
+     */
     public function suggestions(Product $product, SalesPlatformShop $shop, string $platform): array
     {
-        $category = $this->boundCategories($shop, $platform)
-            ->whereIn('id', $product->categories()->pluck('categories.id'))
-            ->orderBy('id')
-            ->first(['id', 'code', 'name']);
+        $categoryId = null;
+        $brandId = null;
+        $pimCategories = $product->categories()->pluck('categories.id')->all();
         $code = $this->attributeValue($product, 'pbrand', null);
-        $brand = $code ? $this->boundBrands($shop, $platform)->where('code', $code)->first(['id', 'code', 'name']) : null;
+        $pimBrand = $code ? Brand::where('code', $code)->first() : null;
+        if ($platform === 'woocommerce') {
+            if ($siteId = $shop->woocommerce_site_id) {
+                $override = $this->woo->productOverride($siteId, $product->id);
+                $categoryId = $override['category'] ?? $this->woo->categoryMap($siteId, $pimCategories)->sortKeys()->first();
+                $brandId = $override['brand'] ?? ($pimBrand ? $this->woo->brandMap($siteId, [$pimBrand->id])->get($pimBrand->id) : null);
+            }
+        } else {
+            $categoryId = $product->{"{$platform}_category_id"}
+                ?: Category::whereIn('id', $pimCategories)->whereNotNull("{$platform}_category_id")->orderBy('id')->value("{$platform}_category_id");
+            $brandId = $product->{"{$platform}_brand_id"} ?: $pimBrand?->{"{$platform}_brand_id"};
+        }
+        $categoryId = $categoryId !== null && $this->isCategory($shop, $platform, (string) $categoryId) ? (string) $categoryId : null;
+        $brandId = $brandId !== null && $this->isBrand($shop, $platform, (string) $brandId) ? (string) $brandId : null;
 
         return [
-            'category' => $category ? ['id' => $category->id, 'code' => $category->code, 'name' => $category->name] : null,
-            'brand' => $brand ? ['id' => $brand->id, 'code' => $brand->code, 'name' => $brand->name] : null,
+            'category' => $categoryId ? ['id' => $categoryId, 'code' => '', 'name' => (string) $this->platformCategoryName($platform, $categoryId)] : null,
+            'brand' => $brandId !== null ? ['id' => $brandId, 'code' => '', 'name' => (string) $this->platformBrandName($platform, $brandId)] : null,
         ];
     }
 

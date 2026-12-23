@@ -13,8 +13,6 @@ import {
     Link,
     MessageStrip,
     Option,
-    SegmentedButton,
-    SegmentedButtonItem,
     Select,
     SuggestionItem,
     Tag,
@@ -45,7 +43,8 @@ interface Draft {
     updated_at: string | null;
 }
 interface Pick {
-    id: number;
+    /** a PIM product's id; a platform category's / brand's as text (TikTok's don't fit a number) */
+    id: number | string;
     code: string;
     name: string;
     listed?: boolean;
@@ -193,7 +192,6 @@ export function CreateListingDialog({ open, onClose }: { open: boolean; onClose:
     const [brand, setBrand] = useState<Pick | null>(null);
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [saving, setSaving] = useState(false);
-    const [boundOpen, setBoundOpen] = useState(false);
     const shop = options?.shops.find((s) => s.id === shopId) ?? null;
     // the platforms the user may create on, in the order the shops come
     const platforms = Array.from(new Map((options?.shops ?? []).map((s) => [s.platform, s.platform_label])).entries());
@@ -388,19 +386,13 @@ export function CreateListingDialog({ open, onClose }: { open: boolean; onClose:
                             error={errors.brand_id}
                         />
                         {shop && (
-                            <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', flexWrap: 'wrap' }}>
-                                <Text style={{ color: 'var(--sapContent_LabelColor)', fontSize: 'var(--sapFontSmallSize)' }}>
-                                    {t('onlineProduct.new.boundOnly', { platform: shop.platform_label })}
-                                </Text>
-                                <Link style={{ fontSize: 'var(--sapFontSmallSize)' }} onClick={() => setBoundOpen(true)}>
-                                    {t('onlineProduct.new.boundLink')}
-                                </Link>
-                            </div>
+                            <Text style={{ color: 'var(--sapContent_LabelColor)', fontSize: 'var(--sapFontSmallSize)' }}>
+                                {t('onlineProduct.new.platformLists', { platform: shop.platform_label })}
+                            </Text>
                         )}
                     </div>
                 )}
             </Dialog>
-            <BoundInfoDialog shop={boundOpen ? shop : null} onClose={() => setBoundOpen(false)} />
         </>
     );
 }
@@ -463,113 +455,6 @@ export function NewDraftsDialog({ open, onClose }: { open: boolean; onClose: () 
                     ))}
                 </div>
             )}
-        </Dialog>
-    );
-}
-
-interface BoundRow {
-    code: string;
-    name: string;
-    platform: string;
-}
-
-/** the create dialog's "which are bound": every PIM category / brand bound to the shop's platform, and what to there */
-function BoundInfoDialog({ shop, onClose }: { shop: Shop | null; onClose: () => void }) {
-    const { t } = useTranslation('catalog');
-    const [data, setData] = useState<{ categories: BoundRow[]; brands: BoundRow[] } | null>(null);
-    const [tab, setTab] = useState<'categories' | 'brands'>('categories');
-    const [query, setQuery] = useState('');
-    const shopId = shop?.id;
-
-    useEffect(() => {
-        if (!shopId) return;
-        setData(null);
-        setQuery('');
-        fetch(`${BASE}/bound?${new URLSearchParams({ shop_id: String(shopId) })}`, { headers: { Accept: 'application/json' } })
-            .then((r) => (r.ok ? r.json() : { categories: [], brands: [] }))
-            .then(setData)
-            .catch(() => setData({ categories: [], brands: [] }));
-    }, [shopId]);
-
-    const q = query.trim().toLowerCase();
-    const rows = (data?.[tab] ?? []).filter((r) => q === '' || `${r.code} ${r.name} ${r.platform}`.toLowerCase().includes(q));
-    const cell = { padding: '0.5rem 0.75rem', borderBottom: '1px solid var(--sapList_BorderColor)', verticalAlign: 'top' } as const;
-
-    return (
-        <Dialog
-            open={!!shop}
-            headerText={t('onlineProduct.new.boundTitle', { platform: shop?.platform_label ?? '' })}
-            onClose={onClose}
-            style={{ width: '48rem' }}
-            footer={
-                <Bar
-                    design="Footer"
-                    endContent={
-                        <Button design="Transparent" onClick={onClose}>
-                            {t('onlineProduct.new.close')}
-                        </Button>
-                    }
-                />
-            }
-        >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', padding: '0.5rem 0' }}>
-                <MessageStrip design="Information" hideCloseButton>
-                    {t('onlineProduct.new.boundHelp', { platform: shop?.platform_label ?? '' })}
-                </MessageStrip>
-                <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                    <SegmentedButton
-                        accessibleName={t('onlineProduct.new.boundTitle', { platform: shop?.platform_label ?? '' })}
-                        onSelectionChange={(e) => {
-                            const v = (e.detail.selectedItems[0] as HTMLElement | undefined)?.dataset.value;
-                            if (v === 'categories' || v === 'brands') setTab(v);
-                        }}
-                    >
-                        <SegmentedButtonItem data-value="categories" selected={tab === 'categories'}>
-                            {t('onlineProduct.new.boundCategories', { count: data?.categories.length ?? 0 })}
-                        </SegmentedButtonItem>
-                        <SegmentedButtonItem data-value="brands" selected={tab === 'brands'}>
-                            {t('onlineProduct.new.boundBrands', { count: data?.brands.length ?? 0 })}
-                        </SegmentedButtonItem>
-                    </SegmentedButton>
-                    <Input
-                        style={{ flex: 1, minWidth: '12rem' }}
-                        value={query}
-                        placeholder={t('onlineProduct.new.search')}
-                        icon={<Icon name="search" />}
-                        onInput={(e) => setQuery(e.target.value ?? '')}
-                    />
-                </div>
-                {!data ? (
-                    <BusyIndicator active style={{ width: '100%', padding: '2rem 0' }} />
-                ) : rows.length === 0 ? (
-                    <Text style={{ color: 'var(--sapContent_LabelColor)', padding: '1rem 0', display: 'block' }}>
-                        {t('onlineProduct.new.boundNone')}
-                    </Text>
-                ) : (
-                    <div style={{ maxHeight: '24rem', overflowY: 'auto', border: '1px solid var(--sapList_BorderColor)' }}>
-                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--sapFontSize)' }}>
-                            <thead style={{ position: 'sticky', top: 0, background: 'var(--sapList_HeaderBackground)' }}>
-                                <tr>
-                                    <th style={{ ...cell, textAlign: 'start', width: '9rem' }}>{t('onlineProduct.new.boundCode')}</th>
-                                    <th style={{ ...cell, textAlign: 'start' }}>{t('onlineProduct.new.boundPim')}</th>
-                                    <th style={{ ...cell, textAlign: 'start' }}>
-                                        {t('onlineProduct.new.boundOn', { platform: shop?.platform_label ?? '' })}
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {rows.map((r) => (
-                                    <tr key={`${r.code}-${r.platform}`}>
-                                        <td style={cell}>{r.code}</td>
-                                        <td style={cell}>{r.name}</td>
-                                        <td style={cell}>{r.platform}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </div>
         </Dialog>
     );
 }

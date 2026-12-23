@@ -1874,7 +1874,6 @@
             "search": "Type to search",
             "searchProduct": "Search PIM product code or name",
             "clear": "Clear",
-            "boundOnly": "Only PIM categories / brands bound to {{platform}} are listed",
             "listed": "Already on this shop",
             "hasDraft": "Has a draft — pick to open it",
             "configurable": "Configurable product",
@@ -1907,16 +1906,9 @@
             "discardBody": "The draft and everything entered will be deleted (the store is not affected)",
             "pickPlatform": "Select a platform",
             "pickPlatformFirst": "Select a platform first",
-            "boundLink": "See what is bound",
-            "boundTitle": "Categories / brands bound to {{platform}}",
-            "boundHelp": "Only these can be picked. If a category or brand is missing, bind it to {{platform}} first on the category / brand mapping page",
-            "boundCategories": "Categories ({{count}})",
-            "boundBrands": "Brands ({{count}})",
-            "boundCode": "Code",
-            "boundPim": "Name in PIM",
-            "boundOn": "On {{platform}}",
-            "boundNone": "Nothing found",
-            "disabled": "Disabled in PIM"
+            "disabled": "Disabled in PIM",
+            "platformLists": "Categories and brands are {{platform}}'s own (a category must be a leaf) — if one is missing, sync {{platform}}'s categories / brands first",
+            "pimBound": "Bound in PIM: {{name}}"
         }
     }
 }

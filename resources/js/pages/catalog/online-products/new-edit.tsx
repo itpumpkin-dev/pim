@@ -438,12 +438,15 @@ export default function OnlineProductNewEdit({ draft, attributes, attributesSync
             {value}
         </div>
     );
+    // the platform's one, and the PIM one bound to it if some is
     const bound = (pim: string | null, platform: string | null) => (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <Text>{pim ?? '-'}</Text>
-            <Text style={{ fontSize: 'var(--sapFontSmallSize)', color: 'var(--sapContent_LabelColor)' }}>
-                {`${draft.platform_label}: ${platform ?? '-'}`}
-            </Text>
+            <Text>{platform ?? '-'}</Text>
+            {pim && (
+                <Text style={{ fontSize: 'var(--sapFontSmallSize)', color: 'var(--sapContent_LabelColor)' }}>
+                    {t('onlineProduct.new.pimBound', { name: pim })}
+                </Text>
+            )}
         </div>
     );
 

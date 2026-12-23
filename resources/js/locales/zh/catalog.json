@@ -1874,7 +1874,6 @@
             "search": "输入以搜索",
             "searchProduct": "搜索 PIM 商品编码或名称",
             "clear": "清除",
-            "boundOnly": "仅列出已绑定到 {{platform}} 的 PIM 类目/品牌",
             "listed": "已在此店铺",
             "hasDraft": "已有草稿 — 选择以打开",
             "configurable": "多规格商品",
@@ -1907,16 +1906,9 @@
             "discardBody": "草稿及所填内容将被删除（不影响店铺）",
             "pickPlatform": "选择平台",
             "pickPlatformFirst": "请先选择平台",
-            "boundLink": "查看已绑定项",
-            "boundTitle": "已绑定到 {{platform}} 的类目/品牌",
-            "boundHelp": "只能选择这些项目。如缺少所需类目或品牌，请先在类目/品牌映射页面绑定到 {{platform}}",
-            "boundCategories": "类目（{{count}}）",
-            "boundBrands": "品牌（{{count}}）",
-            "boundCode": "编码",
-            "boundPim": "PIM 名称",
-            "boundOn": "{{platform}} 上绑定的",
-            "boundNone": "未找到",
-            "disabled": "PIM 中已停用"
+            "disabled": "PIM 中已停用",
+            "platformLists": "类目和品牌直接来自 {{platform}}（类目须为末级）— 如找不到，请先同步 {{platform}} 的类目/品牌",
+            "pimBound": "PIM 绑定：{{name}}"
         }
     }
 }

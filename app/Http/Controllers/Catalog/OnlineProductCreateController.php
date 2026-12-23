@@ -3,8 +3,6 @@
 namespace App\Http\Controllers\Catalog;
 
 use App\Http\Controllers\Controller;
-use App\Models\Brand;
-use App\Models\Category;
 use App\Models\MarketplaceListing;
 use App\Models\MarketplaceNewListingDraft;
 use App\Models\Product;
@@ -26,8 +24,7 @@ use Inertia\Response;
 
 /**
  * มาสเตอร์สินค้าออนไลน์ — สร้างสินค้าใหม่บนหน้าร้าน, from the E-Commerce work grid's "สร้างสินค้า":
- * a shop, the PIM product (รหัสสินค้า), a PIM category and a PIM brand bound to the shop's platform
- * → a draft (MarketplaceNewListingDraft) with what PIM has for it, then its edit page with the
+ * a shop, the PIM product (รหัสสินค้า), and the platform's own category and brand → a draft (MarketplaceNewListingDraft) with what PIM has for it, then its edit page with the
  * platform category's attributes and options (NewOnlineProduct). Nothing is sent to the platform
  * from here; the category's attributes are read from it when the category was never synced.
  *
@@ -115,36 +112,12 @@ class OnlineProductCreateController extends Controller
             ])->values());
         }
 
-        $query = $data['type'] === 'category' ? $this->new->boundCategories($shop, $platform) : $this->new->boundBrands($shop, $platform);
-        if ($q !== '') {
-            $query->where(function ($w) use ($like, $data) {
-                $w->where('name', 'ilike', $like)->orWhere('code', 'ilike', $like);
-                if ($data['type'] === 'category') {
-                    // the name as the page shows it may be a translation
-                    $w->orWhereExists(fn ($e) => $e->from('category_translations as ct')
-                        ->whereColumn('ct.category_id', 'categories.id')
-                        ->where('ct.label', 'ilike', $like));
-                }
-            });
-        }
-
-        return response()->json($query->orderBy('name')->limit(30)->get(['id', 'code', 'name'])->map(fn ($r) => [
-            'id' => $r->id,
-            'code' => $r->code,
-            'name' => $r->name,
-        ])->values());
+        return response()->json($data['type'] === 'category'
+            ? $this->new->searchCategories($shop, $platform, $q)
+            : $this->new->searchBrands($shop, $platform, $q));
     }
 
-    /** every PIM category / brand bound to the shop's platform, and what each is bound to there */
-    public function bound(Request $request): JsonResponse
-    {
-        $data = $request->validate(['shop_id' => ['required', 'integer']]);
-        [$shop, $platform] = $this->shop($request->user(), (int) $data['shop_id']);
-
-        return response()->json($this->new->boundList($shop, $platform));
-    }
-
-    /** the PIM product's own category / brand, where bound to the shop's platform */
+    /** the platform category / brand a push of the product would use (the dialog starts with them) */
     public function suggest(Request $request): JsonResponse
     {
         $data = $request->validate(['shop_id' => ['required', 'integer'], 'product_id' => ['required', 'integer']]);
@@ -160,8 +133,9 @@ class OnlineProductCreateController extends Controller
         $data = $request->validate([
             'shop_id' => ['required', 'integer'],
             'product_id' => ['required', 'integer', 'exists:products,id'],
-            'category_id' => ['required', 'integer', 'exists:categories,id'],
-            'brand_id' => ['required', 'integer', 'exists:brands,id'],
+            // the platform's own (ids as text: TikTok's don't fit a JavaScript number)
+            'category_id' => ['required', 'string', 'max:64'],
+            'brand_id' => ['required', 'string', 'max:64'],
         ], [], ['shop_id' => 'ร้านค้า', 'product_id' => 'รหัสสินค้า', 'category_id' => 'หมวดหมู่', 'brand_id' => 'แบรนด์']);
         [$shop, $platform] = $this->shop($user, (int) $data['shop_id']);
         $product = Product::findOrFail($data['product_id']);
@@ -179,16 +153,14 @@ class OnlineProductCreateController extends Controller
         if ($product->type === 'configurable') {
             throw ValidationException::withMessages(['product_id' => "{$product->sku} เป็นสินค้าแบบมีตัวเลือก — ยังสร้างจากที่นี่ไม่ได้ เลือกรหัสของตัวเลือกแต่ละตัวแทน"]);
         }
-        $category = Category::findOrFail($data['category_id']);
-        $brand = Brand::findOrFail($data['brand_id']);
-        $categoryId = $this->new->platformCategoryId($shop, $platform, $category);
-        $brandId = $this->new->platformBrandId($shop, $platform, $brand);
+        $categoryId = (string) $data['category_id'];
+        $brandId = (string) $data['brand_id'];
         $label = self::PLATFORM_LABEL[$platform];
-        if (! $categoryId) {
-            throw ValidationException::withMessages(['category_id' => "หมวดหมู่ {$category->name} ยังไม่ได้ผูกกับหมวดหมู่ของ {$label}"]);
+        if (! $this->new->isCategory($shop, $platform, $categoryId)) {
+            throw ValidationException::withMessages(['category_id' => "ไม่พบหมวดหมู่นี้ใน {$label} (ต้องเป็นหมวดหมู่ย่อยสุด)"]);
         }
-        if (! $brandId) {
-            throw ValidationException::withMessages(['brand_id' => "แบรนด์ {$brand->name} ยังไม่ได้ผูกกับแบรนด์ของ {$label}"]);
+        if (! $this->new->isBrand($shop, $platform, $brandId)) {
+            throw ValidationException::withMessages(['brand_id' => "ไม่พบแบรนด์นี้ใน {$label}"]);
         }
 
         $warning = $this->syncAttributes($platform, $categoryId, force: false);
@@ -199,8 +171,9 @@ class OnlineProductCreateController extends Controller
                 'sales_platform_shop_id' => $shop->id,
                 'platform' => $platform,
                 'product_id' => $product->id,
-                'category_id' => $category->id,
-                'brand_id' => $brand->id,
+                // the PIM ones bound to them, if any
+                'category_id' => $this->new->boundPimCategory($shop, $platform, $categoryId)?->id,
+                'brand_id' => $this->new->boundPimBrand($shop, $platform, $brandId)?->id,
                 'platform_category_id' => $categoryId,
                 'platform_brand_id' => $brandId,
                 'values' => $this->new->prefill($product, $shop, $platform, $categoryId, $attributes),

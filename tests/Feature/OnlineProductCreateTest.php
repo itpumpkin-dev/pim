@@ -19,7 +19,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 /**
  * สร้างสินค้าใหม่บนหน้าร้าน (OnlineProductCreateController): from the E-Commerce work grid, a PIM
- * product + a PIM category / brand bound to the shop's platform → a draft, then its edit page with
+ * product + the platform's own category and brand → a draft, then its edit page with
  * the platform category's attributes and options. Nothing is sent to the platform.
  */
 function newListingUser(array $grants = [['marketplace', 'list_marketplace'], ['marketplace_shopee', 'push_products_shopee']]): User
@@ -44,7 +44,9 @@ beforeEach(function () {
     $this->shop = SalesPlatformShop::create(['sales_platform_id' => $shopee->id, 'code' => 'shop_'.uniqid(), 'name' => 'NEW Shopee '.uniqid(), 'is_active' => true]);
     $this->lazadaShop = SalesPlatformShop::create(['sales_platform_id' => $lazada->id, 'code' => 'shop_'.uniqid(), 'name' => 'NEW Lazada '.uniqid(), 'is_active' => true]);
 
-    ShopeeCategory::create(['id' => 990001, 'parent_id' => null, 'name' => 'Power Tools', 'is_leaf' => true]);
+    ShopeeCategory::create(['id' => 990000, 'parent_id' => null, 'name' => 'Tools', 'is_leaf' => false]);
+    ShopeeCategory::create(['id' => 990001, 'parent_id' => 990000, 'name' => 'Power Tools', 'is_leaf' => true]);
+    ShopeeCategory::create(['id' => 990002, 'parent_id' => 990000, 'name' => 'Hand Tools', 'is_leaf' => true]);
     ShopeeBrand::create(['id' => 880001, 'name' => 'Pumpkin']);
     ShopeeAttribute::create(['id' => 70001, 'name' => 'Voltage', 'input_type' => 1, 'options' => json_encode([
         ['value_id' => 11, 'name' => '220V', 'multi_lang' => []], ['value_id' => 12, 'name' => '110V', 'multi_lang' => []],
@@ -54,7 +56,6 @@ beforeEach(function () {
     ShopeeCategoryAttribute::create(['category_id' => 990001, 'shopee_attribute_id' => 70001, 'mandatory' => true]);
 
     $this->category = Category::create(['code' => 'cat_'.uniqid(), 'name' => 'สว่าน', 'shopee_category_id' => 990001]);
-    $this->unbound = Category::create(['code' => 'cat_'.uniqid(), 'name' => 'ไม่ได้ผูก']);
     $this->brand = Brand::create(['code' => 'br_'.uniqid(), 'name' => 'PUMPKIN', 'shopee_brand_id' => 880001]);
     $this->product = Product::create(['sku' => 'NEW-'.uniqid(), 'type' => 'simple', 'enabled' => true]);
 });
@@ -68,18 +69,22 @@ test('the create dialog lists only the shops the user may push to', function () 
         ->and($shops->firstWhere('id', $this->shop->id)['platform'])->toBe('shopee');
 });
 
-test('the pickers list the PIM categories and brands bound to the shop platform, and say which products are already on the shop', function () {
+test('the pickers list the platform leaf categories with their path and its brands, and say which products are already on the shop', function () {
     newListingUser();
     $listed = Product::create(['sku' => $this->product->sku.'-L', 'type' => 'simple', 'enabled' => true]);
     MarketplaceListing::create(['sales_platform_shop_id' => $this->shop->id, 'platform' => 'shopee', 'item_id' => '5001', 'variant_id' => '', 'product_id' => $listed->id, 'is_active' => true]);
     $url = fn ($type, $q) => '/catalog/online-products/new/lookup?'.http_build_query(['type' => $type, 'shop_id' => $this->shop->id, 'q' => $q]);
 
-    $categories = collect($this->getJson($url('category', ''))->assertOk()->json())->pluck('id');
+    $categories = collect($this->getJson($url('category', 'tools'))->assertOk()->json());
     $brands = collect($this->getJson($url('brand', 'PUMP'))->assertOk()->json())->pluck('id');
     $products = collect($this->getJson($url('product', $this->product->sku))->assertOk()->json())->keyBy('id');
 
-    expect($categories)->toContain($this->category->id)->not->toContain($this->unbound->id)
-        ->and($brands->all())->toBe([$this->brand->id])
+    // ids as text
+    expect($categories->pluck('id')->all())->toBe(['990002', '990001'])
+        ->and($categories->firstWhere('id', '990001')['name'])->toBe('Tools > Power Tools')
+        ->and($brands->all())->toBe(['880001'])
+        // Shopee takes a product without a brand
+        ->and(collect($this->getJson($url('brand', ''))->json())->pluck('id')->first())->toBe('0')
         ->and($products[$this->product->id]['listed'])->toBeFalse()
         ->and($products[$listed->id]['listed'])->toBeTrue();
     // a shop the user may not create on
@@ -90,7 +95,7 @@ test('creating keeps a draft with the platform category and brand, then opens it
     $user = newListingUser();
 
     $response = $this->post('/catalog/online-products/new', [
-        'shop_id' => $this->shop->id, 'product_id' => $this->product->id, 'category_id' => $this->category->id, 'brand_id' => $this->brand->id,
+        'shop_id' => $this->shop->id, 'product_id' => $this->product->id, 'category_id' => '990001', 'brand_id' => '880001',
     ]);
 
     $draft = MarketplaceNewListingDraft::firstOrFail();
@@ -98,12 +103,15 @@ test('creating keeps a draft with the platform category and brand, then opens it
     expect($draft->platform)->toBe('shopee')
         ->and($draft->platform_category_id)->toBe('990001')
         ->and($draft->platform_brand_id)->toBe('880001')
+        // the PIM ones bound to them, kept beside them
+        ->and($draft->category_id)->toBe($this->category->id)
+        ->and($draft->brand_id)->toBe($this->brand->id)
         ->and($draft->created_by)->toBe($user->id)
         ->and($draft->values['condition'] ?? null)->toBe('NEW');
 
     $this->get("/catalog/online-products/new/{$draft->id}/edit")->assertOk()
         ->assertInertia(fn (Assert $page) => $page->component('catalog/online-products/new-edit')
-            ->where('draft.platform_category', 'Power Tools')
+            ->where('draft.platform_category', 'Tools > Power Tools')
             ->where('draft.platform_brand', 'Pumpkin')
             ->where('attributesSynced', true)
             ->has('attributes', 2)
@@ -116,21 +124,25 @@ test('creating keeps a draft with the platform category and brand, then opens it
 
     // picking the same product + shop again opens that draft
     $this->post('/catalog/online-products/new', [
-        'shop_id' => $this->shop->id, 'product_id' => $this->product->id, 'category_id' => $this->category->id, 'brand_id' => $this->brand->id,
+        'shop_id' => $this->shop->id, 'product_id' => $this->product->id, 'category_id' => '990001', 'brand_id' => '880001',
     ])->assertRedirect("/catalog/online-products/new/{$draft->id}/edit");
     expect(MarketplaceNewListingDraft::count())->toBe(1);
 });
 
-test('a product already on the shop, or a category not bound to its platform, is refused', function () {
+test('a product already on the shop, or a category that is not a leaf, is refused', function () {
     newListingUser();
     MarketplaceListing::create(['sales_platform_shop_id' => $this->shop->id, 'platform' => 'shopee', 'item_id' => '5002', 'variant_id' => '', 'product_id' => $this->product->id, 'is_active' => true]);
     $other = Product::create(['sku' => 'NEW-O-'.uniqid(), 'type' => 'simple', 'enabled' => true]);
 
     $this->post('/catalog/online-products/new', [
-        'shop_id' => $this->shop->id, 'product_id' => $this->product->id, 'category_id' => $this->category->id, 'brand_id' => $this->brand->id,
+        'shop_id' => $this->shop->id, 'product_id' => $this->product->id, 'category_id' => '990001', 'brand_id' => '880001',
     ])->assertSessionHasErrors('product_id');
     $this->post('/catalog/online-products/new', [
-        'shop_id' => $this->shop->id, 'product_id' => $other->id, 'category_id' => $this->unbound->id, 'brand_id' => $this->brand->id,
+        'shop_id' => $this->shop->id, 'product_id' => $other->id, 'category_id' => '990000', 'brand_id' => '880001',
+    ])->assertSessionHasErrors('category_id');
+    // an id past the bigint key is just not found, not a failing query
+    $this->post('/catalog/online-products/new', [
+        'shop_id' => $this->shop->id, 'product_id' => $other->id, 'category_id' => '99999999999999999999', 'brand_id' => '99999999999999999999',
     ])->assertSessionHasErrors('category_id');
 
     expect(MarketplaceNewListingDraft::count())->toBe(0);
@@ -168,7 +180,7 @@ test('without the platform push permission there is no creating, opening or disc
     ]);
 
     $this->post('/catalog/online-products/new', [
-        'shop_id' => $this->shop->id, 'product_id' => $this->product->id, 'category_id' => $this->category->id, 'brand_id' => $this->brand->id,
+        'shop_id' => $this->shop->id, 'product_id' => $this->product->id, 'category_id' => '990001', 'brand_id' => '880001',
     ])->assertForbidden();
     $this->get("/catalog/online-products/new/{$draft->id}/edit")->assertForbidden();
     $this->delete("/catalog/online-products/new/{$draft->id}")->assertForbidden();
@@ -187,30 +199,21 @@ test('a draft can be discarded', function () {
     expect(MarketplaceNewListingDraft::count())->toBe(0);
 });
 
-test('the info dialog lists every PIM category and brand bound to the shop platform, with the platform one beside it', function () {
-    newListingUser();
-
-    $bound = $this->getJson('/catalog/online-products/new/bound?shop_id='.$this->shop->id)->assertOk()->json();
-
-    expect(collect($bound['categories'])->firstWhere('code', $this->category->code))->toBe(['code' => $this->category->code, 'name' => 'สว่าน', 'platform' => 'Power Tools'])
-        ->and(collect($bound['categories'])->pluck('code'))->not->toContain($this->unbound->code)
-        ->and(collect($bound['brands'])->firstWhere('code', $this->brand->code)['platform'])->toBe('Pumpkin');
-    $this->getJson('/catalog/online-products/new/bound?shop_id='.$this->lazadaShop->id)->assertForbidden();
-});
-
-test('a product disabled in PIM is refused, and a category is found by its translated name', function () {
+test('a product disabled in PIM is refused; a platform category no PIM one is bound to is fine', function () {
     newListingUser();
     $off = Product::create(['sku' => 'NEW-OFF-'.uniqid(), 'type' => 'simple', 'enabled' => false]);
-    $localeId = DB::table('locales')->insertGetId(['code' => 'xx_'.substr(uniqid(), -5), 'display_name' => 'Test', 'enabled' => true, 'created_at' => now()]);
-    DB::table('category_translations')->insert(['category_id' => $this->category->id, 'locale_id' => $localeId, 'label' => 'Cordless drill', 'created_at' => now(), 'updated_at' => now()]);
 
     $this->post('/catalog/online-products/new', [
-        'shop_id' => $this->shop->id, 'product_id' => $off->id, 'category_id' => $this->category->id, 'brand_id' => $this->brand->id,
+        'shop_id' => $this->shop->id, 'product_id' => $off->id, 'category_id' => '990001', 'brand_id' => '880001',
     ])->assertSessionHasErrors('product_id');
-    $found = $this->getJson('/catalog/online-products/new/lookup?'.http_build_query(['type' => 'category', 'shop_id' => $this->shop->id, 'q' => 'cordless']))->json();
+    $this->post('/catalog/online-products/new', [
+        'shop_id' => $this->shop->id, 'product_id' => $this->product->id, 'category_id' => '990002', 'brand_id' => '0',
+    ])->assertSessionHasNoErrors();
 
-    expect(collect($found)->pluck('id')->all())->toBe([$this->category->id])
-        ->and(MarketplaceNewListingDraft::count())->toBe(0);
+    $draft = MarketplaceNewListingDraft::sole();
+    expect([$draft->platform_category_id, $draft->category_id, $draft->platform_brand_id, $draft->brand_id])->toBe(['990002', null, '0', null]);
+    $this->get("/catalog/online-products/new/{$draft->id}/edit")->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('draft.platform_brand', 'No brand (ไม่มีแบรนด์)')->where('draft.category', null));
 });
 
 test('a select attribute takes only its options, and an attribute the category no longer has is dropped on saving', function () {
