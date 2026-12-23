@@ -162,6 +162,7 @@
         "yes": "Yes",
         "no": "No",
         "from": "From",
-        "to": "To"
+        "to": "To",
+        "loadFailed": "Couldn't load the options"
     }
 }

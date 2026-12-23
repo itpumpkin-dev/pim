@@ -18,6 +18,10 @@ export interface SmartTableColumnFilter {
     /** the filter that applies, null: none */
     value: string | null;
     options?: { value: string; label: string }[];
+    /** option: fetch `options` as the filter opens (the page caches them) */
+    loadOptions?: () => Promise<{ value: string; label: string }[]>;
+    /** option: also "(empty)" / "(not empty)"; @default true */
+    presence?: boolean;
     onChange: (value: string | null) => void;
 }
 
@@ -53,6 +57,22 @@ export function ColumnHeaderFilter({ filter, label }: { filter: SmartTableColumn
     const { t } = useTranslation('common');
     const ref = useContained();
     const { type, value, onChange } = filter;
+    // option: the options fetched as the filter opens, when the page sends none
+    const fetches = type === 'option' && !filter.options && !!filter.loadOptions;
+    const [fetched, setFetched] = useState<{ value: string; label: string }[] | null>(null);
+    const [fetchFailed, setFetchFailed] = useState(false);
+    const loadOptions = filter.loadOptions;
+    useEffect(() => {
+        if (!fetches || !loadOptions) return;
+        let live = true;
+        loadOptions().then(
+            (options) => live && setFetched(options),
+            () => live && setFetchFailed(true),
+        );
+        return () => {
+            live = false;
+        };
+    }, [fetches, loadOptions]);
     const presence = value === FILTER_EMPTY || value === FILTER_FILLED ? value : null;
     const [mode, setMode] = useState<string>(presence ?? ANY);
     const [text, setText] = useState(presence ? '' : (value ?? ''));
@@ -123,14 +143,23 @@ export function ColumnHeaderFilter({ filter, label }: { filter: SmartTableColumn
     }
 
     if (type === 'option') {
-        const options = filter.options ?? [];
-        const all = [{ value: FILTER_EMPTY, label: t('columnFilter.empty') }, { value: FILTER_FILLED, label: t('columnFilter.filled') }, ...options];
+        const options = filter.options ?? fetched ?? [];
+        const all = [
+            ...(filter.presence === false
+                ? []
+                : [
+                      { value: FILTER_EMPTY, label: t('columnFilter.empty') },
+                      { value: FILTER_FILLED, label: t('columnFilter.filled') },
+                  ]),
+            ...options,
+        ];
         const current = all.find((o) => o.value === value);
         return (
             <div ref={ref} style={box}>
                 <ComboBox
                     accessibleName={label}
-                    placeholder={t('columnFilter.pick')}
+                    placeholder={fetchFailed ? t('columnFilter.loadFailed') : t('columnFilter.pick')}
+                    loading={fetches && !fetched && !fetchFailed}
                     value={current?.label ?? ''}
                     showClearIcon
                     filter="Contains"

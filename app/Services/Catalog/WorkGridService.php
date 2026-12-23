@@ -469,6 +469,60 @@ class WorkGridService
         return $query;
     }
 
+    /**
+     * The grid's status of some products, worked out as rows() does (a status set by hand, else
+     * by its filled columns) — for the "ALL" grid's column of each other grid's status.
+     *
+     * @param  list<int>  $productIds
+     * @return array<int, array{status: string, manual: bool}> by product id
+     */
+    public function statusesFor(WorkGridView $view, array $productIds): array
+    {
+        if ($productIds === []) {
+            return [];
+        }
+        $columnIds = Attribute::whereIn('id', $view->columnIds())->pluck('id')->all();
+        $total = count($columnIds);
+        $filled = $total === 0 ? collect() : DB::table('product_values')
+            ->whereIn('product_id', $productIds)
+            ->whereIn('attribute_id', $columnIds)
+            ->whereNull('channel_id')
+            ->whereNotNull('value')
+            ->whereRaw("btrim(value) not in ('', '[]', '{}', 'null')")
+            ->groupBy('product_id')
+            ->select('product_id', DB::raw('count(distinct attribute_id) as filled'))
+            ->pluck('filled', 'product_id');
+        $manual = DB::table('work_grid_statuses')->where('work_grid_view_id', $view->id)
+            ->whereIn('product_id', $productIds)->pluck('status', 'product_id');
+
+        $out = [];
+        foreach ($productIds as $id) {
+            $n = (int) ($filled[$id] ?? 0);
+            $out[$id] = isset($manual[$id])
+                ? ['status' => (string) $manual[$id], 'manual' => true]
+                : ['status' => $total === 0 || $n === 0 ? 'not_started' : ($n >= $total ? 'done' : 'in_progress'), 'manual' => false];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The grid's status of the product in $productId, as an SQL expression (the same rule as
+     * rows()), for filtering and sorting the "ALL" grid by another grid's status. Ids only go in.
+     */
+    public function statusSql(WorkGridView $view, string $productId): string
+    {
+        $columnIds = Attribute::whereIn('id', $view->columnIds())->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $total = count($columnIds);
+        $auto = $total === 0 ? "'not_started'" : "(select case when count(distinct pv.attribute_id) = 0 then 'not_started'"
+            ." when count(distinct pv.attribute_id) >= {$total} then 'done' else 'in_progress' end"
+            ." from product_values as pv where pv.product_id = {$productId} and pv.attribute_id in (".implode(',', $columnIds).')'
+            ." and pv.channel_id is null and pv.value is not null and btrim(pv.value) not in ('', '[]', '{}', 'null'))";
+
+        return '(coalesce((select s.status from work_grid_statuses as s where s.work_grid_view_id = '.((int) $view->id)
+            ." and s.product_id = {$productId}), {$auto}))";
+    }
+
     /** @return array{all: int, not_started: int, in_progress: int, done: int} */
     public function counts(WorkGridView $view, string $search = '', ?\Closure $narrow = null): array
     {

@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
  */
 class WorkGridAllSeeder extends Seeder
 {
-    public const NAME = 'ALL';
+    public const NAME = WorkGridView::ALL_NAME;
 
     public function run(): void
     {

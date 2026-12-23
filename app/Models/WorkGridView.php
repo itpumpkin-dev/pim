@@ -15,6 +15,9 @@ class WorkGridView extends Model
 {
     public const STATUSES = ['not_started', 'in_progress', 'done'];
 
+    /** the grid of every attribute (WorkGridAllSeeder): it also shows each other grid's status */
+    public const ALL_NAME = 'ALL';
+
     public const ACCESS = ['manage', 'edit', 'view', 'none'];
 
     protected $fillable = ['name', 'is_ecommerce', 'columns', 'position', 'created_by', 'updated_by'];
@@ -26,6 +29,12 @@ class WorkGridView extends Model
     ];
 
     /** @return list<int> */
+    /** the "ALL" grid: a product grid by that name (WorkGridAllSeeder) */
+    public function isAll(): bool
+    {
+        return ! $this->is_ecommerce && $this->name === self::ALL_NAME;
+    }
+
     public function columnIds(): array
     {
         return array_values(array_map('intval', $this->columns ?? []));

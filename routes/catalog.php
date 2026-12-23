@@ -517,6 +517,7 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::put('work-grids/permissions', [WorkGridController::class, 'savePermissions'])->name('workGrids.savePermissions')->middleware('permission:work_grids,list_work_grids');
     Route::put('work-grids/{workGridView}', [WorkGridController::class, 'update'])->name('workGrids.update')->middleware('permission:work_grids,list_work_grids');
     Route::put('work-grids/{workGridView}/columns', [WorkGridController::class, 'updateColumns'])->name('workGrids.columns')->middleware('permission:work_grids,list_work_grids');
+    Route::get('work-grids/{workGridView}/filter-options/{attribute}', [WorkGridController::class, 'filterOptions'])->name('workGrids.filterOptions')->middleware('permission:work_grids,list_work_grids');
     Route::put('work-grids/{workGridView}/shown-columns', [WorkGridController::class, 'updateShownColumns'])->name('workGrids.shownColumns')->middleware('permission:work_grids,list_work_grids');
     Route::put('work-grids/{workGridView}/status', [WorkGridController::class, 'setStatus'])->name('workGrids.status')->middleware('permission:work_grids,list_work_grids');
     // E-Commerce grid "ส่งอัปเดต" — a real write to the marketplace; per-platform push permission checked per listing (EcommercePush)

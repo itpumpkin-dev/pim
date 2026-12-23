@@ -1199,6 +1199,8 @@
         "sku": "SKU",
         "productName": "ชื่อสินค้า",
         "workStatus": "สถานะงาน",
+        "gridStatus": "สถานะงาน {{name}}",
+        "gridStatusManual": "สถานะนี้ตั้งเองในตารางนั้น",
         "progress": "กรอกแล้ว",
         "status_all": "ทั้งหมด",
         "status_not_started": "Not started",

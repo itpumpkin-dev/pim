@@ -1199,6 +1199,8 @@
         "sku": "SKU",
         "productName": "产品名称",
         "workStatus": "工作状态",
+        "gridStatus": "工作状态：{{name}}",
+        "gridStatusManual": "在该表中手动设置",
         "progress": "已填写",
         "status_all": "全部",
         "status_not_started": "Not started",

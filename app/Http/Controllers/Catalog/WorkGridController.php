@@ -85,6 +85,11 @@ class WorkGridController extends Controller
         // E-Commerce grid: pushing / creating on a store needs the grid at Edit or up, besides the platform's push permission
         $writes = WorkGridService::LEVELS[$access] >= WorkGridService::LEVELS['edit'];
 
+        // Advanced permissions: every grid, custom roles
+        $canPermissions = $this->grids->managesAll($user) || $views->contains(fn (WorkGridView $v) => $v->getAttribute('access') === 'manage');
+        // the attribute lists the Customize Field / Advanced permissions dialogs pick from
+        $pickLists = $manages || $canPermissions;
+
         $props = [
             'views' => $views->map(fn (WorkGridView $v) => ['id' => $v->id, 'name' => $v->name, 'is_ecommerce' => (bool) $v->is_ecommerce, 'access' => $v->getAttribute('access')])->values(),
             'current' => null,
@@ -92,8 +97,6 @@ class WorkGridController extends Controller
             'counts' => null,
             // columns / sort / dir: the column header filters and sorting (WorkGridColumnQuery), set below
             'filters' => ['search' => $search, 'status' => $status, 'per_page' => $perPage, 'platform' => $platform ?? 'all', 'shop' => $shopId, 'columns' => (object) [], 'sort' => null, 'dir' => 'asc'],
-            // the options of the shown select / multiselect columns, for their header filters
-            'filterOptions' => (object) [],
             // E-Commerce grid: rows per platform (searched, any status)
             'platformCounts' => null,
             // E-Commerce grid: the shops with rows on the platform picked (searched, any status)
@@ -102,8 +105,7 @@ class WorkGridController extends Controller
                 'create' => $user->hasPermission('work_grids', 'create_work_grids'),
                 // Can manage: Customize Field, rename this grid
                 'edit' => $manages,
-                // Advanced permissions: every grid, custom roles
-                'permissions' => $this->grids->managesAll($user) || $views->contains(fn (WorkGridView $v) => $v->getAttribute('access') === 'manage'),
+                'permissions' => $canPermissions,
                 'delete' => $user->hasPermission('work_grids', 'delete_work_grids'),
                 'setStatus' => $current ? $this->grids->canSetStatus($user, $current) : false,
                 // the SKU opens the product page only for those who may edit products
@@ -114,12 +116,13 @@ class WorkGridController extends Controller
                 // E-Commerce grid "สร้างสินค้า": a new product's draft on a shop (OnlineProductCreateController checks the shop)
                 'createListing' => $writes && collect(['lazada', 'shopee', 'tiktok', 'woocommerce'])->contains(fn ($p) => $user->hasPermission("marketplace_{$p}", "push_products_{$p}")),
             ],
-            // for the Customize Field dialog
-            'attributeOptions' => $manages ? fn () => Attribute::orderBy('code')->get(['id', 'code', 'name', 'type'])
-                ->map(fn (Attribute $a) => ['id' => $a->id, 'code' => $a->code, 'name' => $a->name ?: $a->code])->values() : [],
+            // for the Customize Field / Advanced permissions dialogs: sent only when one opens (a
+            // partial reload asks for them), not on every tab — together some 230 KB
+            'attributeOptions' => Inertia::optional(fn () => $pickLists ? Attribute::orderBy('code')->get(['id', 'code', 'name', 'type'])
+                ->map(fn (Attribute $a) => ['id' => $a->id, 'code' => $a->code, 'name' => $a->name ?: $a->code])->values() : []),
             // Customize Field by attribute family: the families, their groups fetched on pick (family())
-            'attributeFamilies' => $manages ? fn () => AttributeFamily::cachedList()
-                ->map(fn (AttributeFamily $f) => ['id' => $f->id, 'code' => $f->code, 'name' => $f->name ?: $f->code])->values() : [],
+            'attributeFamilies' => Inertia::optional(fn () => $pickLists ? AttributeFamily::cachedList()
+                ->map(fn (AttributeFamily $f) => ['id' => $f->id, 'code' => $f->code, 'name' => $f->name ?: $f->code])->values() : []),
         ];
 
         if ($current) {
@@ -138,7 +141,11 @@ class WorkGridController extends Controller
             // column header filters and sorting: the grid's own columns, and the attribute columns shown
             $filterable = $shownColumns->keyBy('id');
             $attrKeys = $filterable->keys()->map(fn ($id) => "attr_{$id}")->all();
-            $fixedFilters = $current->is_ecommerce ? $this->listingFilters() : $this->productFilters();
+            // the "ALL" grid: a column of each other product grid's status, of the grids the user sees
+            $statusGrids = $current->isAll()
+                ? $views->filter(fn (WorkGridView $v) => ! $v->is_ecommerce && $v->id !== $current->id)->values()
+                : collect();
+            $fixedFilters = $current->is_ecommerce ? $this->listingFilters() : $this->productFilters($statusGrids);
             $columnFilters = WorkGridColumnQuery::requested($request->input('f'), [...array_keys($fixedFilters), ...$attrKeys]);
             $narrow = $columnFilters === [] ? null
                 : fn ($q) => $this->columnQuery->filter($q, $columnFilters, $filterable, $current->is_ecommerce ? 'l.product_id' : 'p.id', $fixedFilters);
@@ -147,10 +154,10 @@ class WorkGridController extends Controller
             // sorted by a column: the rows as `r`, ordered by it, then the grid's own order. Whether the
             // key sorts is worked out here (on a query never run): the rows are only built when sent
             $sortProductId = $current->is_ecommerce ? 'r.product_id' : 'r.id';
-            $sortApplied = $sortKey !== null && $this->sortBy(DB::query(), $sortKey, $sortDir, $filterable, $sortProductId, $current->is_ecommerce);
-            $sorted = function ($query, array $then) use ($sortKey, $sortDir, $filterable, $current, $sortApplied, $sortProductId) {
+            $sortApplied = $sortKey !== null && $this->sortBy(DB::query(), $sortKey, $sortDir, $filterable, $sortProductId, $current->is_ecommerce, $statusGrids);
+            $sorted = function ($query, array $then) use ($sortKey, $sortDir, $filterable, $current, $sortApplied, $sortProductId, $statusGrids) {
                 if ($sortApplied) {
-                    $this->sortBy($query, $sortKey, $sortDir, $filterable, $sortProductId, $current->is_ecommerce);
+                    $this->sortBy($query, $sortKey, $sortDir, $filterable, $sortProductId, $current->is_ecommerce, $statusGrids);
                 }
                 foreach ($then as $column) {
                     $query->orderBy($column);
@@ -184,7 +191,7 @@ class WorkGridController extends Controller
                 };
                 $props['shopOptions'] = fn () => $this->shopOptions($this->listings->shopCounts($current, $statusesOf(), $search, $platform, $narrow), $shopId, $user);
             } else {
-                $rows = function () use ($current, $search, $narrow, $status, $sorted, $perPage, $shownColumns) {
+                $rows = function () use ($current, $search, $narrow, $status, $sorted, $perPage, $shownColumns, $statusGrids) {
                     $query = DB::query()->fromSub($this->grids->rows($current, $search, $narrow), 'r')->select('r.*');
                     if ($status !== 'all') {
                         $query->where('work_status', $status);
@@ -195,6 +202,7 @@ class WorkGridController extends Controller
                     // only the columns the user shows: a grid can have hundreds
                     $cells = $this->cells($pageIds, $shownColumns);
                     $history = $this->history($pageIds, $current);
+                    $gridStatuses = $statusGrids->mapWithKeys(fn (WorkGridView $v) => [$v->id => $this->grids->statusesFor($v, $pageIds)]);
                     $page->setCollection(collect($page->items())->map(fn ($row) => [
                         'id' => $row->id,
                         'sku' => $row->sku,
@@ -205,6 +213,8 @@ class WorkGridController extends Controller
                         'work_status' => $row->work_status,
                         'manual' => $row->manual_status !== null,
                         'cells' => (object) ($cells['values'][$row->id] ?? []),
+                        // "ALL": each other grid's status of the product, by grid id
+                        'grid_statuses' => (object) $gridStatuses->map(fn (array $byProduct) => $byProduct[$row->id] ?? null)->all(),
                         ...$history($row),
                     ]));
 
@@ -216,7 +226,6 @@ class WorkGridController extends Controller
             $props['filters']['columns'] = (object) $columnFilters;
             $props['filters']['sort'] = $sortApplied ? $sortKey : null;
             $props['filters']['dir'] = $sortDir;
-            $props['filterOptions'] = (object) $this->columnQuery->options($shownColumns);
 
             $props['current'] = [
                 'id' => $current->id,
@@ -238,6 +247,8 @@ class WorkGridController extends Controller
                 ])->values(),
                 // the column filter: which of `columns` the page shows (and gets cells for)
                 'shown_ids' => $shownIds,
+                // "ALL": the other grids whose status it shows, in the tabs' order
+                'status_grids' => $statusGrids->map(fn (WorkGridView $v) => ['id' => $v->id, 'name' => $v->name])->values(),
                 'total_columns' => $ordered->count(),
                 'hidden_columns' => $ordered->count() - $visible->count(),
             ];
@@ -248,6 +259,21 @@ class WorkGridController extends Controller
         }
 
         return Inertia::render('catalog/work-grids/index', $props);
+    }
+
+    /**
+     * The options of a select / multiselect column, for its header filter: fetched when the filter
+     * opens (a grid can have hundreds of such columns). Only a column of the grid the user sees.
+     */
+    public function filterOptions(Request $request, WorkGridView $workGridView, Attribute $attribute): JsonResponse
+    {
+        $this->authorizeLevel($request, $workGridView, 'view');
+        $user = $request->user();
+        abort_unless(in_array($attribute->id, $workGridView->columnIds(), true), 404);
+        $fieldAccess = $this->grids->fieldAccess($user, $workGridView, [$attribute->id]);
+        abort_unless(($fieldAccess[$attribute->id]['view'] ?? false) && $this->access->filterAttributes($user, collect([$attribute]), 'view')->isNotEmpty(), 403);
+
+        return response()->json(['options' => $this->columnQuery->options(collect([$attribute]))[$attribute->id] ?? []]);
     }
 
     /** Customize Field by product group: the product groups bound to attribute families, with those families. */
@@ -529,15 +555,23 @@ class WorkGridController extends Controller
     }
 
     /**
-     * The product grid's own columns' header filters, on `products as p`.
+     * The product grid's own columns' header filters, on `products as p`; on "ALL" also each
+     * other grid's status (`grid_{id}`).
      *
+     * @param  Collection<int, WorkGridView>  $statusGrids
      * @return array<string, \Closure(Builder, string): void>
      */
-    private function productFilters(): array
+    private function productFilters(Collection $statusGrids): array
     {
         $like = fn (string $v) => '%'.WorkGridColumnQuery::escapeLike($v).'%';
+        $grids = $statusGrids->mapWithKeys(fn (WorkGridView $v) => ["grid_{$v->id}" => function ($q, $value) use ($v) {
+            if (in_array($value, WorkGridView::STATUSES, true)) {
+                $q->whereRaw($this->grids->statusSql($v, 'p.id').' = ?', [$value]);
+            }
+        }])->all();
 
         return [
+            ...$grids,
             'sku' => fn ($q, $v) => $q->where('p.sku', 'ilike', $like($v)),
             'name' => fn ($q, $v) => $q->whereExists(fn ($e) => $this->nameValues($e, 'p.id')->where('pv.value', 'ilike', $like($v))),
             'created_at' => fn ($q, $v) => WorkGridColumnQuery::whereDateRange($q, 'p.created_at', $v),
@@ -580,11 +614,13 @@ class WorkGridController extends Controller
 
     /**
      * Orders the grid's rows (`r`) by a column header's sort: the grid's own columns, the product
-     * name (pname, as the cells show it) or an attribute column shown. False: not a sortable key.
+     * name (pname, as the cells show it), an attribute column shown, or ("ALL") another grid's
+     * status. False: not a sortable key.
      *
      * @param  Collection<int, Attribute>  $attributes  the attribute columns shown, by id
+     * @param  Collection<int, WorkGridView>|null  $statusGrids  "ALL": the grids whose status it shows
      */
-    private function sortBy($query, string $key, string $dir, Collection $attributes, string $productId, bool $ecommerce): bool
+    private function sortBy($query, string $key, string $dir, Collection $attributes, string $productId, bool $ecommerce, ?Collection $statusGrids = null): bool
     {
         if ($key === 'name') {
             $name = Attribute::where('code', 'pname')->first();
@@ -608,6 +644,11 @@ class WorkGridController extends Controller
                 'progress' => 'r.filled',
                 'created_at' => 'r.created_at',
             ];
+        // "ALL": by another grid's status, in its order (its SQL made only when sorted by it)
+        $grid = str_starts_with($key, 'grid_') ? ($statusGrids ?? collect())->firstWhere('id', (int) substr($key, 5)) : null;
+        if ($grid) {
+            $fixed[$key] = "case {$this->grids->statusSql($grid, $productId)} when 'not_started' then 0 when 'in_progress' then 1 else 2 end";
+        }
 
         return $this->columnQuery->sort($query, $key, $dir, $attributes, $productId, $fixed);
     }

@@ -1199,6 +1199,8 @@
         "sku": "SKU",
         "productName": "Product name",
         "workStatus": "Work status",
+        "gridStatus": "Work status: {{name}}",
+        "gridStatusManual": "Set by hand in that grid",
         "progress": "Filled",
         "status_all": "All",
         "status_not_started": "Not started",

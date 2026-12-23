@@ -147,7 +147,15 @@ test('the columns carry their filter type, and the select columns their options'
         ->and($columns[$this->flag->id]['filter'])->toBe('boolean')
         ->and($columns[$this->image->id]['filter'])->toBe('presence')
         ->and($columns[$this->image->id]['sortable'])->toBeFalse()
-        ->and(((array) $props['filterOptions'])[$this->select->id])->toBe([['value' => 'a', 'label' => 'Zebra'], ['value' => 'b', 'label' => 'Apple']]);
+        // the options come as the filter opens
+        ->and($props)->not->toHaveKey('filterOptions');
+    $this->getJson("/catalog/work-grids/{$this->grid->id}/filter-options/{$this->select->id}")->assertOk()
+        ->assertExactJson(['options' => [['value' => 'a', 'label' => 'Zebra'], ['value' => 'b', 'label' => 'Apple']]]);
+    // not a column of the grid; a grid the user can't open
+    $this->getJson("/catalog/work-grids/{$this->grid->id}/filter-options/{$this->name->id}")->assertNotFound();
+    // made by someone else, not ticked for the user's role
+    $hidden = WorkGridView::create(['name' => 'Hidden', 'created_by' => User::factory()->create()->id, 'columns' => [$this->select->id]]);
+    $this->getJson("/catalog/work-grids/{$hidden->id}/filter-options/{$this->select->id}")->assertForbidden();
 });
 
 test('E-Commerce grid: its own columns filter and sort, and the platform / shop counts follow', function () {
@@ -176,4 +184,38 @@ test('E-Commerce grid: its own columns filter and sort, and the platform / shop 
     expect($narrowed['platformCounts']['woocommerce'])->toBe(1)
         ->and(collect($narrowed['shopOptions'])->pluck('id')->all())->toBe([$shopB->id])
         ->and($narrowed['counts']['all'])->toBe(1);
+});
+
+test('the ALL grid shows, filters and sorts by each other product grid\'s status', function () {
+    $all = WorkGridView::create(['name' => WorkGridView::ALL_NAME, 'created_by' => $this->user->id, 'columns' => [$this->text->id]]);
+    // done when its one column is filled; WGF-2 set by hand
+    $sourcing = WorkGridView::create(['name' => 'Sourcing', 'created_by' => $this->user->id, 'columns' => [$this->text->id]]);
+    DB::table('work_grid_statuses')->insert(['work_grid_view_id' => $sourcing->id, 'product_id' => $this->p2->id, 'status' => 'in_progress', 'created_at' => now(), 'updated_at' => now()]);
+    $online = WorkGridView::create(['name' => 'Online', 'is_ecommerce' => true, 'created_by' => $this->user->id]);
+    $props = fn (string $query = '') => inertiaPropsWithDeferred($this->get("/catalog/work-grids?view={$all->id}&search=WGF-&{$query}"));
+    $skus = fn (string $query) => collect($props($query)['rows']['data'])->pluck('sku')->all();
+    $key = "grid_{$sourcing->id}";
+
+    $page = $props();
+    $shown = collect($page['current']['status_grids'])->pluck('id');
+    $rows = collect($page['rows']['data'])->keyBy('sku');
+    $status = fn (string $sku) => ((array) $rows[$sku]['grid_statuses'])[$sourcing->id];
+    // the other product grids: not ALL itself, not an E-Commerce grid
+    expect($shown)->toContain($sourcing->id, $this->grid->id)->not->toContain($all->id, $online->id)
+        ->and($status('WGF-1'))->toBe(['status' => 'done', 'manual' => false])
+        ->and($status('WGF-2'))->toBe(['status' => 'in_progress', 'manual' => true])
+        ->and($status('WGF-3'))->toBe(['status' => 'not_started', 'manual' => false]);
+
+    expect($skus("f[{$key}]=done"))->toBe(['WGF-1'])
+        ->and($skus("f[{$key}]=in_progress"))->toBe(['WGF-2'])
+        ->and($skus("f[{$key}]=nope"))->toBe(['WGF-1', 'WGF-2', 'WGF-3'])
+        ->and($props("f[{$key}]=not_started")['counts']['all'])->toBe(1)
+        ->and($skus("sort={$key}"))->toBe(['WGF-3', 'WGF-2', 'WGF-1'])
+        ->and($skus("sort={$key}&dir=desc"))->toBe(['WGF-1', 'WGF-2', 'WGF-3']);
+
+    // another grid has no such columns: the key does nothing there
+    $other = inertiaPropsWithDeferred($this->get("/catalog/work-grids?view={$this->grid->id}&search=WGF-&f[{$key}]=done&sort={$key}"));
+    expect($other['current']['status_grids'])->toBe([])
+        ->and($other['rows']['total'])->toBe(3)
+        ->and($other['filters']['sort'])->toBeNull();
 });

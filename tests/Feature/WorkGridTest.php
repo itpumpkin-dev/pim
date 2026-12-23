@@ -344,8 +344,12 @@ it('lists an attribute family\'s groups for Customize Field', function () {
             (string) $family->id => [['id' => $group->id, 'code' => 'wg_media', 'name' => 'Media', 'attribute_ids' => [$this->video->id, $this->caption->id]]],
             (string) $empty->id => [],
         ]]);
+    // the dialogs' lists come only when asked for (as Customize Field opens), not on every tab
     $this->get('/catalog/work-grids')->assertOk()
-        ->assertInertia(fn ($page) => $page->where('attributeFamilies', fn ($families) => collect($families)->contains('code', 'wg_family')));
+        ->assertInertia(fn ($page) => $page->missing('attributeFamilies')->missing('attributeOptions')
+            ->reloadOnly(['attributeFamilies', 'attributeOptions'], fn ($reload) => $reload
+                ->where('attributeFamilies', fn ($families) => collect($families)->contains('code', 'wg_family'))
+                ->where('attributeOptions', fn ($options) => collect($options)->contains('id', $this->video->id))));
 });
 
 it('lists the product groups bound to attribute families for Customize Field', function () {

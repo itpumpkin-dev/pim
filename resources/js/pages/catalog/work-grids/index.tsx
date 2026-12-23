@@ -36,7 +36,7 @@ import {
     Tag,
     Text,
 } from '@ui5/webcomponents-react';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ListingMappingDialog, type MappingListing } from '../marketplace/listing-mapping-dialog';
@@ -110,6 +110,8 @@ interface Row {
     work_status: WorkStatus;
     manual: boolean;
     cells: Record<string, Cell>;
+    /** the "ALL" grid: each other grid's status of the product, by grid id (current.status_grids) */
+    grid_statuses?: Record<string, { status: WorkStatus; manual: boolean } | null>;
     created_by?: string | null;
     created_at?: string | null;
     updated_by?: string | null;
@@ -130,6 +132,8 @@ interface Props {
         shown_ids: number[];
         total_columns: number;
         hidden_columns: number;
+        /** the "ALL" grid: the other grids whose status it shows, a column each */
+        status_grids?: { id: number; name: string }[];
     } | null;
     rows: { data: Row[]; total: number; current_page: number; last_page: number } | null;
     /** deferred (counting every row is slow on a big grid): undefined until it comes, after the rows */
@@ -145,8 +149,6 @@ interface Props {
         sort: string | null;
         dir: 'asc' | 'desc';
     };
-    /** the options of the shown select / multiselect columns, by attribute id */
-    filterOptions: Record<string, { value: string; label: string }[]>;
     /** E-Commerce grid: rows on each platform (searched, any status) */
     platformCounts: Record<PlatformFilter, number> | null;
     /** E-Commerce grid: the shops with rows on the platform picked (searched, any status) */
@@ -164,9 +166,19 @@ interface Props {
         push: boolean;
         createListing: boolean;
     };
-    attributeOptions: { id: number; code: string; name: string }[];
-    attributeFamilies: { id: number; code: string; name: string }[];
+    /** sent only when asked for (a partial reload as Customize Field / Advanced permissions opens) */
+    attributeOptions?: { id: number; code: string; name: string }[];
+    attributeFamilies?: { id: number; code: string; name: string }[];
 }
+
+type FilterOption = { value: string; label: string };
+
+/**
+ * A tab switch asks for these only: the grid's own props — not the shared ones (the user's
+ * permissions, the menu…) nor the dialogs' attribute lists; the status counts come after
+ * (WorkGridController: deferred, and a partial visit doesn't load deferred props by itself).
+ */
+const TAB_PROPS = ['views', 'current', 'rows', 'filters', 'platformCounts', 'shopOptions', 'can'];
 
 /** attribute columns a grid shows until the user picks others (WorkGridController::DEFAULT_SHOWN) */
 const DEFAULT_SHOWN = 20;
@@ -188,7 +200,6 @@ export default function WorkGridIndex({
     rows,
     counts,
     filters,
-    filterOptions,
     platformCounts,
     shopOptions,
     can,
@@ -210,6 +221,76 @@ export default function WorkGridIndex({
     // a Customize Field save the server refused (the dialog has closed by then)
     const [columnsError, setColumnsError] = useState<string | null>(null);
     const [permissionsOpen, setPermissionsOpen] = useState(false);
+
+    // the dialogs' attribute lists: fetched the first time one opens, then kept here — a later visit
+    // (a Customize Field save inside the open Advanced permissions) doesn't send them again
+    const [pickLists, setPickLists] = useState<{
+        options: NonNullable<Props['attributeOptions']>;
+        families: NonNullable<Props['attributeFamilies']>;
+    } | null>(attributeOptions && attributeFamilies ? { options: attributeOptions, families: attributeFamilies } : null);
+    const [pickListsLoading, setPickListsLoading] = useState(false);
+    const withPickLists = (open: () => void) => {
+        if (pickLists) {
+            open();
+            return;
+        }
+        setPickListsLoading(true);
+        router.reload({
+            only: ['attributeOptions', 'attributeFamilies'],
+            onSuccess: (page) => {
+                const props = page.props as unknown as Pick<Props, 'attributeOptions' | 'attributeFamilies'>;
+                setPickLists({ options: props.attributeOptions ?? [], families: props.attributeFamilies ?? [] });
+                open();
+            },
+            onFinish: () => setPickListsLoading(false),
+        });
+    };
+
+    // a tab: the grid's props only, the page stays (header, dialogs); the counts follow
+    const [countsLoading, setCountsLoading] = useState(false);
+    // the tab clicked, until its grid comes: shown selected at once, the table busy meanwhile (the
+    // table's own busy indicator leaves partial visits alone)
+    const [switchingTo, setSwitchingTo] = useState<number | null>(null);
+    const switchTab = (id: number) => {
+        setSwitchingTo(id);
+        router.get(
+            URL,
+            { view: id },
+            {
+                only: TAB_PROPS,
+                preserveState: true,
+                preserveScroll: true,
+                onSuccess: () => {
+                    setSearch('');
+                    setSelected([]);
+                    setConfirmIds([]);
+                    setPushOutcome(null);
+                    setManaging(null);
+                    setCountsLoading(true);
+                    // once this visit is done: a visit started inside its callbacks would cut it off
+                    window.setTimeout(() => router.reload({ only: ['counts'], onFinish: () => setCountsLoading(false) }), 0);
+                },
+                // another tab clicked meanwhile keeps its own
+                onFinish: () => setSwitchingTo((now) => (now === id ? null : now)),
+            },
+        );
+    };
+
+    // a select column's header filter options: fetched as its filter opens, once per grid and column
+    const optionCache = useRef(new Map<string, Promise<FilterOption[]>>());
+    const loadFilterOptions = useCallback((gridId: number, attributeId: number) => {
+        const key = `${gridId}:${attributeId}`;
+        let options = optionCache.current.get(key);
+        if (!options) {
+            options = fetch(`${URL}/${gridId}/filter-options/${attributeId}`, { headers: { Accept: 'application/json' } })
+                .then((res) => (res.ok ? (res.json() as Promise<{ options: FilterOption[] }>) : Promise.reject(res)))
+                .then((body) => body.options);
+            // a failed fetch is tried again next time
+            options.catch(() => optionCache.current.delete(key));
+            optionCache.current.set(key, options);
+        }
+        return options;
+    }, []);
 
     // the grid shows a few of its columns (the column filter picks which, kept per user on the
     // server): the server sends cells for those only, the table draws those only
@@ -410,7 +491,10 @@ export default function WorkGridIndex({
                     width: 170,
                     render: (row) => <CellView cell={row.cells[col.id]} />,
                     sort: col.sortable ? sortFor(`attr_${col.id}`) : undefined,
-                    filter: filterFor(`attr_${col.id}`, col.filter, filterOptions[col.id]),
+                    filter: {
+                        ...filterFor(`attr_${col.id}`, col.filter),
+                        loadOptions: col.filter === 'option' ? () => loadFilterOptions(current.id, col.id) : undefined,
+                    },
                 }),
             );
 
@@ -503,11 +587,40 @@ export default function WorkGridIndex({
             ];
         }
 
+        // "ALL": each other grid's status — sorted and filtered on the server like the grid's own
+        const gridStatuses: SmartTableColumn<Row>[] = (current.status_grids ?? []).map((g) => ({
+            key: `grid_${g.id}`,
+            header: t('workGrids.gridStatus', { name: g.name }),
+            priority: 'medium',
+            width: 170,
+            render: (row) => {
+                const s = row.grid_statuses?.[g.id];
+                if (!s) return <span className={masterStyles.dash}>-</span>;
+                return (
+                    <span style={{ display: 'inline-flex' }} title={s.manual ? t('workGrids.gridStatusManual') : undefined}>
+                        <Tag design={STATUS_DESIGN[s.status]} hideStateIcon>
+                            {statusLabel(s.status)}
+                        </Tag>
+                    </span>
+                );
+            },
+            sort: sortFor(`grid_${g.id}`),
+            filter: {
+                ...filterFor(
+                    `grid_${g.id}`,
+                    'option',
+                    STATUSES.map((s) => ({ value: s, label: statusLabel(s) })),
+                ),
+                presence: false,
+            },
+        }));
+
         return [
             image,
             sku,
             name,
             workStatus,
+            ...gridStatuses,
             {
                 key: 'progress',
                 header: t('workGrids.progress'),
@@ -563,7 +676,7 @@ export default function WorkGridIndex({
         filters.columns,
         filters.sort,
         filters.dir,
-        filterOptions,
+        loadFilterOptions,
     ]);
 
     return (
@@ -581,7 +694,7 @@ export default function WorkGridIndex({
                 onAdd={can.create ? () => setViewDialog('create') : undefined}
                 actions={
                     can.permissions ? (
-                        <Button icon="locked" onClick={() => setPermissionsOpen(true)}>
+                        <Button icon="locked" disabled={pickListsLoading} onClick={() => withPickLists(() => setPermissionsOpen(true))}>
                             {t('workGrids.advancedPermissions')}
                         </Button>
                     ) : undefined
@@ -593,7 +706,7 @@ export default function WorkGridIndex({
                             {/* Lark-style compact tabs: icon + name on one line, a thin bar between them */}
                             <div className={styles.tabs} role="tablist" aria-label={t('workGrids.title')}>
                                 {views.map((v) => {
-                                    const selected = v.id === current?.id;
+                                    const selected = v.id === (switchingTo ?? current?.id);
                                     return (
                                         <button
                                             key={v.id}
@@ -601,7 +714,7 @@ export default function WorkGridIndex({
                                             role="tab"
                                             aria-selected={selected}
                                             className={`${styles.tab} ${selected ? styles.tabSelected : ''}`}
-                                            onClick={() => !selected && router.get(URL, { view: v.id }, { preserveState: false })}
+                                            onClick={() => !selected && switchTab(v.id)}
                                         >
                                             <Icon name={v.is_ecommerce ? 'cart' : 'table-view'} className={styles.tabIcon} />
                                             <span className={styles.tabText}>{v.name}</span>
@@ -699,7 +812,10 @@ export default function WorkGridIndex({
                             </Text>
                         )}
                         <SmartTable
+                            // a tab switch keeps the page: the table starts afresh with the grid's own settings
+                            key={current.id}
                             tableId={`work-grid-${current.id}`}
+                            loading={switchingTo !== null ? true : undefined}
                             // the rows reach the card's bottom: no empty strip under the last one
                             stretchRows
                             title={current.name}
@@ -745,7 +861,7 @@ export default function WorkGridIndex({
                                 >
                                     {FILTERS.map((s) => (
                                         <SegmentedButtonItem key={s} data-value={s} selected={filters.status === s}>
-                                            {`${s === 'all' ? t('workGrids.status_all') : statusLabel(s)} (${counts ? counts[s].toLocaleString('th-TH') : '…'})`}
+                                            {`${s === 'all' ? t('workGrids.status_all') : statusLabel(s)} (${counts && !countsLoading ? counts[s].toLocaleString('th-TH') : '…'})`}
                                         </SegmentedButtonItem>
                                     ))}
                                 </SegmentedButton>
@@ -830,7 +946,11 @@ export default function WorkGridIndex({
                                         <>
                                             {/* Customize Field is in Advanced permissions; the grid's creator without it picks the fields here */}
                                             {!can.permissions && (
-                                                <Button icon="action-settings" onClick={() => setColumnsOpen(true)}>
+                                                <Button
+                                                    icon="action-settings"
+                                                    disabled={pickListsLoading}
+                                                    onClick={() => withPickLists(() => setColumnsOpen(true))}
+                                                >
                                                     {t('workGrids.customizeField')}
                                                 </Button>
                                             )}
@@ -877,8 +997,8 @@ export default function WorkGridIndex({
                     open={columnsOpen}
                     gridId={current.id}
                     selected={current.column_ids}
-                    attributeOptions={attributeOptions}
-                    attributeFamilies={attributeFamilies}
+                    attributeOptions={pickLists?.options ?? []}
+                    attributeFamilies={pickLists?.families ?? []}
                     onClose={() => setColumnsOpen(false)}
                     onSaved={() => setColumnsError(null)}
                     onError={setColumnsError}
@@ -900,8 +1020,8 @@ export default function WorkGridIndex({
                     open={permissionsOpen}
                     onClose={() => setPermissionsOpen(false)}
                     initialGridId={current?.id}
-                    attributeOptions={attributeOptions}
-                    attributeFamilies={attributeFamilies}
+                    attributeOptions={pickLists?.options ?? []}
+                    attributeFamilies={pickLists?.families ?? []}
                 />
             )}
 
