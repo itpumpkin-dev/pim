@@ -102,6 +102,19 @@
     font-size: var(--sapFontSize);
 }
 
+/* fill: the picker and its list stretch to the height left (a resizable dialog) */
+.familyPickerFill {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-bottom: 0;
+}
+
+.familyListFill {
+    flex: 1 1 auto;
+    min-height: 9rem;
+    max-height: none;
+}
+
 /* "more" button: the same size as the rows */
 .familyList [ui5-list]::part(growing-button-inner) {
     min-height: 2.25rem;

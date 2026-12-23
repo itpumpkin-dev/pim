@@ -37,7 +37,15 @@ export function ColumnFilterDialog({
             open={open}
             onClose={onClose}
             headerText={t('workGrids.columnFilterTitle')}
-            style={{ width: 'min(34rem, calc(100vw - 2rem))' }}
+            // drag the corner to make it bigger: the list of columns grows with it
+            resizable
+            draggable
+            style={{
+                width: 'min(34rem, calc(100vw - 2rem))',
+                height: 'min(36rem, calc(100vh - 4rem))',
+                minWidth: 'min(24rem, calc(100vw - 2rem))',
+                minHeight: 'min(24rem, calc(100vh - 4rem))',
+            }}
             footer={
                 <Bar
                     design="Footer"
@@ -67,25 +75,30 @@ export function ColumnFilterDialog({
                 />
             }
         >
-            <Text style={{ display: 'block', marginBottom: '0.5rem', color: 'var(--sapContent_LabelColor)' }}>{t('workGrids.columnFilterHelp')}</Text>
-            {draft.length > MANY && (
-                <MessageStrip design="Critical" hideCloseButton style={{ marginBottom: '0.5rem' }}>
-                    {t('workGrids.columnFilterMany', { count: draft.length })}
-                </MessageStrip>
-            )}
-            {open && (
-                <SearchablePicker
-                    items={items}
-                    selectedIds={draft}
-                    onPick={setDraft}
-                    searchPlaceholder={t('workGrids.columnFilterSearch')}
-                    selectedText={(count) => t('workGrids.columnFilterSelected', { count })}
-                    moreText={(count) => t('manageColumnsMoreFamilies', { count })}
-                    noDataText={t('workGrids.columnFilterNone')}
-                    clearText={t('manageColumnsClearFamilies')}
-                    selectAllText={(count) => t('manageColumnsSelectAll', { count })}
-                />
-            )}
+            <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+                <Text style={{ display: 'block', marginBottom: '0.5rem', color: 'var(--sapContent_LabelColor)' }}>
+                    {t('workGrids.columnFilterHelp')}
+                </Text>
+                {draft.length > MANY && (
+                    <MessageStrip design="Critical" hideCloseButton style={{ marginBottom: '0.5rem' }}>
+                        {t('workGrids.columnFilterMany', { count: draft.length })}
+                    </MessageStrip>
+                )}
+                {open && (
+                    <SearchablePicker
+                        items={items}
+                        selectedIds={draft}
+                        onPick={setDraft}
+                        searchPlaceholder={t('workGrids.columnFilterSearch')}
+                        selectedText={(count) => t('workGrids.columnFilterSelected', { count })}
+                        moreText={(count) => t('manageColumnsMoreFamilies', { count })}
+                        noDataText={t('workGrids.columnFilterNone')}
+                        clearText={t('manageColumnsClearFamilies')}
+                        selectAllText={(count) => t('manageColumnsSelectAll', { count })}
+                        fill
+                    />
+                )}
+            </div>
         </Dialog>
     );
 }

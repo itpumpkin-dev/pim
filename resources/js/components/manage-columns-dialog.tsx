@@ -611,6 +611,7 @@ export function SearchablePicker({
     noDataText,
     clearText,
     selectAllText,
+    fill = false,
 }: {
     items: PickerItem[];
     selectedIds: number[];
@@ -621,6 +622,8 @@ export function SearchablePicker({
     noDataText: string;
     clearText: string;
     selectAllText: (count: number) => string;
+    /** the list takes the height its parent leaves (a resizable dialog) instead of a fixed one */
+    fill?: boolean;
 }) {
     const [search, setSearch] = useState('');
     const [limit, setLimit] = useState(FAMILY_PAGE);
@@ -633,7 +636,7 @@ export function SearchablePicker({
     const allShownPicked = shown.length > 0 && shown.every((i) => picked.has(i.id));
 
     return (
-        <div className={styles.familyPicker}>
+        <div className={fill ? `${styles.familyPicker} ${styles.familyPickerFill}` : styles.familyPicker}>
             <Input
                 type="Search"
                 value={search}
@@ -670,7 +673,7 @@ export function SearchablePicker({
                     </>
                 )}
             </div>
-            <div className={styles.familyList}>
+            <div className={fill ? `${styles.familyList} ${styles.familyListFill}` : styles.familyList}>
                 <List
                     selectionMode="Multiple"
                     growing={shown.length > limit ? 'Button' : 'None'}
