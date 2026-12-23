@@ -7,6 +7,8 @@ export interface TableColumnPrefs {
     /** every column key, in display order */
     order: string[];
     hidden: string[];
+    /** grid table: the columns frozen at the start (the header menu's Freeze), in the order frozen */
+    frozen?: string[];
 }
 
 export interface TableSettingsColumn {

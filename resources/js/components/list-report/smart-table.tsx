@@ -8,6 +8,7 @@ import '@ui5/webcomponents-icons/dist/list.js';
 import '@ui5/webcomponents-icons/dist/table-view.js';
 import {
     AnalyticalTable,
+    AnalyticalTableHooks,
     Button,
     Label,
     Menu,
@@ -28,6 +29,7 @@ import { ExportAsDialog, type ExportFormat } from './export-as-dialog';
 import styles from './list-report.module.css';
 import { ColumnWidthModeButtons, useTableColumnWidths } from './table-column-widths';
 import { TableSettingsDialog, type TableColumnPrefs } from './table-settings-dialog';
+import { useDragAutoScroll } from './use-drag-auto-scroll';
 
 export type SmartTableCriticality = 'Negative' | 'Critical' | 'Positive' | 'Information' | 'None';
 export type SmartTableType = 'grid' | 'responsive';
@@ -149,6 +151,9 @@ const HIGHLIGHT_CLASS: Record<SmartTableCriticality, string | undefined> = {
 /** room kept under the grid rows for a horizontal scrollbar */
 const GRID_SCROLLBAR_RESERVE = 16;
 /** an empty grid (not `fill`) is this many rows tall, so its illustration has room */
+// AnalyticalTable's frozen-columns plugin: a plugin maker named like a hook, not one — called once in a useMemo
+const stickyColumnsPlugin = AnalyticalTableHooks.useStickyColumns;
+
 const EMPTY_GRID_ROWS = 6;
 
 // the grid's empty state while a reload runs: blank, so "no data" doesn't flash under the busy indicator
@@ -260,6 +265,7 @@ export function SmartTable<Row>({
         return {
             order: [...savedPrefs.order.filter((k) => known.includes(k)), ...known.filter((k) => !savedPrefs.order.includes(k))],
             hidden: savedPrefs.hidden.filter((k) => known.includes(k)),
+            frozen: Array.isArray(savedPrefs.frozen) ? savedPrefs.frozen.filter((k) => known.includes(k)) : [],
         };
     }, [savedPrefs, defaults]);
     const savePrefs = (next: TableColumnPrefs) => {
@@ -302,6 +308,8 @@ export function SmartTable<Row>({
     // row counting (which made the bottom flicker while the page header animated).
     const fillRef = useRef<HTMLDivElement>(null);
     const tableAreaRef = useRef<HTMLDivElement>(null);
+    // dragging a column header to reorder it scrolls the grid sideways near its edges
+    useDragAutoScroll(tableAreaRef, tableType === 'grid');
     const [fillHeight, setFillHeight] = useState<number | null>(null);
     const [gridRows, setGridRows] = useState(10);
     // stretchRows: the row height that fills the space the rows have (the header row keeps rowHeight)
@@ -374,6 +382,20 @@ export function SmartTable<Row>({
     // the filters that apply: the header shows a filter icon on their columns
     const gridFilters = visibleColumns.filter((c) => c.filter?.value).map((c) => ({ id: c.key, value: c.filter?.value }));
     const anyFilter = visibleColumns.some((c) => c.filter);
+    // Freeze columns (the header menu's Freeze / Unfreeze): kept with the other column settings, so a
+    // column stays frozen on the next visit. The table owns the frozen set once shown — `sticky` only
+    // seeds it — so the hook just records what the menu changes.
+    const prefsRef = useRef(prefs);
+    prefsRef.current = prefs;
+    const saveFrozenRef = useRef<(frozen: string[]) => void>(() => {});
+    saveFrozenRef.current = (frozen) => savePrefs({ ...prefsRef.current, frozen });
+    // with the column widths' own hook (it saves a dragged width)
+    const widthHooks = columnWidths.gridTableProps.tableHooks;
+    const gridTableHooks = useMemo(
+        () => [...widthHooks, stickyColumnsPlugin({ onStickyColumnsChange: (d) => saveFrozenRef.current(d.stickyColumns) })],
+        [widthHooks],
+    );
+    const frozenSig = (prefs.frozen ?? []).join('|');
     const gridColumns: AnalyticalTableColumnDefinition[] = useMemo(
         () =>
             visibleColumns.map((c) => {
@@ -413,9 +435,12 @@ export function SmartTable<Row>({
                     // double-click the resizer: fit the column to its content
                     autoResizable: c.key !== 'actions' && c.resizable !== false,
                     disableDragAndDrop: c.key === 'actions',
+                    sticky: frozenSig.split('|').includes(c.key) ? 'start' : undefined,
+                    // the row's actions stay at the end
+                    disableSticky: c.key === 'actions',
                 };
             }),
-        [visibleColumns, gridWidths, actionsWidth, measureActions],
+        [visibleColumns, gridWidths, actionsWidth, measureActions, frozenSig],
     );
     // the grid's empty state: the same illustration as the Responsive Table's (EmptyIllustration)
     const gridNoData = useMemo(() => {
@@ -583,6 +608,7 @@ export function SmartTable<Row>({
                         columns={gridColumns}
                         columnOrder={visibleColumns.map((c) => c.key)}
                         {...columnWidths.gridTableProps}
+                        tableHooks={gridTableHooks}
                         onColumnsReorder={(e) => {
                             const moved = e.detail.columnsNewOrder.map((c) => String(c.id)).filter((k) => allKeys.includes(k));
                             savePrefs({ ...prefs, order: [...moved, ...prefs.order.filter((k) => !moved.includes(k))] });
@@ -685,7 +711,8 @@ export function SmartTable<Row>({
                 prefs={prefs}
                 defaults={defaults}
                 onClose={() => setSettingsOpen(false)}
-                onSave={savePrefs}
+                // the dialog sets order / shown columns: the frozen ones stay
+                onSave={(next) => savePrefs({ ...next, frozen: prefs.frozen })}
                 onResetWidths={columnWidths.resetWidths}
             />
         </div>
