@@ -186,7 +186,7 @@ test('E-Commerce grid: its own columns filter and sort, and the platform / shop 
         ->and($narrowed['counts']['all'])->toBe(1);
 });
 
-test('the ALL grid shows, filters and sorts by each other product grid\'s status', function () {
+test('the ALL grid shows, filters and sorts by each other grid\'s status', function () {
     $all = WorkGridView::create(['name' => WorkGridView::ALL_NAME, 'created_by' => $this->user->id, 'columns' => [$this->text->id]]);
     // done when its one column is filled; WGF-2 set by hand
     $sourcing = WorkGridView::create(['name' => 'Sourcing', 'created_by' => $this->user->id, 'columns' => [$this->text->id]]);
@@ -200,8 +200,8 @@ test('the ALL grid shows, filters and sorts by each other product grid\'s status
     $shown = collect($page['current']['status_grids'])->pluck('id');
     $rows = collect($page['rows']['data'])->keyBy('sku');
     $status = fn (string $sku) => ((array) $rows[$sku]['grid_statuses'])[$sourcing->id];
-    // the other product grids: not ALL itself, not an E-Commerce grid
-    expect($shown)->toContain($sourcing->id, $this->grid->id)->not->toContain($all->id, $online->id)
+    // the other grids, E-Commerce ones too: not ALL itself
+    expect($shown)->toContain($sourcing->id, $this->grid->id, $online->id)->not->toContain($all->id)
         ->and($status('WGF-1'))->toBe(['status' => 'done', 'manual' => false])
         ->and($status('WGF-2'))->toBe(['status' => 'in_progress', 'manual' => true])
         ->and($status('WGF-3'))->toBe(['status' => 'not_started', 'manual' => false]);
@@ -218,4 +218,46 @@ test('the ALL grid shows, filters and sorts by each other product grid\'s status
     expect($other['current']['status_grids'])->toBe([])
         ->and($other['rows']['total'])->toBe(3)
         ->and($other['filters']['sort'])->toBeNull();
+});
+
+test('the ALL grid: an E-Commerce grid\'s status sums up the product\'s listings, and the overall status sums up the grids', function () {
+    $this->grid->delete();
+    $all = WorkGridView::create(['name' => WorkGridView::ALL_NAME, 'created_by' => $this->user->id, 'columns' => [$this->text->id]]);
+    // Sourcing: WGF-1 done (filled), WGF-2 done by hand, WGF-3 not started (blank)
+    $sourcing = WorkGridView::create(['name' => 'Sourcing', 'created_by' => $this->user->id, 'columns' => [$this->text->id]]);
+    DB::table('work_grid_statuses')->insert(['work_grid_view_id' => $sourcing->id, 'product_id' => $this->p2->id, 'status' => 'done', 'created_at' => now(), 'updated_at' => now()]);
+    $online = WorkGridView::create(['name' => 'Online', 'is_ecommerce' => true, 'created_by' => $this->user->id]);
+    $platform = SalesPlatform::firstOrCreate(['name' => 'WooCommerce'], ['code' => 'woocommerce_'.uniqid()]);
+    $shop = SalesPlatformShop::create(['sales_platform_id' => $platform->id, 'code' => 'wgf_'.uniqid(), 'name' => 'Shop']);
+    $listing = fn (Product $product, string $item) => MarketplaceListing::create([
+        'sales_platform_shop_id' => $shop->id, 'platform' => 'woocommerce', 'item_id' => $item, 'variant_id' => '',
+        'seller_sku' => $product->sku, 'name' => 'Listing '.$item, 'status' => 'publish', 'is_active' => true, 'product_id' => $product->id,
+    ]);
+    // WGF-1: one listing done, one set back to not started — in progress; WGF-2: done; WGF-3: none — not started
+    $listing($this->p1, '8001');
+    $back = $listing($this->p1, '8002');
+    $listing($this->p2, '8003');
+    DB::table('work_grid_listing_statuses')->insert(['work_grid_view_id' => $online->id, 'marketplace_listing_id' => $back->id, 'status' => 'not_started', 'created_at' => now(), 'updated_at' => now()]);
+
+    $props = fn (string $query = '') => inertiaPropsWithDeferred($this->get("/catalog/work-grids?view={$all->id}&search=WGF-&{$query}"));
+    $skus = fn (string $query) => collect($props($query)['rows']['data'])->pluck('sku')->all();
+    $page = $props();
+    $rows = collect($page['rows']['data'])->keyBy('sku');
+    $onlineOf = fn (string $sku) => ((array) $rows[$sku]['grid_statuses'])[$online->id];
+
+    expect(collect($page['current']['status_grids'])->firstWhere('id', $online->id)['is_ecommerce'])->toBeTrue()
+        ->and($onlineOf('WGF-1'))->toBe(['status' => 'in_progress', 'manual' => false])
+        ->and($onlineOf('WGF-2'))->toBe(['status' => 'done', 'manual' => false])
+        ->and($onlineOf('WGF-3'))->toBe(['status' => 'not_started', 'manual' => false])
+        // overall: done + in progress; done + done; not started + not started
+        ->and($rows->map(fn ($r) => $r['all_status'])->all())->toBe(['WGF-1' => 'in_progress', 'WGF-2' => 'done', 'WGF-3' => 'not_started']);
+
+    $key = "grid_{$online->id}";
+    expect($skus("f[{$key}]=done"))->toBe(['WGF-2'])
+        ->and($skus("f[{$key}]=not_started"))->toBe(['WGF-3'])
+        ->and($skus("sort={$key}&dir=desc"))->toBe(['WGF-2', 'WGF-1', 'WGF-3'])
+        ->and($skus('f[all_status]=in_progress'))->toBe(['WGF-1'])
+        ->and($props('f[all_status]=done')['counts']['all'])->toBe(1)
+        ->and($skus('sort=all_status'))->toBe(['WGF-3', 'WGF-1', 'WGF-2'])
+        ->and($props('sort=all_status')['filters']['sort'])->toBe('all_status');
 });

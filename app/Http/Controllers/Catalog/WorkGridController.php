@@ -141,11 +141,16 @@ class WorkGridController extends Controller
             // column header filters and sorting: the grid's own columns, and the attribute columns shown
             $filterable = $shownColumns->keyBy('id');
             $attrKeys = $filterable->keys()->map(fn ($id) => "attr_{$id}")->all();
-            // the "ALL" grid: a column of each other product grid's status, of the grids the user sees
+            // the "ALL" grid: a column of each other grid's status, of the grids the user sees, and
+            // their overall status. An E-Commerce grid's rows are listings: its status of a product
+            // sums up the product's listings the user sees there (on the shops they can access)
             $statusGrids = $current->isAll()
-                ? $views->filter(fn (WorkGridView $v) => ! $v->is_ecommerce && $v->id !== $current->id)->values()
+                ? $views->filter(fn (WorkGridView $v) => $v->id !== $current->id)->values()
                 : collect();
-            $fixedFilters = $current->is_ecommerce ? $this->listingFilters() : $this->productFilters($statusGrids);
+            $statusSqlOf = fn (WorkGridView $v, string $productId) => $v->is_ecommerce
+                ? $this->grids->ecommerceStatusSql($v, $productId, $this->listings->completeListingIds($user))
+                : $this->grids->statusSql($v, $productId);
+            $fixedFilters = $current->is_ecommerce ? $this->listingFilters() : $this->productFilters($statusGrids, $statusSqlOf);
             $columnFilters = WorkGridColumnQuery::requested($request->input('f'), [...array_keys($fixedFilters), ...$attrKeys]);
             $narrow = $columnFilters === [] ? null
                 : fn ($q) => $this->columnQuery->filter($q, $columnFilters, $filterable, $current->is_ecommerce ? 'l.product_id' : 'p.id', $fixedFilters);
@@ -154,10 +159,10 @@ class WorkGridController extends Controller
             // sorted by a column: the rows as `r`, ordered by it, then the grid's own order. Whether the
             // key sorts is worked out here (on a query never run): the rows are only built when sent
             $sortProductId = $current->is_ecommerce ? 'r.product_id' : 'r.id';
-            $sortApplied = $sortKey !== null && $this->sortBy(DB::query(), $sortKey, $sortDir, $filterable, $sortProductId, $current->is_ecommerce, $statusGrids);
-            $sorted = function ($query, array $then) use ($sortKey, $sortDir, $filterable, $current, $sortApplied, $sortProductId, $statusGrids) {
+            $sortApplied = $sortKey !== null && $this->sortBy(DB::query(), $sortKey, $sortDir, $filterable, $sortProductId, $current->is_ecommerce, $statusGrids, $statusSqlOf);
+            $sorted = function ($query, array $then) use ($sortKey, $sortDir, $filterable, $current, $sortApplied, $sortProductId, $statusGrids, $statusSqlOf) {
                 if ($sortApplied) {
-                    $this->sortBy($query, $sortKey, $sortDir, $filterable, $sortProductId, $current->is_ecommerce, $statusGrids);
+                    $this->sortBy($query, $sortKey, $sortDir, $filterable, $sortProductId, $current->is_ecommerce, $statusGrids, $statusSqlOf);
                 }
                 foreach ($then as $column) {
                     $query->orderBy($column);
@@ -191,7 +196,7 @@ class WorkGridController extends Controller
                 };
                 $props['shopOptions'] = fn () => $this->shopOptions($this->listings->shopCounts($current, $statusesOf(), $search, $platform, $narrow), $shopId, $user);
             } else {
-                $rows = function () use ($current, $search, $narrow, $status, $sorted, $perPage, $shownColumns, $statusGrids) {
+                $rows = function () use ($current, $search, $narrow, $status, $sorted, $perPage, $shownColumns, $statusGrids, $user) {
                     $query = DB::query()->fromSub($this->grids->rows($current, $search, $narrow), 'r')->select('r.*');
                     if ($status !== 'all') {
                         $query->where('work_status', $status);
@@ -202,7 +207,9 @@ class WorkGridController extends Controller
                     // only the columns the user shows: a grid can have hundreds
                     $cells = $this->cells($pageIds, $shownColumns);
                     $history = $this->history($pageIds, $current);
-                    $gridStatuses = $statusGrids->mapWithKeys(fn (WorkGridView $v) => [$v->id => $this->grids->statusesFor($v, $pageIds)]);
+                    $gridStatuses = $statusGrids->mapWithKeys(fn (WorkGridView $v) => [$v->id => $v->is_ecommerce
+                        ? $this->grids->ecommerceStatusesFor($v, $pageIds, $this->listings->completeListingIds($user))
+                        : $this->grids->statusesFor($v, $pageIds)]);
                     $page->setCollection(collect($page->items())->map(fn ($row) => [
                         'id' => $row->id,
                         'sku' => $row->sku,
@@ -215,6 +222,9 @@ class WorkGridController extends Controller
                         'cells' => (object) ($cells['values'][$row->id] ?? []),
                         // "ALL": each other grid's status of the product, by grid id
                         'grid_statuses' => (object) $gridStatuses->map(fn (array $byProduct) => $byProduct[$row->id] ?? null)->all(),
+                        // "ALL": their overall status (overallStatusSql()'s rule)
+                        'all_status' => $statusGrids->isEmpty() ? null
+                            : WorkGridService::overallStatus($gridStatuses->map(fn (array $byProduct) => $byProduct[$row->id]['status'] ?? 'not_started')->all()),
                         ...$history($row),
                     ]));
 
@@ -248,7 +258,7 @@ class WorkGridController extends Controller
                 // the column filter: which of `columns` the page shows (and gets cells for)
                 'shown_ids' => $shownIds,
                 // "ALL": the other grids whose status it shows, in the tabs' order
-                'status_grids' => $statusGrids->map(fn (WorkGridView $v) => ['id' => $v->id, 'name' => $v->name])->values(),
+                'status_grids' => $statusGrids->map(fn (WorkGridView $v) => ['id' => $v->id, 'name' => $v->name, 'is_ecommerce' => (bool) $v->is_ecommerce])->values(),
                 'total_columns' => $ordered->count(),
                 'hidden_columns' => $ordered->count() - $visible->count(),
             ];
@@ -556,19 +566,27 @@ class WorkGridController extends Controller
 
     /**
      * The product grid's own columns' header filters, on `products as p`; on "ALL" also each
-     * other grid's status (`grid_{id}`).
+     * other grid's status (`grid_{id}`) and their overall status (`all_status`).
      *
      * @param  Collection<int, WorkGridView>  $statusGrids
+     * @param  \Closure(WorkGridView, string): string  $statusSqlOf  a grid's status of a product, as SQL
      * @return array<string, \Closure(Builder, string): void>
      */
-    private function productFilters(Collection $statusGrids): array
+    private function productFilters(Collection $statusGrids, \Closure $statusSqlOf): array
     {
         $like = fn (string $v) => '%'.WorkGridColumnQuery::escapeLike($v).'%';
-        $grids = $statusGrids->mapWithKeys(fn (WorkGridView $v) => ["grid_{$v->id}" => function ($q, $value) use ($v) {
+        $grids = $statusGrids->mapWithKeys(fn (WorkGridView $v) => ["grid_{$v->id}" => function ($q, $value) use ($v, $statusSqlOf) {
             if (in_array($value, WorkGridView::STATUSES, true)) {
-                $q->whereRaw($this->grids->statusSql($v, 'p.id').' = ?', [$value]);
+                $q->whereRaw($statusSqlOf($v, 'p.id').' = ?', [$value]);
             }
         }])->all();
+        if ($statusGrids->isNotEmpty()) {
+            $grids['all_status'] = function ($q, $value) use ($statusGrids, $statusSqlOf) {
+                if (in_array($value, WorkGridView::STATUSES, true)) {
+                    $q->whereRaw($this->grids->overallStatusSql($statusGrids->map(fn (WorkGridView $v) => $statusSqlOf($v, 'p.id'))->all()).' = ?', [$value]);
+                }
+            };
+        }
 
         return [
             ...$grids,
@@ -619,8 +637,9 @@ class WorkGridController extends Controller
      *
      * @param  Collection<int, Attribute>  $attributes  the attribute columns shown, by id
      * @param  Collection<int, WorkGridView>|null  $statusGrids  "ALL": the grids whose status it shows
+     * @param  (\Closure(WorkGridView, string): string)|null  $statusSqlOf  a grid's status of a product, as SQL
      */
-    private function sortBy($query, string $key, string $dir, Collection $attributes, string $productId, bool $ecommerce, ?Collection $statusGrids = null): bool
+    private function sortBy($query, string $key, string $dir, Collection $attributes, string $productId, bool $ecommerce, ?Collection $statusGrids = null, ?\Closure $statusSqlOf = null): bool
     {
         if ($key === 'name') {
             $name = Attribute::where('code', 'pname')->first();
@@ -645,9 +664,14 @@ class WorkGridController extends Controller
                 'created_at' => 'r.created_at',
             ];
         // "ALL": by another grid's status, in its order (its SQL made only when sorted by it)
-        $grid = str_starts_with($key, 'grid_') ? ($statusGrids ?? collect())->firstWhere('id', (int) substr($key, 5)) : null;
-        if ($grid) {
-            $fixed[$key] = "case {$this->grids->statusSql($grid, $productId)} when 'not_started' then 0 when 'in_progress' then 1 else 2 end";
+        $statusGrids ??= collect();
+        $grid = str_starts_with($key, 'grid_') ? $statusGrids->firstWhere('id', (int) substr($key, 5)) : null;
+        if ($grid && $statusSqlOf) {
+            $fixed[$key] = "case {$statusSqlOf($grid, $productId)} when 'not_started' then 0 when 'in_progress' then 1 else 2 end";
+        }
+        if ($key === 'all_status' && $statusGrids->isNotEmpty() && $statusSqlOf) {
+            $overall = $this->grids->overallStatusSql($statusGrids->map(fn (WorkGridView $v) => $statusSqlOf($v, $productId))->all());
+            $fixed[$key] = "case {$overall} when 'not_started' then 0 when 'in_progress' then 1 else 2 end";
         }
 
         return $this->columnQuery->sort($query, $key, $dir, $attributes, $productId, $fixed);

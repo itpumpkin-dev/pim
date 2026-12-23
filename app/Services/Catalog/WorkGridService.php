@@ -523,6 +523,103 @@ class WorkGridService
             ." and s.product_id = {$productId}), {$auto}))";
     }
 
+    /** @var array<string, array<int, string>> ecommerceStatuses() by grid and listings */
+    private array $ecommerceStatusCache = [];
+
+    /**
+     * An E-Commerce grid's status of each product with a listing among $listingIds (the grid's
+     * rows the user sees — WorkGridListings::completeListingIds()), a bundle counting for each
+     * product in it: its rows are listings, so a product's one status sums up its listings. Each
+     * listing: set by hand, else done. All done: done; all not started: not started; else in
+     * progress. Products without one aren't in it: not started.
+     *
+     * @param  list<int>  $listingIds
+     * @return array<int, string> product id => status
+     */
+    public function ecommerceStatuses(WorkGridView $view, array $listingIds): array
+    {
+        $key = $view->id.':'.md5(implode(',', $listingIds));
+        if (isset($this->ecommerceStatusCache[$key])) {
+            return $this->ecommerceStatusCache[$key];
+        }
+        $ids = '{'.implode(',', array_map('intval', $listingIds)).'}';
+        $status = fn ($q) => $q->leftJoin('work_grid_listing_statuses as s', fn ($j) => $j->on('s.marketplace_listing_id', '=', 'l.id')
+            ->where('s.work_grid_view_id', $view->id))
+            ->whereRaw('l.id = any(?::bigint[])', [$ids])
+            ->selectRaw("coalesce(s.status, 'done') as st");
+        $own = $status(DB::table('marketplace_listings as l')->whereNotNull('l.product_id')->select('l.product_id'));
+        $bundled = $status(DB::table('marketplace_listing_components as c')
+            ->join('marketplace_listings as l', 'l.id', '=', 'c.marketplace_listing_id')->select('c.product_id'));
+
+        return $this->ecommerceStatusCache[$key] = DB::query()->fromSub($own->unionAll($bundled), 'x')
+            ->groupBy('x.product_id')
+            ->selectRaw("x.product_id, case when bool_and(x.st = 'done') then 'done' when bool_and(x.st = 'not_started') then 'not_started' else 'in_progress' end as status")
+            ->pluck('status', 'product_id')
+            ->mapWithKeys(fn ($s, $id) => [(int) $id => (string) $s])
+            ->all();
+    }
+
+    /**
+     * ecommerceStatuses() of the product in $productId, as an SQL expression: the products done
+     * and in progress as two id lists (Postgres hashes a long `= any(array)`). Ids only go in.
+     *
+     * @param  list<int>  $listingIds
+     */
+    public function ecommerceStatusSql(WorkGridView $view, string $productId, array $listingIds): string
+    {
+        $statuses = $this->ecommerceStatuses($view, $listingIds);
+        $list = fn (string $status) => "'{".implode(',', array_keys(array_filter($statuses, fn ($s) => $s === $status)))."}'::bigint[]";
+
+        return "(case when {$productId} = any({$list('done')}) then 'done'"
+            ." when {$productId} = any({$list('in_progress')}) then 'in_progress' else 'not_started' end)";
+    }
+
+    /**
+     * An E-Commerce grid's status of some products (ecommerceStatuses()), for the "ALL" grid's column.
+     *
+     * @param  list<int>  $productIds
+     * @param  list<int>  $listingIds
+     * @return array<int, array{status: string, manual: bool}> by product id
+     */
+    public function ecommerceStatusesFor(WorkGridView $view, array $productIds, array $listingIds): array
+    {
+        $statuses = $this->ecommerceStatuses($view, $listingIds);
+        $out = [];
+        foreach ($productIds as $id) {
+            $out[$id] = ['status' => $statuses[(int) $id] ?? 'not_started', 'manual' => false];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The "ALL" grid's overall status from each grid's status (as $statuses, SQL expressions):
+     * all done: done; all not started: not started; else in progress — each worked out once.
+     *
+     * @param  list<string>  $statuses
+     */
+    public function overallStatusSql(array $statuses): string
+    {
+        if ($statuses === []) {
+            return "'not_started'";
+        }
+        $values = implode(', ', array_map(fn (string $s) => "({$s})", $statuses));
+
+        return "(select case when bool_and(v.s = 'done') then 'done' when bool_and(v.s = 'not_started') then 'not_started'"
+            ." else 'in_progress' end from (values {$values}) as v(s))";
+    }
+
+    /** overallStatusSql()'s rule, on statuses worked out already */
+    public static function overallStatus(array $statuses): string
+    {
+        $statuses = array_values($statuses);
+        if ($statuses === [] || count(array_filter($statuses, fn ($s) => $s === 'not_started')) === count($statuses)) {
+            return 'not_started';
+        }
+
+        return count(array_filter($statuses, fn ($s) => $s === 'done')) === count($statuses) ? 'done' : 'in_progress';
+    }
+
     /** @return array{all: int, not_started: int, in_progress: int, done: int} */
     public function counts(WorkGridView $view, string $search = '', ?\Closure $narrow = null): array
     {

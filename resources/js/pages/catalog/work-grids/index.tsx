@@ -112,6 +112,8 @@ interface Row {
     cells: Record<string, Cell>;
     /** the "ALL" grid: each other grid's status of the product, by grid id (current.status_grids) */
     grid_statuses?: Record<string, { status: WorkStatus; manual: boolean } | null>;
+    /** the "ALL" grid: their overall status — done when all are, not started when none has started */
+    all_status?: WorkStatus | null;
     created_by?: string | null;
     created_at?: string | null;
     updated_by?: string | null;
@@ -133,7 +135,8 @@ interface Props {
         total_columns: number;
         hidden_columns: number;
         /** the "ALL" grid: the other grids whose status it shows, a column each */
-        status_grids?: { id: number; name: string }[];
+        /** an E-Commerce grid's status of a product sums up the product's listings there */
+        status_grids?: { id: number; name: string; is_ecommerce: boolean }[];
     } | null;
     rows: { data: Row[]; total: number; current_page: number; last_page: number } | null;
     /** deferred (counting every row is slow on a big grid): undefined until it comes, after the rows */
@@ -596,8 +599,9 @@ export default function WorkGridIndex({
             render: (row) => {
                 const s = row.grid_statuses?.[g.id];
                 if (!s) return <span className={masterStyles.dash}>-</span>;
+                const hint = g.is_ecommerce ? t('workGrids.gridStatusListings') : s.manual ? t('workGrids.gridStatusManual') : undefined;
                 return (
-                    <span style={{ display: 'inline-flex' }} title={s.manual ? t('workGrids.gridStatusManual') : undefined}>
+                    <span style={{ display: 'inline-flex' }} title={hint}>
                         <Tag design={STATUS_DESIGN[s.status]} hideStateIcon>
                             {statusLabel(s.status)}
                         </Tag>
@@ -614,6 +618,33 @@ export default function WorkGridIndex({
                 presence: false,
             },
         }));
+        if (gridStatuses.length > 0) {
+            gridStatuses.push({
+                key: 'all_status',
+                header: t('workGrids.allStatus'),
+                priority: 'medium',
+                width: 150,
+                render: (row) =>
+                    row.all_status ? (
+                        <span style={{ display: 'inline-flex' }} title={t('workGrids.allStatusHint')}>
+                            <Tag design={STATUS_DESIGN[row.all_status]} hideStateIcon>
+                                {statusLabel(row.all_status)}
+                            </Tag>
+                        </span>
+                    ) : (
+                        <span className={masterStyles.dash}>-</span>
+                    ),
+                sort: sortFor('all_status'),
+                filter: {
+                    ...filterFor(
+                        'all_status',
+                        'option',
+                        STATUSES.map((s) => ({ value: s, label: statusLabel(s) })),
+                    ),
+                    presence: false,
+                },
+            });
+        }
 
         return [
             image,
