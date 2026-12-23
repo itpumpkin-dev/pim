@@ -788,7 +788,7 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // รัน `php artisan permissions:sync` เพื่อขึ้นทะเบียนสิทธิ์ใหม่นี้ในหน้า Roles
     // (auto-generate จาก route scan — ดู PermissionCatalog) ให้ Administrator ด้วย
     // ตั้งค่าการเชื่อมต่อ — หน้าเดียวทุกแพลตฟอร์ม; สิทธิ์ต่อแพลตฟอร์ม (marketplace_{platform},
-    // list_marketplace_{platform}) เช็คใน controller เอง (เห็นเฉพาะ platform ที่มีสิทธิ์)
+    // list_marketplace_{platform}) เช็คใน controller เอง (เห็นเฉพาะ platform ที่มีสิทธิ์ และเฉพาะร้านที่ role เข้าถึงได้)
     Route::get('marketplace/connect', [SalesPlatformController::class, 'connectionSettings'])->name('marketplace.connect');
 
     foreach (['shopee', 'lazada', 'tiktok', 'woocommerce'] as $platform) {

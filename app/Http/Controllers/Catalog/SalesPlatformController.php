@@ -213,8 +213,12 @@ class SalesPlatformController extends Controller
                 'sales_platform_shops.id', 'sales_platform_shops.code', 'sales_platform_shops.name',
                 'sales_platform_shops.lazada_seller_account_id', 'sales_platform_shops.shopee_seller_account_id',
                 'sales_platform_shops.tiktok_seller_account_id', 'sales_platform_shops.marketplace_token_id', 'sales_platform_shops.marketplace_shop_id', 'sales_platform_shops.is_active',
+                'sales_platform_shops.sales_platform_id',
                 'sales_platforms.code as platform',
-            ]);
+            ])
+            // only the shops the user's roles open (a role limited to some shops sees just those)
+            ->filter(fn (SalesPlatformShop $shop) => $user->canAccessShop($shop))
+            ->values();
 
         $tokens = MarketplaceToken::with('app')->get()->keyBy('id');
         $shops->each(fn (SalesPlatformShop $shop) => $shop->setAttribute('token_source', ShopTokenSource::resolve($shop, $tokens)));
