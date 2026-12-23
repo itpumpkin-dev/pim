@@ -47,6 +47,7 @@ interface FieldTick {
 interface GridRef {
     id: number;
     name: string;
+    is_ecommerce?: boolean;
     columns: { id: number; code: string; name: string }[];
 }
 /** a PIM role: what it gets comes from the role page — shown here, not set */
@@ -183,6 +184,14 @@ export function AdvancedPermissionsDialog({
     }, [open, initialGridId]);
 
     const grid = grids.find((g) => g.id === gridId) ?? null;
+    // what applies differently in an E-Commerce grid (no adding / deleting records, no editing in it; Edit to push / create)
+    const hasEcommerce = grids.some((g) => g.is_ecommerce);
+    const ecommerceNote = (key: 'ecomTableNote' | 'ecomRecordsNote' | 'ecomFieldsNote') =>
+        hasEcommerce ? (
+            <MessageStrip design="Information" hideCloseButton>
+                {t(`workGrids.${key}`)}
+            </MessageStrip>
+        ) : null;
     /** the fields of every grid, once each: what a role's Field permissions cover */
     const allColumns = useMemo(() => {
         const seen = new Map<number, GridRef['columns'][number]>();
@@ -439,6 +448,7 @@ export function AdvancedPermissionsDialog({
                     />
                 </div>
                 <span className={styles.permHint}>{opts.hint}</span>
+                {ecommerceNote('ecomRecordsNote')}
             </>,
         );
     };
@@ -506,7 +516,7 @@ export function AdvancedPermissionsDialog({
                             {grids.map((g) => (
                                 <CheckBox
                                     key={g.id}
-                                    text={g.name}
+                                    text={g.is_ecommerce ? `${g.name} (E-Commerce)` : g.name}
                                     checked={opts.chosen.includes(g.id)}
                                     disabled={opts.readOnly}
                                     onChange={(e) => opts.onChosen(toggled(opts.chosen, g.id, e.target.checked))}
@@ -557,6 +567,7 @@ export function AdvancedPermissionsDialog({
                             {role.access === 'none' ? t('workGrids.systemNoList') : t('workGrids.systemFrom', { perms: systemFrom(role) })}{' '}
                             {rolePageLink(role)}
                         </span>
+                        {role.access !== 'none' && ecommerceNote('ecomTableNote')}
                     </>,
                 )}
                 {role.access !== 'none' && (
@@ -581,6 +592,7 @@ export function AdvancedPermissionsDialog({
                                 <span className={styles.permHint}>
                                     {t('workGrids.systemFields')} {rolePageLink(role)}
                                 </span>
+                                {ecommerceNote('ecomFieldsNote')}
                                 {allColumns.length === 0 ? (
                                     <span className={styles.permHint}>{t('workGrids.permNoColumns')}</span>
                                 ) : (
@@ -736,6 +748,7 @@ export function AdvancedPermissionsDialog({
                                 </div>
                             ))}
                         </div>
+                        {ecommerceNote('ecomTableNote')}
                     </>,
                 )}
 
@@ -782,6 +795,7 @@ export function AdvancedPermissionsDialog({
                                         />
                                     </div>
                                     <span className={styles.permHint}>{t('workGrids.fieldsCapHint')}</span>
+                                    {ecommerceNote('ecomFieldsNote')}
                                     {role.field_mode === 'custom' &&
                                         (allColumns.length === 0 ? (
                                             <span className={styles.permHint}>{t('workGrids.permNoColumns')}</span>

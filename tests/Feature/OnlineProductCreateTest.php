@@ -13,6 +13,7 @@ use App\Models\ShopeeBrand;
 use App\Models\ShopeeCategory;
 use App\Models\ShopeeCategoryAttribute;
 use App\Models\User;
+use App\Models\WorkGridView;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -22,7 +23,8 @@ use Inertia\Testing\AssertableInertia as Assert;
  * product + the platform's own category and brand → a draft, then its edit page with
  * the platform category's attributes and options. Nothing is sent to the platform.
  */
-function newListingUser(array $grants = [['marketplace', 'list_marketplace'], ['marketplace_shopee', 'push_products_shopee']]): User
+/** with an E-Commerce grid of their own (Manage) unless $grid is false: creating needs one at Edit or up */
+function newListingUser(array $grants = [['marketplace', 'list_marketplace'], ['marketplace_shopee', 'push_products_shopee']], bool $grid = true): User
 {
     $user = User::factory()->create();
     $role = Role::create(['label' => 'NEW '.uniqid()]);
@@ -32,6 +34,9 @@ function newListingUser(array $grants = [['marketplace', 'list_marketplace'], ['
     }
     $user->forceFill(['enabled' => true])->save();
     $user = $user->fresh();
+    if ($grid) {
+        WorkGridView::create(['name' => 'Online '.uniqid(), 'is_ecommerce' => true, 'created_by' => $user->id]);
+    }
     test()->actingAs($user)->withSession(['permissions_version' => $user->permissions_version]);
 
     return $user;
@@ -228,4 +233,23 @@ test('a select attribute takes only its options, and an attribute the category n
     $this->put($url, ['values' => ['attr:70001' => '12']])->assertSessionHasNoErrors();
 
     expect($draft->fresh()->values)->toBe(['name' => 'X', 'attr:70001' => '12']);
+});
+
+test('creating needs an E-Commerce grid at Edit or up: a View-only one is not enough', function () {
+    $owner = User::factory()->create();
+    WorkGridView::create(['name' => 'Online', 'is_ecommerce' => true, 'created_by' => $owner->id]);
+    $base = [['marketplace', 'list_marketplace'], ['marketplace_shopee', 'push_products_shopee'], ['work_grids', 'list_work_grids']];
+    // list_work_grids on every grid
+    $everyGrid = fn (User $u) => DB::table('work_grid_system_role_settings')->insert(['role_id' => $u->roles()->first()->id, 'view_mode' => 'all', 'created_at' => now(), 'updated_at' => now()]);
+
+    // nothing to edit with: View
+    $everyGrid(newListingUser($base, grid: false));
+    expect($this->getJson('/catalog/online-products/new/options')->json('shops'))->toBe([]);
+    $this->post('/catalog/online-products/new', [
+        'shop_id' => $this->shop->id, 'product_id' => $this->product->id, 'category_id' => '990001', 'brand_id' => '880001',
+    ])->assertForbidden();
+
+    // Edit Work Status: Edit
+    $everyGrid(newListingUser([...$base, ['work_grids', 'edit_work_status']], grid: false));
+    expect($this->getJson('/catalog/online-products/new/options')->json('shops.*.id'))->toBe([$this->shop->id]);
 });

@@ -1228,6 +1228,7 @@
         "platform": "Platform",
         "allPlatforms": "All platforms",
         "shop": "Shop",
+        "allShops": "All shops",
         "listingStatus": "Listing status",
         "searchListings": "Search SKU, Item ID, Model ID or product name",
         "noListings": "No listings fully bound to PIM",
@@ -1350,7 +1351,10 @@
         "histEmpty": "No changes yet",
         "histLoadFailed": "Couldn't load the history",
         "histMore": "Load more",
-        "histSystem": "System"
+        "histSystem": "System",
+        "ecomTableNote": "E-Commerce grids: \"Push update\" and \"Create product\" need Can edit or up (and the platform push permission) — View only sees the grid but cannot push",
+        "ecomRecordsNote": "Does not apply to E-Commerce grids — their rows are store listings, not added or deleted here; \"Create product\" uses the platform push permission",
+        "ecomFieldsNote": "In E-Commerce grids only \"View\" applies (shows / hides the column) — nothing is edited in the grid; edit on the product page under its own permissions"
     },
     "familyBindings": {
         "title": "Attribute Family Bindings by Product Group",

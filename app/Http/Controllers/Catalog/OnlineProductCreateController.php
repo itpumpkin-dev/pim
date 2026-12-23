@@ -8,7 +8,9 @@ use App\Models\MarketplaceNewListingDraft;
 use App\Models\Product;
 use App\Models\SalesPlatformShop;
 use App\Models\User;
+use App\Models\WorkGridView;
 use App\Services\Catalog\ProductNameLookup;
+use App\Services\Catalog\WorkGridService;
 use App\Services\Marketplace\Listings\NewOnlineProduct;
 use App\Services\Marketplace\Listings\OnlineProductExtras;
 use App\Services\Marketplace\Listings\OnlineProductFields;
@@ -35,7 +37,10 @@ class OnlineProductCreateController extends Controller
 {
     private const PLATFORM_LABEL = ['lazada' => 'Lazada', 'shopee' => 'Shopee', 'tiktok' => 'TikTok', 'woocommerce' => 'WooCommerce'];
 
-    public function __construct(private readonly NewOnlineProduct $new, private readonly OnlineProductExtras $extras) {}
+    public function __construct(private readonly NewOnlineProduct $new, private readonly OnlineProductExtras $extras, private readonly WorkGridService $grids) {}
+
+    /** @var array<int, bool> */
+    private array $editsGrid = [];
 
     /** the shops the user may create a product on, and the drafts not sent yet */
     public function options(Request $request): JsonResponse
@@ -357,7 +362,15 @@ class OnlineProductCreateController extends Controller
     {
         $platform = NewOnlineProduct::platformOf($shop);
 
-        return $platform !== null && $user->canAccessShop($shop) && $user->hasPermission("marketplace_{$platform}", "push_products_{$platform}");
+        return $platform !== null && $user->canAccessShop($shop) && $user->hasPermission("marketplace_{$platform}", "push_products_{$platform}")
+            && $this->editsAnEcommerceGrid($user);
+    }
+
+    /** "สร้างสินค้า" is the E-Commerce grid's: some E-Commerce grid at Edit or up (a View-only user doesn't create) */
+    private function editsAnEcommerceGrid(User $user): bool
+    {
+        return $this->editsGrid[$user->id] ??= WorkGridView::where('is_ecommerce', true)->get()
+            ->contains(fn (WorkGridView $view) => $this->grids->allows($user, $view, 'edit'));
     }
 
     /** @return array{0: SalesPlatformShop, 1: string} */

@@ -1228,6 +1228,7 @@
         "platform": "平台",
         "allPlatforms": "所有平台",
         "shop": "店铺",
+        "allShops": "所有店铺",
         "listingStatus": "商品状态",
         "searchListings": "搜索 SKU、Item ID、Model ID 或产品名称",
         "noListings": "没有已完全绑定到 PIM 的商品",
@@ -1350,7 +1351,10 @@
         "histEmpty": "暂无修改记录",
         "histLoadFailed": "记录加载失败",
         "histMore": "加载更多",
-        "histSystem": "系统"
+        "histSystem": "系统",
+        "ecomTableNote": "E-Commerce 表：需要 Can edit 或以上（并具有平台推送权限）才能“推送更新”和“创建商品”——View only 只能看表，不能推送",
+        "ecomRecordsNote": "对 E-Commerce 表无效——其行是店铺商品，不能在表中添加/删除；“创建商品”使用平台推送权限",
+        "ecomFieldsNote": "在 E-Commerce 表中只有“查看”生效（显示/隐藏列）——表中不能编辑，请在商品页按其权限编辑"
     },
     "familyBindings": {
         "title": "按产品组绑定属性族",

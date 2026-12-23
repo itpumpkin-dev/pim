@@ -211,6 +211,53 @@ test('the platform filter narrows the rows and counts; each platform has its cou
         ->and($props('platform=nope')['rows']['total'])->toBe(2);
 });
 
+test('the shop filter narrows the rows and counts; its options are the shops with rows on the platform picked', function () {
+    $user = wgeUser();
+    $grid = WorkGridView::create(['name' => 'Online', 'is_ecommerce' => true, 'created_by' => $user->id]);
+    $other = wgeShop();
+    $a = wgeListing($this->shop, ['product_id' => $this->product->id]);
+    wgeListing($this->shop, ['product_id' => $this->product->id]);
+    $b = wgeListing($other, ['product_id' => $this->product->id]);
+
+    $props = fn (string $query) => $this->get("/catalog/work-grids?view={$grid->id}&{$query}")->viewData('page')['props'];
+
+    $all = $props('');
+    expect($all['filters']['shop'])->toBeNull()
+        ->and(collect($all['shopOptions'])->pluck('count', 'id')->all())->toEqual([$this->shop->id => 2, $other->id => 1])
+        ->and($all['shopOptions'][0]['platform'])->toBe('woocommerce');
+
+    $one = $props("shop={$other->id}");
+    expect($one['filters']['shop'])->toBe($other->id)
+        ->and(collect($one['rows']['data'])->pluck('id')->all())->toBe([$b->id])
+        ->and($one['counts']['all'])->toBe(1)
+        // the platform counts and the shop options don't narrow themselves
+        ->and($one['platformCounts']['woocommerce'])->toBe(3)
+        ->and($one['shopOptions'])->toHaveCount(2);
+
+    // on another platform: no rows, and the shop picked stays an option (with none)
+    $lazada = $props("platform=lazada&shop={$other->id}");
+    expect($lazada['rows']['total'])->toBe(0)
+        ->and(collect($lazada['shopOptions'])->pluck('count', 'id')->all())->toEqual([$other->id => 0]);
+
+    // searched: only the shops with a match
+    expect(collect($props('search='.$a->seller_sku)['shopOptions'])->pluck('id')->all())->toBe([$this->shop->id]);
+});
+
+test('a shop the user cannot access is not a shop filter option, even when asked for', function () {
+    $user = wgeUser(['list_work_grids']);
+    $grid = WorkGridView::create(['name' => 'Online', 'is_ecommerce' => true, 'created_by' => $user->id]);
+    wgeListing($this->shop, ['product_id' => $this->product->id]);
+    $hidden = wgeShop('WooCommerce');
+    wgeListing($hidden, ['product_id' => $this->product->id]);
+    $role = $user->roles()->first();
+    DB::table('role_sales_platform_restrictions')->insert(['role_id' => $role->id, 'sales_platform_id' => $this->shop->sales_platform_id, 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('role_sales_platform_shop')->insert(['role_id' => $role->id, 'sales_platform_shop_id' => $this->shop->id, 'created_at' => now(), 'updated_at' => now()]);
+
+    $props = $this->get("/catalog/work-grids?view={$grid->id}&shop={$hidden->id}")->viewData('page')['props'];
+    expect($props['rows']['total'])->toBe(0)
+        ->and(collect($props['shopOptions'])->pluck('id')->all())->toBe([$this->shop->id]);
+});
+
 test('each row counts the push fields of its platform that have a value, read from the attributes mapped to them', function () {
     $user = wgeUser();
     $grid = WorkGridView::create(['name' => 'Online', 'is_ecommerce' => true, 'created_by' => $user->id]);
@@ -332,4 +379,22 @@ test('ส่งอัปเดต needs the platform push permission, and is not
         ->and($reasons[$pack->id])->toContain('ขายเป็นแพ็ก — ราคาและน้ำหนักเป็นของทั้งแพ็ก ส่งจากตารางนี้ไม่ได้')
         ->and($reasons[999999])->toContain('TikTok ยังส่งแบบไม่แตะสต็อกไม่ได้');
     $this->postJson("/catalog/work-grids/{$grid->id}/push", ['listing_ids' => [$woo->id]])->assertOk()->assertJsonPath('queued', 0);
+});
+
+test('ส่งอัปเดต and สร้างสินค้า need the grid at Edit or up: View-only sees the grid, not the buttons', function () {
+    $owner = User::factory()->create();
+    $grid = WorkGridView::create(['name' => 'Online', 'is_ecommerce' => true, 'created_by' => $owner->id]);
+    $listing = wgeListing($this->shop, ['product_id' => $this->product->id]);
+    $user = wgeUser(['list_work_grids']);
+    $role = $user->roles()->first();
+    DB::table('work_grid_system_role_settings')->insert(['role_id' => $role->id, 'view_mode' => 'all', 'created_at' => now(), 'updated_at' => now()]);
+    foreach (['marketplace_woocommerce' => 'push_products_woocommerce', 'marketplace_shopee' => 'push_products_shopee'] as $resource => $action) {
+        DB::table('role_permissions')->insert(['role_id' => $role->id, 'resource' => $resource, 'action' => $action, 'granted' => true]);
+    }
+
+    $props = $this->get("/catalog/work-grids?view={$grid->id}")->viewData('page')['props'];
+    expect($props['current']['id'])->toBe($grid->id)
+        ->and($props['can']['push'])->toBeFalse()
+        ->and($props['can']['createListing'])->toBeFalse();
+    $this->postJson("/catalog/work-grids/{$grid->id}/push", ['listing_ids' => [$listing->id]])->assertForbidden();
 });

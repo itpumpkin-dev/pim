@@ -126,9 +126,11 @@ interface Props {
     } | null;
     rows: { data: Row[]; total: number; current_page: number; last_page: number } | null;
     counts: Record<StatusFilter, number> | null;
-    filters: { search: string; status: StatusFilter; per_page: number; platform: PlatformFilter };
+    filters: { search: string; status: StatusFilter; per_page: number; platform: PlatformFilter; shop: number | null };
     /** E-Commerce grid: rows on each platform (searched, any status) */
     platformCounts: Record<PlatformFilter, number> | null;
+    /** E-Commerce grid: the shops with rows on the platform picked (searched, any status) */
+    shopOptions: { id: number; name: string; platform: string; platform_label: string; count: number }[] | null;
     can: {
         create: boolean;
         edit: boolean;
@@ -160,7 +162,18 @@ const PLATFORM_NAME: Record<Exclude<PlatformFilter, 'all'>, string> = {
 
 const isFilter = (v: unknown): v is StatusFilter => typeof v === 'string' && (FILTERS as readonly string[]).includes(v);
 
-export default function WorkGridIndex({ views, current, rows, counts, filters, platformCounts, can, attributeOptions, attributeFamilies }: Props) {
+export default function WorkGridIndex({
+    views,
+    current,
+    rows,
+    counts,
+    filters,
+    platformCounts,
+    shopOptions,
+    can,
+    attributeOptions,
+    attributeFamilies,
+}: Props) {
     const { t } = useTranslation('catalog');
     const { t: tGrid } = useTranslation('grid');
     const { t: tNav } = useTranslation('nav');
@@ -192,7 +205,7 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, p
     const [selected, setSelected] = useState<string[]>([]);
     const [confirmIds, setConfirmIds] = useState<number[]>([]);
     const [pushOutcome, setPushOutcome] = useState<PushOutcome | null>(null);
-    const reloadRows = () => router.reload({ only: ['rows', 'counts', 'platformCounts'] });
+    const reloadRows = () => router.reload({ only: ['rows', 'counts', 'platformCounts', 'shopOptions'] });
     const { jobs: pushJobs, push: queuePush, sending } = useEcommercePush(current?.is_ecommerce ? current.id : undefined, reloadRows);
     const canPush = !!current?.is_ecommerce && can.push;
     const [createListingOpen, setCreateListingOpen] = useState(false);
@@ -214,6 +227,7 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, p
                 status: filters.status,
                 per_page: filters.per_page,
                 platform: filters.platform === 'all' ? undefined : filters.platform,
+                shop: filters.shop ?? undefined,
                 ...params,
             },
             { preserveState: true, preserveScroll: true },
@@ -505,7 +519,7 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, p
                             onGo={() => load({ search: search || undefined, page: 1 })}
                             onClear={() => {
                                 setSearch('');
-                                load({ search: undefined, status: 'all', platform: undefined, page: 1 });
+                                load({ search: undefined, status: 'all', platform: undefined, shop: undefined, page: 1 });
                             }}
                         />
                     ) : undefined
@@ -612,12 +626,33 @@ export default function WorkGridIndex({ views, current, rows, counts, filters, p
                                             value={filters.platform}
                                             onChange={(e) => {
                                                 const v = e.detail.selectedOption.value;
-                                                load({ platform: v === 'all' ? undefined : v, page: 1 });
+                                                // a shop is on one platform: another platform starts with every shop
+                                                load({ platform: v === 'all' ? undefined : v, shop: undefined, page: 1 });
                                             }}
                                         >
                                             {PLATFORM_FILTERS.map((p) => (
                                                 <Option key={p} value={p}>
                                                     {`${p === 'all' ? t('workGrids.allPlatforms') : PLATFORM_NAME[p]} (${platformCounts[p].toLocaleString('th-TH')})`}
+                                                </Option>
+                                            ))}
+                                        </Select>
+                                    )}
+                                    {current.is_ecommerce && shopOptions && (
+                                        <Select
+                                            style={{ width: '16rem' }}
+                                            accessibleName={t('workGrids.shop')}
+                                            value={filters.shop ? String(filters.shop) : 'all'}
+                                            onChange={(e) => {
+                                                const v = e.detail.selectedOption.value;
+                                                load({ shop: v === 'all' ? undefined : v, page: 1 });
+                                            }}
+                                        >
+                                            <Option value="all">
+                                                {`${t('workGrids.allShops')} (${shopOptions.reduce((n, s) => n + s.count, 0).toLocaleString('th-TH')})`}
+                                            </Option>
+                                            {shopOptions.map((s) => (
+                                                <Option key={s.id} value={String(s.id)}>
+                                                    {`${filters.platform === 'all' ? `${s.platform_label} · ` : ''}${s.name} (${s.count.toLocaleString('th-TH')})`}
                                                 </Option>
                                             ))}
                                         </Select>
