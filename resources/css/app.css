@@ -221,6 +221,8 @@ ui5-toolbar.pim-tool-header > :state(overflowed) {
     font-weight: 700;
     white-space: nowrap;
     color: var(--pim-shell-text);
+    /* closer to the logo: the Toolbar's item gap plus the button's own padding left too much air */
+    margin-inline-start: -0.9rem;
 }
 
 .pim-tool-header__title--menu {
