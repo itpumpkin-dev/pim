@@ -299,6 +299,8 @@ class WorkGridController extends Controller
                 'created_by' => $request->user()->id,
                 'updated_by' => $request->user()->id,
             ]);
+            // Advanced permissions › history
+            app(WorkGridPermissionLog::class)->gridCreated($view);
 
             return $view;
         });
@@ -311,7 +313,9 @@ class WorkGridController extends Controller
     {
         $this->authorizeLevel($request, $workGridView, 'manage');
         $data = $this->validateView($request);
+        $oldName = $workGridView->name;
         $workGridView->update(['name' => $data['name'], 'updated_by' => $request->user()->id]);
+        app(WorkGridPermissionLog::class)->gridRenamed($workGridView, $oldName);
 
         return back()->with('success', __("Grid ':name' saved.", ['name' => $workGridView->name]));
     }
@@ -376,7 +380,10 @@ class WorkGridController extends Controller
         // and the users of system roles narrowed to this grid (it may have been their only one)
         $scoped = Role::whereIn('id', DB::table('work_grid_role_scope_views')->where('work_grid_view_id', $workGridView->id)->pluck('role_id'))
             ->get()->flatMap(fn (Role $r) => SessionInvalidator::roleUserIds($r));
-        $workGridView->delete();
+        DB::transaction(function () use ($workGridView) {
+            app(WorkGridPermissionLog::class)->gridDeleted($workGridView);
+            $workGridView->delete();
+        });
         $changed = $members->filter(fn ($id) => WorkGridService::customPermissionsFor($id) !== $before[$id])
             ->merge($scoped)->map(fn ($id) => (int) $id)->unique();
         if ($changed->isNotEmpty()) {

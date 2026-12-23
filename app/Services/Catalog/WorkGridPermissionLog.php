@@ -28,7 +28,16 @@ class WorkGridPermissionLog
 
     public const COLUMNS = 'work_grid_columns';
 
-    public const EVENTS = [self::ROLE_CREATED, self::ROLE_UPDATED, self::ROLE_DELETED, self::SYSTEM_VIEWS, self::COLUMNS];
+    public const GRID_CREATED = 'work_grid_created';
+
+    public const GRID_UPDATED = 'work_grid_updated';
+
+    public const GRID_DELETED = 'work_grid_deleted';
+
+    public const EVENTS = [
+        self::ROLE_CREATED, self::ROLE_UPDATED, self::ROLE_DELETED, self::SYSTEM_VIEWS, self::COLUMNS,
+        self::GRID_CREATED, self::GRID_UPDATED, self::GRID_DELETED,
+    ];
 
     /**
      * Everything a save may change, by name.
@@ -115,6 +124,46 @@ class WorkGridPermissionLog
             ['name' => $view->name, 'columns' => $named($removed)],
             ['name' => $view->name, 'columns' => $named($added), 'count' => count($newIds)],
         );
+    }
+
+    /** A grid made: its name, what its rows are, and its fields (codes, in order). */
+    public function gridCreated(WorkGridView $view): void
+    {
+        AuditLog::record(self::GRID_CREATED, $view, null, [
+            'name' => $view->name,
+            'kind' => $view->is_ecommerce ? 'ecommerce' : 'products',
+            'columns' => self::codes($view->columnIds()),
+        ]);
+    }
+
+    /** A grid renamed (nothing is recorded when the name stays). */
+    public function gridRenamed(WorkGridView $view, string $oldName): void
+    {
+        if ($oldName === $view->name) {
+            return;
+        }
+        AuditLog::record(self::GRID_UPDATED, $view, ['name' => $oldName], ['name' => $view->name]);
+    }
+
+    /** A grid deleted: what it was, as it was then (call before deleting it). */
+    public function gridDeleted(WorkGridView $view): void
+    {
+        AuditLog::record(self::GRID_DELETED, $view, [
+            'name' => $view->name,
+            'kind' => $view->is_ecommerce ? 'ecommerce' : 'products',
+            'count' => count($view->columnIds()),
+        ], null);
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @return list<string>
+     */
+    private static function codes(array $ids): array
+    {
+        $codes = Attribute::whereIn('id', $ids)->pluck('code', 'id');
+
+        return array_map(fn ($id) => $codes[$id] ?? '#'.$id, $ids);
     }
 
     /**

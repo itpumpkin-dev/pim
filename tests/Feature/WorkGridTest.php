@@ -779,3 +779,29 @@ it('keeps the history of Advanced permissions: role changes, system views and Cu
     $this->actingAs($member = $member->fresh())->withSession(['permissions_version' => $member->permissions_version]);
     $this->getJson('/catalog/work-grids/permissions/history')->assertForbidden();
 });
+
+it('keeps the history of grids made, renamed and deleted', function () {
+    $user = workGridUser(['list_work_grids', 'create_work_grids', 'manage_work_grids', 'delete_work_grids']);
+    $this->actingAs($user)->withSession(['permissions_version' => $user->permissions_version]);
+
+    $this->post('/catalog/work-grids', ['name' => 'RD', 'columns' => [$this->caption->id, $this->video->id]])->assertRedirect();
+    $grid = WorkGridView::where('name', 'RD')->firstOrFail();
+    $this->put("/catalog/work-grids/{$grid->id}", ['name' => 'RD team'])->assertSessionHasNoErrors();
+    // the same name again: nothing to record
+    $this->put("/catalog/work-grids/{$grid->id}", ['name' => 'RD team'])->assertSessionHasNoErrors();
+    $this->post('/catalog/work-grids', ['name' => 'Shop', 'is_ecommerce' => true])->assertRedirect();
+    $this->delete("/catalog/work-grids/{$grid->id}")->assertRedirect();
+
+    $entries = collect($this->getJson('/catalog/work-grids/permissions/history')->assertOk()->json('entries'));
+    expect($entries->pluck('event')->all())->toBe([
+        WorkGridPermissionLog::GRID_DELETED,
+        WorkGridPermissionLog::GRID_CREATED,
+        WorkGridPermissionLog::GRID_UPDATED,
+        WorkGridPermissionLog::GRID_CREATED,
+    ])
+        ->and($entries[0]['old'])->toBe(['name' => 'RD team', 'kind' => 'products', 'count' => 2])
+        ->and($entries[1]['new'])->toBe(['name' => 'Shop', 'kind' => 'ecommerce', 'columns' => []])
+        ->and($entries[2])->toMatchArray(['old' => ['name' => 'RD'], 'new' => ['name' => 'RD team']])
+        ->and($entries[3]['new'])->toBe(['name' => 'RD', 'kind' => 'products', 'columns' => ['wg_caption', 'wg_video']])
+        ->and($entries->pluck('user')->unique()->all())->toHaveCount(1)->not->toContain(null);
+});

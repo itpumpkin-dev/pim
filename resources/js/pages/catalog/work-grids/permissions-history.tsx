@@ -92,6 +92,27 @@ export function PermissionsHistory({ reloadKey }: { reloadKey: number }) {
             if (typeof e.new.count === 'number') out.push({ label: t('workGrids.histColumnsCount'), text: String(e.new.count) });
             return out;
         }
+        // the grids themselves: made / renamed / deleted
+        const kind = (value: unknown) => (value === 'ecommerce' ? t('workGrids.histKindEcommerce') : t('workGrids.histKindProducts'));
+        if (e.event === 'work_grid_created') {
+            out.push({ label: t('workGrids.histKind'), text: kind(e.new.kind) });
+            const columns = asList(e.new.columns);
+            if (columns.length > 0) {
+                // "add all" can make a grid of hundreds: the first ones, then how many more
+                const more = columns.length > FIELD_LINES ? ` ${t('workGrids.histMoreFields', { count: columns.length - FIELD_LINES })}` : '';
+                out.push({ label: t('workGrids.histColumnsCount'), text: `${columns.length}: ${columns.slice(0, FIELD_LINES).join(', ')}${more}` });
+            }
+            return out;
+        }
+        if (e.event === 'work_grid_updated') {
+            out.push({ label: t('workGrids.histGridName'), text: `${String(e.old.name ?? '—')} → ${String(e.new.name ?? '—')}` });
+            return out;
+        }
+        if (e.event === 'work_grid_deleted') {
+            out.push({ label: t('workGrids.histKind'), text: kind(e.old.kind) });
+            if (typeof e.old.count === 'number') out.push({ label: t('workGrids.histColumnsCount'), text: String(e.old.count) });
+            return out;
+        }
         if (e.event === 'work_grid_role_deleted') {
             if (asList(e.old.members).length > 0) out.push({ label: t('workGrids.members'), text: asList(e.old.members).join(', ') });
             return out;
