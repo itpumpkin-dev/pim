@@ -23,26 +23,28 @@ use Illuminate\Support\Facades\DB;
  */
 class WorkGridListings
 {
-    /** @var array<int, list<int>> by user id */
+    /** @var array<int, list<int>> by user id (0: every shop) */
     private array $completeCache = [];
 
     /**
-     * The listings with a complete binding, on the shops the user can access.
+     * The listings with a complete binding, on the shops the user can access (null: every shop —
+     * WorkGridCompletions' record, the same for everyone).
      *
      * @return list<int>
      */
-    public function completeListingIds(User $user): array
+    public function completeListingIds(?User $user): array
     {
-        if (isset($this->completeCache[$user->id])) {
-            return $this->completeCache[$user->id];
+        $key = $user?->id ?? 0;
+        if (isset($this->completeCache[$key])) {
+            return $this->completeCache[$key];
         }
 
         $shops = SalesPlatformShop::with('platform:id,name')
             ->get(['id', 'name', 'sales_platform_id', 'lazada_seller_account_id', 'shopee_seller_account_id', 'tiktok_seller_account_id', 'marketplace_token_id', 'marketplace_shop_id'])
-            ->filter(fn (SalesPlatformShop $shop) => MarketplaceListingFetcherResolver::platformKey($shop) !== null && $user->canAccessShop($shop))
+            ->filter(fn (SalesPlatformShop $shop) => MarketplaceListingFetcherResolver::platformKey($shop) !== null && ($user === null || $user->canAccessShop($shop)))
             ->keyBy('id');
         if ($shops->isEmpty()) {
-            return $this->completeCache[$user->id] = [];
+            return $this->completeCache[$key] = [];
         }
 
         // only what can be complete: linked to PIM, and with the item's detail (its category /
@@ -70,7 +72,7 @@ class WorkGridListings
 
         $status = app(ListingBindingStatus::class)->forListings($entries);
 
-        return $this->completeCache[$user->id] = array_values(array_map('intval', array_keys(array_filter(
+        return $this->completeCache[$key] = array_values(array_map('intval', array_keys(array_filter(
             $status,
             fn (array $s) => $s['state'] === ListingBindingStatus::COMPLETE,
         ))));

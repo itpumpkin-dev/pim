@@ -81,6 +81,30 @@
     cursor: default;
 }
 
+/* a tab being dragged to another place, and where it would go */
+.tabDragging {
+    opacity: 0.4;
+}
+
+.tabDropBefore::after,
+.tabDropAfter::after {
+    content: '';
+    position: absolute;
+    top: 0.25rem;
+    bottom: 0.25rem;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--sapSelectedColor, var(--sapBrandColor));
+}
+
+.tabDropBefore::after {
+    left: -1px;
+}
+
+.tabDropAfter::after {
+    right: -1px;
+}
+
 .tabIcon {
     width: 0.875rem;
     height: 0.875rem;

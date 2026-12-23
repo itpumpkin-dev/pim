@@ -23,6 +23,7 @@ use App\Services\Catalog\AttributeValueFormatter;
 use App\Services\Catalog\EcommercePush;
 use App\Services\Catalog\LocaleFallback;
 use App\Services\Catalog\WorkGridColumnQuery;
+use App\Services\Catalog\WorkGridCompletions;
 use App\Services\Catalog\WorkGridListings;
 use App\Services\Catalog\WorkGridPermissionLog;
 use App\Services\Catalog\WorkGridService;
@@ -107,6 +108,8 @@ class WorkGridController extends Controller
                 'edit' => $manages,
                 'permissions' => $canPermissions,
                 'delete' => $user->hasPermission('work_grids', 'delete_work_grids'),
+                // drag the tabs into another order — one order for everyone
+                'reorder' => $this->grids->managesAll($user),
                 'setStatus' => $current ? $this->grids->canSetStatus($user, $current) : false,
                 // the SKU opens the product page only for those who may edit products
                 'openProduct' => $user->hasPermission('products', 'list_products') || $user->hasPermission('work_grids', 'view_products'),
@@ -207,6 +210,8 @@ class WorkGridController extends Controller
                     // only the columns the user shows: a grid can have hundreds
                     $cells = $this->cells($pageIds, $shownColumns);
                     $history = $this->history($pageIds, $current);
+                    // "CompleteOn": when each grid's status became done (shown while it is done)
+                    $dates = app(WorkGridCompletions::class)->datesFor($statusGrids->pluck('id')->all(), $pageIds);
                     $gridStatuses = $statusGrids->mapWithKeys(fn (WorkGridView $v) => [$v->id => $v->is_ecommerce
                         ? $this->grids->ecommerceStatusesFor($v, $pageIds, $this->listings->completeListingIds($user))
                         : $this->grids->statusesFor($v, $pageIds)]);
@@ -225,6 +230,7 @@ class WorkGridController extends Controller
                         // "ALL": their overall status (overallStatusSql()'s rule)
                         'all_status' => $statusGrids->isEmpty() ? null
                             : WorkGridService::overallStatus($gridStatuses->map(fn (array $byProduct) => $byProduct[$row->id]['status'] ?? 'not_started')->all()),
+                        ...$this->completedOn($row->id, $statusGrids, $gridStatuses, $dates),
                         ...$history($row),
                     ]));
 
@@ -423,6 +429,38 @@ class WorkGridController extends Controller
         return array_values(array_filter($visibleIds, fn ($id) => isset($picked[$id])));
     }
 
+    /**
+     * The tabs dragged into another order: the grids the user sees, in $ids' order, take the
+     * places they had among every grid (one the user doesn't see keeps its own); the order is
+     * everyone's, so only who manages every grid sets it.
+     */
+    public function reorder(Request $request): RedirectResponse
+    {
+        abort_unless($this->grids->managesAll($request->user()), 403);
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'max:200'],
+            'ids.*' => ['integer', 'distinct'],
+        ]);
+
+        DB::transaction(function () use ($data, $request) {
+            $all = WorkGridView::orderBy('position')->orderBy('id')->lockForUpdate()->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $seen = $this->grids->visibleTo($request->user())->pluck('id')->map(fn ($id) => (int) $id)->all();
+            // only grids the user sees, and all of them: a list of others or of some only is no order
+            $moved = array_values(array_map('intval', $data['ids']));
+            abort_unless(count($moved) === count($seen) && array_diff($moved, $seen) === [], 422, 'The tabs changed meanwhile: reload the page.');
+
+            $slots = array_keys(array_filter($all, fn (int $id) => in_array($id, $seen, true)));
+            foreach ($slots as $i => $slot) {
+                $all[$slot] = $moved[$i];
+            }
+            foreach ($all as $position => $id) {
+                WorkGridView::whereKey($id)->where('position', '!=', $position + 1)->update(['position' => $position + 1]);
+            }
+        });
+
+        return back();
+    }
+
     public function destroy(WorkGridView $workGridView): RedirectResponse
     {
         $name = $workGridView->name;
@@ -466,6 +504,8 @@ class WorkGridController extends Controller
                 ['status' => $data['status'], 'updated_by' => $request->user()->id, 'updated_at' => now(), 'created_at' => now()],
             );
         }
+        // its "CompleteOn" at once, not at the next scheduled record
+        app(WorkGridCompletions::class)->record($workGridView, [(int) $data['product_id']]);
 
         return back();
     }
@@ -560,6 +600,13 @@ class WorkGridController extends Controller
                 ['status' => $data['status'], 'updated_by' => $request->user()->id, 'updated_at' => now(), 'created_at' => now()],
             );
         }
+        // its products' "CompleteOn" at once (a bundle's: each product in it)
+        $productIds = DB::table('marketplace_listings')->where('id', $data['listing_id'])->whereNotNull('product_id')->pluck('product_id')
+            ->merge(DB::table('marketplace_listing_components')->where('marketplace_listing_id', $data['listing_id'])->pluck('product_id'))
+            ->map(fn ($id) => (int) $id)->unique()->values()->all();
+        if ($productIds !== []) {
+            app(WorkGridCompletions::class)->record($view, $productIds);
+        }
 
         return back();
     }
@@ -580,7 +627,12 @@ class WorkGridController extends Controller
                 $q->whereRaw($statusSqlOf($v, 'p.id').' = ?', [$value]);
             }
         }])->all();
+        // "CompleteOn": a date range over when each grid's status became done, and when all were
+        foreach ($statusGrids as $v) {
+            $grids["done_{$v->id}"] = fn ($q, $value) => WorkGridColumnQuery::whereDateRange($q, DB::raw(WorkGridCompletions::dateSql($v, 'p.id')), $value);
+        }
         if ($statusGrids->isNotEmpty()) {
+            $grids['all_done'] = fn ($q, $value) => WorkGridColumnQuery::whereDateRange($q, DB::raw(WorkGridCompletions::allDateSql($statusGrids->pluck('id')->all(), 'p.id')), $value);
             $grids['all_status'] = function ($q, $value) use ($statusGrids, $statusSqlOf) {
                 if (in_array($value, WorkGridView::STATUSES, true)) {
                     $q->whereRaw($this->grids->overallStatusSql($statusGrids->map(fn (WorkGridView $v) => $statusSqlOf($v, 'p.id'))->all()).' = ?', [$value]);
@@ -594,6 +646,25 @@ class WorkGridController extends Controller
             'name' => fn ($q, $v) => $q->whereExists(fn ($e) => $this->nameValues($e, 'p.id')->where('pv.value', 'ilike', $like($v))),
             'created_at' => fn ($q, $v) => WorkGridColumnQuery::whereDateRange($q, 'p.created_at', $v),
         ];
+    }
+
+    /**
+     * "ALL" › "CompleteOn" of a product: when each grid's status became done (while it shows
+     * done), and when all were — the latest of theirs, once every one shows done with a date.
+     *
+     * @param  Collection<int, WorkGridView>  $statusGrids
+     * @param  Collection<int, array<int, array{status: string, manual: bool}>>  $gridStatuses  by grid id, then product id
+     * @param  array<int, array<int, string>>  $dates  by grid id, then product id (WorkGridCompletions::datesFor())
+     * @return array{grid_completed: object, all_completed_at: ?string}
+     */
+    private function completedOn(int $productId, Collection $statusGrids, Collection $gridStatuses, array $dates): array
+    {
+        $iso = fn (?string $at) => $at ? Carbon::parse($at)->toIso8601String() : null;
+        $byGrid = $statusGrids->mapWithKeys(fn (WorkGridView $v) => [$v->id => ($gridStatuses[$v->id][$productId]['status'] ?? null) === 'done'
+            ? $iso($dates[$v->id][$productId] ?? null) : null]);
+        $all = $byGrid->isNotEmpty() && $byGrid->every(fn ($at) => $at !== null) ? $byGrid->max() : null;
+
+        return ['grid_completed' => (object) $byGrid->all(), 'all_completed_at' => $all];
     }
 
     /**
@@ -668,6 +739,13 @@ class WorkGridController extends Controller
         $grid = str_starts_with($key, 'grid_') ? $statusGrids->firstWhere('id', (int) substr($key, 5)) : null;
         if ($grid && $statusSqlOf) {
             $fixed[$key] = "case {$statusSqlOf($grid, $productId)} when 'not_started' then 0 when 'in_progress' then 1 else 2 end";
+        }
+        $doneGrid = str_starts_with($key, 'done_') ? $statusGrids->firstWhere('id', (int) substr($key, 5)) : null;
+        if ($doneGrid) {
+            $fixed[$key] = WorkGridCompletions::dateSql($doneGrid, $productId);
+        }
+        if ($key === 'all_done' && $statusGrids->isNotEmpty()) {
+            $fixed[$key] = WorkGridCompletions::allDateSql($statusGrids->pluck('id')->all(), $productId);
         }
         if ($key === 'all_status' && $statusGrids->isNotEmpty() && $statusSqlOf) {
             $overall = $this->grids->overallStatusSql($statusGrids->map(fn (WorkGridView $v) => $statusSqlOf($v, $productId))->all());

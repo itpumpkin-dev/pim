@@ -7,6 +7,7 @@ use App\Models\AttributeOption;
 use App\Models\Locale;
 use Carbon\Carbon;
 use Closure;
+use Illuminate\Contracts\Database\Query\Expression;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 
@@ -213,8 +214,8 @@ class WorkGridColumnQuery
         return $from || $to ? [$from, $to] : null;
     }
 
-    /** a date range filter over a timestamp column (whole days, the app's time zone) */
-    public static function whereDateRange(Builder $query, string $column, string $value): void
+    /** a date range filter over a timestamp column, or an SQL expression (whole days, the app's time zone) */
+    public static function whereDateRange(Builder $query, string|Expression $column, string $value): void
     {
         $range = self::dateRange($value);
         if (! $range) {

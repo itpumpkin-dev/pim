@@ -114,6 +114,9 @@ interface Row {
     grid_statuses?: Record<string, { status: WorkStatus; manual: boolean } | null>;
     /** the "ALL" grid: their overall status — done when all are, not started when none has started */
     all_status?: WorkStatus | null;
+    /** the "ALL" grid: when each grid's status became done ("CompleteOn"), by grid id; when all were */
+    grid_completed?: Record<string, string | null>;
+    all_completed_at?: string | null;
     created_by?: string | null;
     created_at?: string | null;
     updated_by?: string | null;
@@ -160,6 +163,8 @@ interface Props {
         create: boolean;
         edit: boolean;
         delete: boolean;
+        /** drag the tabs into another order (everyone's) */
+        reorder?: boolean;
         setStatus: boolean;
         permissions: boolean;
         openProduct: boolean;
@@ -254,6 +259,39 @@ export default function WorkGridIndex({
     // the tab clicked, until its grid comes: shown selected at once, the table busy meanwhile (the
     // table's own busy indicator leaves partial visits alone)
     const [switchingTo, setSwitchingTo] = useState<number | null>(null);
+    // the tabs dragged into another order: shown at once, then saved (everyone's order)
+    const [tabOrder, setTabOrder] = useState<number[] | null>(null);
+    const [dragTab, setDragTab] = useState<number | null>(null);
+    const [dropAt, setDropAt] = useState<{ id: number; after: boolean } | null>(null);
+    const orderedViews = useMemo(() => {
+        if (!tabOrder) return views;
+        const byId = new Map(views.map((v) => [v.id, v]));
+        const ordered = tabOrder.map((id) => byId.get(id)).filter((v): v is (typeof views)[number] => v !== undefined);
+        // a grid added or gone since: the server's order
+        return ordered.length === views.length ? ordered : views;
+    }, [views, tabOrder]);
+    const dropTab = (targetId: number, after: boolean) => {
+        const from = dragTab;
+        setDragTab(null);
+        setDropAt(null);
+        if (from === null || from === targetId) return;
+        const ids = orderedViews.map((v) => v.id).filter((id) => id !== from);
+        ids.splice(ids.indexOf(targetId) + (after ? 1 : 0), 0, from);
+        if (ids.join() === orderedViews.map((v) => v.id).join()) return;
+        setTabOrder(ids);
+        router.put(
+            route('catalog.workGrids.reorder'),
+            { ids },
+            {
+                only: ['views'],
+                preserveState: true,
+                preserveScroll: true,
+                // saved: the server's order from here on; refused: back to it
+                onFinish: () => setTabOrder(null),
+            },
+        );
+    };
+
     const switchTab = (id: number) => {
         setSwitchingTo(id);
         router.get(
@@ -591,33 +629,46 @@ export default function WorkGridIndex({
         }
 
         // "ALL": each other grid's status — sorted and filtered on the server like the grid's own
-        const gridStatuses: SmartTableColumn<Row>[] = (current.status_grids ?? []).map((g) => ({
-            key: `grid_${g.id}`,
-            header: t('workGrids.gridStatus', { name: g.name }),
-            priority: 'medium',
+        // "CompleteOn": when the status became done — a date range filter, like "created on"
+        const completedOn = (key: string, header: string, at: (row: Row) => string | null | undefined): SmartTableColumn<Row> => ({
+            key,
+            header,
+            priority: 'low',
             width: 170,
-            render: (row) => {
-                const s = row.grid_statuses?.[g.id];
-                if (!s) return <span className={masterStyles.dash}>-</span>;
-                const hint = g.is_ecommerce ? t('workGrids.gridStatusListings') : s.manual ? t('workGrids.gridStatusManual') : undefined;
-                return (
-                    <span style={{ display: 'inline-flex' }} title={hint}>
-                        <Tag design={STATUS_DESIGN[s.status]} hideStateIcon>
-                            {statusLabel(s.status)}
-                        </Tag>
-                    </span>
-                );
+            render: (row) => <span className={masterStyles.secondary}>{formatDateTime(at(row) ?? null)}</span>,
+            sort: sortFor(key),
+            filter: filterFor(key, 'date'),
+        });
+        const gridStatuses: SmartTableColumn<Row>[] = (current.status_grids ?? []).flatMap((g): SmartTableColumn<Row>[] => [
+            {
+                key: `grid_${g.id}`,
+                header: t('workGrids.gridStatus', { name: g.name }),
+                priority: 'medium',
+                width: 170,
+                render: (row) => {
+                    const s = row.grid_statuses?.[g.id];
+                    if (!s) return <span className={masterStyles.dash}>-</span>;
+                    const hint = g.is_ecommerce ? t('workGrids.gridStatusListings') : s.manual ? t('workGrids.gridStatusManual') : undefined;
+                    return (
+                        <span style={{ display: 'inline-flex' }} title={hint}>
+                            <Tag design={STATUS_DESIGN[s.status]} hideStateIcon>
+                                {statusLabel(s.status)}
+                            </Tag>
+                        </span>
+                    );
+                },
+                sort: sortFor(`grid_${g.id}`),
+                filter: {
+                    ...filterFor(
+                        `grid_${g.id}`,
+                        'option',
+                        STATUSES.map((s) => ({ value: s, label: statusLabel(s) })),
+                    ),
+                    presence: false,
+                },
             },
-            sort: sortFor(`grid_${g.id}`),
-            filter: {
-                ...filterFor(
-                    `grid_${g.id}`,
-                    'option',
-                    STATUSES.map((s) => ({ value: s, label: statusLabel(s) })),
-                ),
-                presence: false,
-            },
-        }));
+            completedOn(`done_${g.id}`, t('workGrids.gridCompletedOn', { name: g.name }), (row) => row.grid_completed?.[g.id]),
+        ]);
         if (gridStatuses.length > 0) {
             gridStatuses.push({
                 key: 'all_status',
@@ -644,6 +695,7 @@ export default function WorkGridIndex({
                     presence: false,
                 },
             });
+            gridStatuses.push(completedOn('all_done', t('workGrids.allCompletedOn'), (row) => row.all_completed_at));
         }
 
         return [
@@ -651,7 +703,6 @@ export default function WorkGridIndex({
             sku,
             name,
             workStatus,
-            ...gridStatuses,
             {
                 key: 'progress',
                 header: t('workGrids.progress'),
@@ -661,6 +712,8 @@ export default function WorkGridIndex({
                 render: (row) => <span className={masterStyles.secondary}>{`${row.filled}/${current.total_columns}`}</span>,
                 sort: sortFor('progress'),
             },
+            ...attributes,
+            // who made / last edited the product, after its attribute columns
             {
                 key: 'created_by',
                 header: t('workGrids.createdBy'),
@@ -691,7 +744,8 @@ export default function WorkGridIndex({
                 width: 180,
                 render: (row) => <span className={masterStyles.secondary}>{formatDateTime(row.updated_at ?? null)}</span>,
             },
-            ...attributes,
+            // "ALL": each grid's status and CompleteOn, then the overall ones — last of all
+            ...gridStatuses,
         ];
         // setStatus / statusLabel only read current and t
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -736,16 +790,59 @@ export default function WorkGridIndex({
                         <div className={styles.tabsBar}>
                             {/* Lark-style compact tabs: icon + name on one line, a thin bar between them */}
                             <div className={styles.tabs} role="tablist" aria-label={t('workGrids.title')}>
-                                {views.map((v) => {
+                                {orderedViews.map((v) => {
                                     const selected = v.id === (switchingTo ?? current?.id);
+                                    const drop = dropAt?.id === v.id && dragTab !== null && dragTab !== v.id ? dropAt : null;
                                     return (
                                         <button
                                             key={v.id}
                                             type="button"
                                             role="tab"
                                             aria-selected={selected}
-                                            className={`${styles.tab} ${selected ? styles.tabSelected : ''}`}
+                                            className={[
+                                                styles.tab,
+                                                selected ? styles.tabSelected : '',
+                                                dragTab === v.id ? styles.tabDragging : '',
+                                                drop ? (drop.after ? styles.tabDropAfter : styles.tabDropBefore) : '',
+                                            ]
+                                                .filter(Boolean)
+                                                .join(' ')}
                                             onClick={() => !selected && switchTab(v.id)}
+                                            title={can.reorder ? t('workGrids.dragTab') : undefined}
+                                            draggable={can.reorder || undefined}
+                                            onDragStart={
+                                                can.reorder
+                                                    ? (e) => {
+                                                          e.dataTransfer.effectAllowed = 'move';
+                                                          e.dataTransfer.setData('text/plain', String(v.id));
+                                                          setDragTab(v.id);
+                                                      }
+                                                    : undefined
+                                            }
+                                            onDragOver={
+                                                dragTab !== null
+                                                    ? (e) => {
+                                                          e.preventDefault();
+                                                          e.dataTransfer.dropEffect = 'move';
+                                                          const box = e.currentTarget.getBoundingClientRect();
+                                                          const after = e.clientX > box.left + box.width / 2;
+                                                          setDropAt((now) => (now?.id === v.id && now.after === after ? now : { id: v.id, after }));
+                                                      }
+                                                    : undefined
+                                            }
+                                            onDrop={
+                                                dragTab !== null
+                                                    ? (e) => {
+                                                          e.preventDefault();
+                                                          const box = e.currentTarget.getBoundingClientRect();
+                                                          dropTab(v.id, e.clientX > box.left + box.width / 2);
+                                                      }
+                                                    : undefined
+                                            }
+                                            onDragEnd={() => {
+                                                setDragTab(null);
+                                                setDropAt(null);
+                                            }}
                                         >
                                             <Icon name={v.is_ecommerce ? 'cart' : 'table-view'} className={styles.tabIcon} />
                                             <span className={styles.tabText}>{v.name}</span>
