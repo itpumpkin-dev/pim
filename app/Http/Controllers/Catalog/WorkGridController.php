@@ -144,58 +144,73 @@ class WorkGridController extends Controller
                 : fn ($q) => $this->columnQuery->filter($q, $columnFilters, $filterable, $current->is_ecommerce ? 'l.product_id' : 'p.id', $fixedFilters);
             $sortKey = is_string($request->input('sort')) ? $request->input('sort') : null;
             $sortDir = $request->input('dir') === 'desc' ? 'desc' : 'asc';
-            // sorted by a column: the rows as `r`, ordered by it, then the grid's own order
-            $sorted = function ($query, array $then) use ($sortKey, $sortDir, $filterable, $current, &$sortApplied) {
-                $productId = $current->is_ecommerce ? 'r.product_id' : 'r.id';
-                $sortApplied = $sortKey !== null && $this->sortBy($query, $sortKey, $sortDir, $filterable, $productId, $current->is_ecommerce);
+            // sorted by a column: the rows as `r`, ordered by it, then the grid's own order. Whether the
+            // key sorts is worked out here (on a query never run): the rows are only built when sent
+            $sortProductId = $current->is_ecommerce ? 'r.product_id' : 'r.id';
+            $sortApplied = $sortKey !== null && $this->sortBy(DB::query(), $sortKey, $sortDir, $filterable, $sortProductId, $current->is_ecommerce);
+            $sorted = function ($query, array $then) use ($sortKey, $sortDir, $filterable, $current, $sortApplied, $sortProductId) {
+                if ($sortApplied) {
+                    $this->sortBy($query, $sortKey, $sortDir, $filterable, $sortProductId, $current->is_ecommerce);
+                }
                 foreach ($then as $column) {
                     $query->orderBy($column);
                 }
 
                 return $query;
             };
-            $sortApplied = false;
 
             if ($current->is_ecommerce) {
                 // every row's worked-out status is done (WorkGridListings::readiness()); what a push needs only for the page's rows
-                $statuses = array_fill_keys($this->listings->completeListingIds($user), ['status' => 'done']);
-                $query = DB::query()->fromSub($this->listings->rows($current, $statuses, $search, $platform, $shopId, $narrow), 'r')->select('r.*');
-                if ($status !== 'all') {
-                    $query->where('work_status', $status);
-                }
-                $page = $sorted($query, ['r.platform', 'r.sales_platform_shop_id', 'r.item_id', 'r.variant_id', 'r.id'])
-                    ->paginate($perPage)->withQueryString();
-                $readiness = $this->listings->readiness($current, collect($page->items())->pluck('id')->map(fn ($id) => (int) $id)->all());
-                $page->setCollection($this->listingPageRows(collect($page->items()), $current, $shownColumns, $readiness, $user));
-                $counts = $this->listings->counts($current, $statuses, $search, $platform, $shopId, $narrow);
-                $byPlatform = $this->listings->platformCounts($current, $statuses, $search, $narrow);
-                $props['platformCounts'] = collect(self::PLATFORMS)->mapWithKeys(fn ($p) => [$p => $byPlatform[$p] ?? 0])
-                    ->put('all', array_sum($byPlatform))->all();
-                $props['shopOptions'] = $this->shopOptions($this->listings->shopCounts($current, $statuses, $search, $platform, $narrow), $shopId, $user);
-            } else {
-                $query = DB::query()->fromSub($this->grids->rows($current, $search, $narrow), 'r')->select('r.*');
-                if ($status !== 'all') {
-                    $query->where('work_status', $status);
-                }
-                $page = $sorted($query, ['r.sku', 'r.id'])->paginate($perPage)->withQueryString();
+                $statuses = null;
+                $statusesOf = function () use (&$statuses, $user) {
+                    return $statuses ??= array_fill_keys($this->listings->completeListingIds($user), ['status' => 'done']);
+                };
+                $rows = function () use ($current, $statusesOf, $search, $platform, $shopId, $narrow, $status, $sorted, $perPage, $shownColumns, $user) {
+                    $query = DB::query()->fromSub($this->listings->rows($current, $statusesOf(), $search, $platform, $shopId, $narrow), 'r')->select('r.*');
+                    if ($status !== 'all') {
+                        $query->where('work_status', $status);
+                    }
+                    $page = $sorted($query, ['r.platform', 'r.sales_platform_shop_id', 'r.item_id', 'r.variant_id', 'r.id'])
+                        ->paginate($perPage)->withQueryString();
+                    $readiness = $this->listings->readiness($current, collect($page->items())->pluck('id')->map(fn ($id) => (int) $id)->all());
 
-                $pageIds = collect($page->items())->pluck('id')->all();
-                // only the columns the user shows: a grid can have hundreds
-                $cells = $this->cells($pageIds, $shownColumns);
-                $history = $this->history($pageIds, $current);
-                $page->setCollection(collect($page->items())->map(fn ($row) => [
-                    'id' => $row->id,
-                    'sku' => $row->sku,
-                    'product_status' => $row->status,
-                    'name' => $cells['names'][$row->id] ?? null,
-                    'image' => $cells['images'][$row->id] ?? null,
-                    'filled' => (int) $row->filled,
-                    'work_status' => $row->work_status,
-                    'manual' => $row->manual_status !== null,
-                    'cells' => (object) ($cells['values'][$row->id] ?? []),
-                    ...$history($row),
-                ]));
-                $counts = $this->grids->counts($current, $search, $narrow);
+                    return $page->setCollection($this->listingPageRows(collect($page->items()), $current, $shownColumns, $readiness, $user));
+                };
+                $counts = fn () => $this->listings->counts($current, $statusesOf(), $search, $platform, $shopId, $narrow);
+                $props['platformCounts'] = function () use ($current, $statusesOf, $search, $narrow) {
+                    $byPlatform = $this->listings->platformCounts($current, $statusesOf(), $search, $narrow);
+
+                    return collect(self::PLATFORMS)->mapWithKeys(fn ($p) => [$p => $byPlatform[$p] ?? 0])->put('all', array_sum($byPlatform))->all();
+                };
+                $props['shopOptions'] = fn () => $this->shopOptions($this->listings->shopCounts($current, $statusesOf(), $search, $platform, $narrow), $shopId, $user);
+            } else {
+                $rows = function () use ($current, $search, $narrow, $status, $sorted, $perPage, $shownColumns) {
+                    $query = DB::query()->fromSub($this->grids->rows($current, $search, $narrow), 'r')->select('r.*');
+                    if ($status !== 'all') {
+                        $query->where('work_status', $status);
+                    }
+                    $page = $sorted($query, ['r.sku', 'r.id'])->paginate($perPage)->withQueryString();
+
+                    $pageIds = collect($page->items())->pluck('id')->all();
+                    // only the columns the user shows: a grid can have hundreds
+                    $cells = $this->cells($pageIds, $shownColumns);
+                    $history = $this->history($pageIds, $current);
+                    $page->setCollection(collect($page->items())->map(fn ($row) => [
+                        'id' => $row->id,
+                        'sku' => $row->sku,
+                        'product_status' => $row->status,
+                        'name' => $cells['names'][$row->id] ?? null,
+                        'image' => $cells['images'][$row->id] ?? null,
+                        'filled' => (int) $row->filled,
+                        'work_status' => $row->work_status,
+                        'manual' => $row->manual_status !== null,
+                        'cells' => (object) ($cells['values'][$row->id] ?? []),
+                        ...$history($row),
+                    ]));
+
+                    return $page;
+                };
+                $counts = fn () => $this->grids->counts($current, $search, $narrow);
             }
 
             $props['filters']['columns'] = (object) $columnFilters;
@@ -226,8 +241,10 @@ class WorkGridController extends Controller
                 'total_columns' => $ordered->count(),
                 'hidden_columns' => $ordered->count() - $visible->count(),
             ];
-            $props['rows'] = $page;
-            $props['counts'] = $counts;
+            // built only when sent: a deferred request for the counts doesn't build the rows again
+            $props['rows'] = $rows;
+            // the status counts count every row (slow on a big grid): after the page shows
+            $props['counts'] = Inertia::defer($counts);
         }
 
         return Inertia::render('catalog/work-grids/index', $props);

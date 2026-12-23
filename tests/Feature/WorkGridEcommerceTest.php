@@ -119,7 +119,9 @@ test('a grid made as E-Commerce lists the listings fully bound to PIM, with the 
             ->where('rows.data.0.shop', $this->shop->name)
             ->where('rows.data.0.listing_status', 'publish')
             ->where('rows.data.0.work_status', 'done')
-            ->where('counts.all', 1));
+            // the status counts come after the page (deferred)
+            ->missing('counts')
+            ->loadDeferredProps(fn ($reload) => $reload->where('counts.all', 1)));
 
     // a product grid is unchanged
     $this->post('/catalog/work-grids', ['name' => 'Products'])->assertRedirect();
@@ -193,7 +195,7 @@ test('the platform filter narrows the rows and counts; each platform has its cou
     $woo = wgeListing($this->shop, ['product_id' => $this->product->id]);
     $woo2 = wgeListing($this->shop, ['product_id' => $this->product->id]);
 
-    $props = fn (string $query) => $this->get("/catalog/work-grids?view={$grid->id}&{$query}")->viewData('page')['props'];
+    $props = fn (string $query) => inertiaPropsWithDeferred($this->get("/catalog/work-grids?view={$grid->id}&{$query}"));
 
     $all = $props('');
     expect($all['filters']['platform'])->toBe('all')
@@ -219,7 +221,7 @@ test('the shop filter narrows the rows and counts; its options are the shops wit
     wgeListing($this->shop, ['product_id' => $this->product->id]);
     $b = wgeListing($other, ['product_id' => $this->product->id]);
 
-    $props = fn (string $query) => $this->get("/catalog/work-grids?view={$grid->id}&{$query}")->viewData('page')['props'];
+    $props = fn (string $query) => inertiaPropsWithDeferred($this->get("/catalog/work-grids?view={$grid->id}&{$query}"));
 
     $all = $props('');
     expect($all['filters']['shop'])->toBeNull()

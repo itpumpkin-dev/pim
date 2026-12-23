@@ -68,8 +68,7 @@ beforeEach(function () {
     $this->grid = WorkGridView::create(['name' => 'WGF', 'created_by' => $this->user->id, 'columns' => [
         $this->text->id, $this->number->id, $this->select->id, $this->multi->id, $this->flag->id, $this->image->id,
     ]]);
-    $this->props = fn (string $query = '') => $this->get("/catalog/work-grids?view={$this->grid->id}&search=WGF-&{$query}")
-        ->assertOk()->viewData('page')['props'];
+    $this->props = fn (string $query = '') => inertiaPropsWithDeferred($this->get("/catalog/work-grids?view={$this->grid->id}&search=WGF-&{$query}"));
     $this->skus = fn (string $query = '') => collect(($this->props)($query)['rows']['data'])->pluck('sku')->all();
 });
 
@@ -162,7 +161,7 @@ test('E-Commerce grid: its own columns filter and sort, and the platform / shop 
     $l1 = $listing($shopB, $this->p1, '7001', true);
     $l2 = $listing($shopA, $this->p2, '7002', false);
     $grid = WorkGridView::create(['name' => 'Online', 'is_ecommerce' => true, 'created_by' => $this->user->id, 'columns' => [$this->select->id]]);
-    $props = fn (string $query) => $this->get("/catalog/work-grids?view={$grid->id}&{$query}")->assertOk()->viewData('page')['props'];
+    $props = fn (string $query) => inertiaPropsWithDeferred($this->get("/catalog/work-grids?view={$grid->id}&{$query}"));
     $ids = fn (string $query) => collect($props($query)['rows']['data'])->pluck('id')->all();
 
     expect($ids('f[item_id]=7002'))->toBe([$l2->id])

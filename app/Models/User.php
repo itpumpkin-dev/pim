@@ -74,6 +74,16 @@ class User extends Authenticatable
     private ?array $permissionsCache = null;
 
     /**
+     * getAllPermissions() as lookups, built once with it: `all` "resource.action" => true, and
+     * `resources` every "resource" some permission starts with ("resource.") => true. A page can
+     * check one permission per field and group (the work grids: thousands of checks against
+     * thousands of permissions) — a hash lookup each instead of a scan of the list.
+     *
+     * @var array{all: array<string, true>, resources: array<string, true>}|null
+     */
+    private ?array $permissionIndex = null;
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -277,7 +287,27 @@ class User extends Authenticatable
 
     public function hasPermission(string $resource, string $action): bool
     {
-        return in_array("{$resource}.{$action}", $this->getAllPermissions(), true);
+        return isset($this->permissionIndex()['all']["{$resource}.{$action}"]);
+    }
+
+    /** @return array{all: array<string, true>, resources: array<string, true>} */
+    private function permissionIndex(): array
+    {
+        if ($this->permissionIndex !== null) {
+            return $this->permissionIndex;
+        }
+        $all = [];
+        $resources = [];
+        foreach ($this->getAllPermissions() as $permission) {
+            $all[$permission] = true;
+            // every prefix ending before a dot, as str_starts_with($permission, "{$resource}.") would match
+            $dot = -1;
+            while (($dot = strpos($permission, '.', $dot + 1)) !== false) {
+                $resources[substr($permission, 0, $dot)] = true;
+            }
+        }
+
+        return $this->permissionIndex = ['all' => $all, 'resources' => $resources];
     }
 
     /**
@@ -297,15 +327,7 @@ class User extends Authenticatable
 
     public function hasAnyPermissionForResource(string $resource): bool
     {
-        $prefix = "{$resource}.";
-
-        foreach ($this->getAllPermissions() as $permission) {
-            if (str_starts_with($permission, $prefix)) {
-                return true;
-            }
-        }
-
-        return false;
+        return isset($this->permissionIndex()['resources'][$resource]);
     }
 
     public function groups(): BelongsToMany

@@ -132,7 +132,8 @@ interface Props {
         hidden_columns: number;
     } | null;
     rows: { data: Row[]; total: number; current_page: number; last_page: number } | null;
-    counts: Record<StatusFilter, number> | null;
+    /** deferred (counting every row is slow on a big grid): undefined until it comes, after the rows */
+    counts?: Record<StatusFilter, number> | null;
     filters: {
         search: string;
         status: StatusFilter;
@@ -650,7 +651,7 @@ export default function WorkGridIndex({
                     ) : undefined
                 }
             >
-                {!current || !rows || !counts ? (
+                {!current || !rows ? (
                     <IllustratedMessage
                         name="NoData"
                         titleText={t('workGrids.emptyTitle')}
@@ -744,7 +745,7 @@ export default function WorkGridIndex({
                                 >
                                     {FILTERS.map((s) => (
                                         <SegmentedButtonItem key={s} data-value={s} selected={filters.status === s}>
-                                            {`${s === 'all' ? t('workGrids.status_all') : statusLabel(s)} (${counts[s].toLocaleString('th-TH')})`}
+                                            {`${s === 'all' ? t('workGrids.status_all') : statusLabel(s)} (${counts ? counts[s].toLocaleString('th-TH') : '…'})`}
                                         </SegmentedButtonItem>
                                     ))}
                                 </SegmentedButton>

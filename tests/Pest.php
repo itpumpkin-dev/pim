@@ -71,3 +71,27 @@ function logFor(object $model, string $event, ?array $old = null, ?array $new = 
 
     return $log;
 }
+
+/**
+ * An Inertia page's props with its deferred ones (Inertia::defer) loaded too, as the browser does
+ * right after the page shows: a partial reload of them, merged in.
+ *
+ * @return array<string, mixed>
+ */
+function inertiaPropsWithDeferred(\Illuminate\Testing\TestResponse $response): array
+{
+    $page = $response->assertOk()->viewData('page');
+    $deferred = collect($page['deferredProps'] ?? [])->flatten()->all();
+    if ($deferred === []) {
+        return $page['props'];
+    }
+    $partial = test()->withHeaders([
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => (string) ($page['version'] ?? ''),
+        'X-Inertia-Partial-Component' => $page['component'],
+        'X-Inertia-Partial-Data' => implode(',', $deferred),
+    ])->get($page['url'])->assertOk()->json('props');
+    test()->flushHeaders();
+
+    return array_merge($page['props'], $partial);
+}
