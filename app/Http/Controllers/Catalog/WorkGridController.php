@@ -22,12 +22,14 @@ use App\Services\Catalog\AttributeAccessPolicy;
 use App\Services\Catalog\AttributeValueFormatter;
 use App\Services\Catalog\EcommercePush;
 use App\Services\Catalog\LocaleFallback;
+use App\Services\Catalog\WorkGridColumnQuery;
 use App\Services\Catalog\WorkGridListings;
 use App\Services\Catalog\WorkGridPermissionLog;
 use App\Services\Catalog\WorkGridService;
 use App\Services\Marketplace\Listings\MarketplaceListingFetcherResolver;
 use App\Services\Marketplace\Listings\PushProblemTranslator;
 use App\Services\SessionInvalidator;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -64,7 +66,7 @@ class WorkGridController extends Controller
 
     private const PLATFORMS = ['lazada', 'shopee', 'tiktok', 'woocommerce'];
 
-    public function __construct(private WorkGridService $grids, private AttributeAccessPolicy $access, private WorkGridListings $listings) {}
+    public function __construct(private WorkGridService $grids, private AttributeAccessPolicy $access, private WorkGridListings $listings, private WorkGridColumnQuery $columnQuery) {}
 
     public function index(Request $request): Response
     {
@@ -88,7 +90,10 @@ class WorkGridController extends Controller
             'current' => null,
             'rows' => null,
             'counts' => null,
-            'filters' => ['search' => $search, 'status' => $status, 'per_page' => $perPage, 'platform' => $platform ?? 'all', 'shop' => $shopId],
+            // columns / sort / dir: the column header filters and sorting (WorkGridColumnQuery), set below
+            'filters' => ['search' => $search, 'status' => $status, 'per_page' => $perPage, 'platform' => $platform ?? 'all', 'shop' => $shopId, 'columns' => (object) [], 'sort' => null, 'dir' => 'asc'],
+            // the options of the shown select / multiselect columns, for their header filters
+            'filterOptions' => (object) [],
             // E-Commerce grid: rows per platform (searched, any status)
             'platformCounts' => null,
             // E-Commerce grid: the shops with rows on the platform picked (searched, any status)
@@ -130,28 +135,49 @@ class WorkGridController extends Controller
             $shownSet = array_flip($shownIds);
             $shownColumns = $visible->filter(fn (Attribute $a) => isset($shownSet[$a->id]))->values();
 
+            // column header filters and sorting: the grid's own columns, and the attribute columns shown
+            $filterable = $shownColumns->keyBy('id');
+            $attrKeys = $filterable->keys()->map(fn ($id) => "attr_{$id}")->all();
+            $fixedFilters = $current->is_ecommerce ? $this->listingFilters() : $this->productFilters();
+            $columnFilters = WorkGridColumnQuery::requested($request->input('f'), [...array_keys($fixedFilters), ...$attrKeys]);
+            $narrow = $columnFilters === [] ? null
+                : fn ($q) => $this->columnQuery->filter($q, $columnFilters, $filterable, $current->is_ecommerce ? 'l.product_id' : 'p.id', $fixedFilters);
+            $sortKey = is_string($request->input('sort')) ? $request->input('sort') : null;
+            $sortDir = $request->input('dir') === 'desc' ? 'desc' : 'asc';
+            // sorted by a column: the rows as `r`, ordered by it, then the grid's own order
+            $sorted = function ($query, array $then) use ($sortKey, $sortDir, $filterable, $current, &$sortApplied) {
+                $productId = $current->is_ecommerce ? 'r.product_id' : 'r.id';
+                $sortApplied = $sortKey !== null && $this->sortBy($query, $sortKey, $sortDir, $filterable, $productId, $current->is_ecommerce);
+                foreach ($then as $column) {
+                    $query->orderBy($column);
+                }
+
+                return $query;
+            };
+            $sortApplied = false;
+
             if ($current->is_ecommerce) {
                 // every row's worked-out status is done (WorkGridListings::readiness()); what a push needs only for the page's rows
                 $statuses = array_fill_keys($this->listings->completeListingIds($user), ['status' => 'done']);
-                $query = $this->listings->rows($current, $statuses, $search, $platform, $shopId);
+                $query = DB::query()->fromSub($this->listings->rows($current, $statuses, $search, $platform, $shopId, $narrow), 'r')->select('r.*');
                 if ($status !== 'all') {
-                    $query = DB::query()->fromSub($query, 'r')->where('work_status', $status)->select('r.*');
+                    $query->where('work_status', $status);
                 }
-                $page = $query->orderBy('platform')->orderBy('sales_platform_shop_id')->orderBy('item_id')->orderBy('variant_id')
+                $page = $sorted($query, ['r.platform', 'r.sales_platform_shop_id', 'r.item_id', 'r.variant_id', 'r.id'])
                     ->paginate($perPage)->withQueryString();
                 $readiness = $this->listings->readiness($current, collect($page->items())->pluck('id')->map(fn ($id) => (int) $id)->all());
                 $page->setCollection($this->listingPageRows(collect($page->items()), $current, $shownColumns, $readiness, $user));
-                $counts = $this->listings->counts($current, $statuses, $search, $platform, $shopId);
-                $byPlatform = $this->listings->platformCounts($current, $statuses, $search);
+                $counts = $this->listings->counts($current, $statuses, $search, $platform, $shopId, $narrow);
+                $byPlatform = $this->listings->platformCounts($current, $statuses, $search, $narrow);
                 $props['platformCounts'] = collect(self::PLATFORMS)->mapWithKeys(fn ($p) => [$p => $byPlatform[$p] ?? 0])
                     ->put('all', array_sum($byPlatform))->all();
-                $props['shopOptions'] = $this->shopOptions($this->listings->shopCounts($current, $statuses, $search, $platform), $shopId, $user);
+                $props['shopOptions'] = $this->shopOptions($this->listings->shopCounts($current, $statuses, $search, $platform, $narrow), $shopId, $user);
             } else {
-                $query = $this->grids->rows($current, $search);
+                $query = DB::query()->fromSub($this->grids->rows($current, $search, $narrow), 'r')->select('r.*');
                 if ($status !== 'all') {
-                    $query = DB::query()->fromSub($query, 'r')->where('work_status', $status)->select('r.*');
+                    $query->where('work_status', $status);
                 }
-                $page = $query->orderBy('sku')->paginate($perPage)->withQueryString();
+                $page = $sorted($query, ['r.sku', 'r.id'])->paginate($perPage)->withQueryString();
 
                 $pageIds = collect($page->items())->pluck('id')->all();
                 // only the columns the user shows: a grid can have hundreds
@@ -169,8 +195,13 @@ class WorkGridController extends Controller
                     'cells' => (object) ($cells['values'][$row->id] ?? []),
                     ...$history($row),
                 ]));
-                $counts = $this->grids->counts($current, $search);
+                $counts = $this->grids->counts($current, $search, $narrow);
             }
+
+            $props['filters']['columns'] = (object) $columnFilters;
+            $props['filters']['sort'] = $sortApplied ? $sortKey : null;
+            $props['filters']['dir'] = $sortDir;
+            $props['filterOptions'] = (object) $this->columnQuery->options($shownColumns);
 
             $props['current'] = [
                 'id' => $current->id,
@@ -183,6 +214,9 @@ class WorkGridController extends Controller
                     'code' => $a->code,
                     'name' => $a->name ?: $a->code,
                     'type' => $a->type,
+                    // its header filter: text / option / boolean / presence (WorkGridColumnQuery), and whether it sorts
+                    'filter' => WorkGridColumnQuery::filterType($a),
+                    'sortable' => WorkGridColumnQuery::sortable($a),
                     // for editing in the grid: fill an empty value / change a filled one
                     'can_add' => $fieldAccess[$a->id]['add'] && $editable->has($a->id),
                     'can_edit' => $fieldAccess[$a->id]['edit'] && $editable->has($a->id),
@@ -468,6 +502,90 @@ class WorkGridController extends Controller
         }
 
         return back();
+    }
+
+    /**
+     * The product grid's own columns' header filters, on `products as p`.
+     *
+     * @return array<string, \Closure(Builder, string): void>
+     */
+    private function productFilters(): array
+    {
+        $like = fn (string $v) => '%'.WorkGridColumnQuery::escapeLike($v).'%';
+
+        return [
+            'sku' => fn ($q, $v) => $q->where('p.sku', 'ilike', $like($v)),
+            'name' => fn ($q, $v) => $q->whereExists(fn ($e) => $this->nameValues($e, 'p.id')->where('pv.value', 'ilike', $like($v))),
+            'created_at' => fn ($q, $v) => WorkGridColumnQuery::whereDateRange($q, 'p.created_at', $v),
+        ];
+    }
+
+    /**
+     * The E-Commerce grid's own columns' header filters, on `marketplace_listings as l` / `products as p`.
+     *
+     * @return array<string, \Closure(Builder, string): void>
+     */
+    private function listingFilters(): array
+    {
+        $like = fn (string $v) => '%'.WorkGridColumnQuery::escapeLike($v).'%';
+
+        return [
+            // a bundle's SKU column lists its products
+            'sku' => fn ($q, $v) => $q->where(fn ($w) => $w->where('p.sku', 'ilike', $like($v))
+                ->orWhereExists(fn ($e) => $e->from('marketplace_listing_components as c')
+                    ->join('products as cp', 'cp.id', '=', 'c.product_id')
+                    ->whereColumn('c.marketplace_listing_id', 'l.id')
+                    ->where('cp.sku', 'ilike', $like($v)))),
+            // the PIM product's name, else the listing's
+            'name' => fn ($q, $v) => $q->where(fn ($w) => $w->where('l.name', 'ilike', $like($v))
+                ->orWhereExists(fn ($e) => $this->nameValues($e, 'l.product_id')->where('pv.value', 'ilike', $like($v)))),
+            'item_id' => fn ($q, $v) => $q->where('l.item_id', 'ilike', $like($v)),
+            'variant_id' => fn ($q, $v) => $q->where('l.variant_id', 'ilike', $like($v)),
+            'listing_status' => fn ($q, $v) => in_array($v, ['active', 'inactive'], true) ? $q->where('l.is_active', $v === 'active') : null,
+        ];
+    }
+
+    /** the product's names (pname), any language */
+    private function nameValues($query, string $productId)
+    {
+        return $query->from('product_values as pv')
+            ->whereColumn('pv.product_id', $productId)
+            ->where('pv.attribute_id', Attribute::idForCode('pname') ?? 0)
+            ->whereNull('pv.channel_id');
+    }
+
+    /**
+     * Orders the grid's rows (`r`) by a column header's sort: the grid's own columns, the product
+     * name (pname, as the cells show it) or an attribute column shown. False: not a sortable key.
+     *
+     * @param  Collection<int, Attribute>  $attributes  the attribute columns shown, by id
+     */
+    private function sortBy($query, string $key, string $dir, Collection $attributes, string $productId, bool $ecommerce): bool
+    {
+        if ($key === 'name') {
+            $name = Attribute::where('code', 'pname')->first();
+
+            return $name !== null && $this->columnQuery->sort($query, "attr_{$name->id}", $dir, collect([$name->id => $name]), $productId, []);
+        }
+        $status = "case r.work_status when 'not_started' then 0 when 'in_progress' then 1 else 2 end";
+        $fixed = $ecommerce
+            ? [
+                'sku' => 'r.sku',
+                'item_id' => 'r.item_id',
+                'variant_id' => 'r.variant_id',
+                'platform' => 'r.platform',
+                'shop' => '(select s.name from sales_platform_shops as s where s.id = r.sales_platform_shop_id)',
+                'listing_status' => 'r.is_active',
+                'work_status' => $status,
+            ]
+            : [
+                'sku' => 'r.sku',
+                'work_status' => $status,
+                'progress' => 'r.filled',
+                'created_at' => 'r.created_at',
+            ];
+
+        return $this->columnQuery->sort($query, $key, $dir, $attributes, $productId, $fixed);
     }
 
     /**

@@ -23,6 +23,7 @@ import {
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { ColumnHeaderFilter, type SmartTableColumnFilter } from './column-header-filter';
 import { ExportAsDialog, type ExportFormat } from './export-as-dialog';
 import styles from './list-report.module.css';
 import { ColumnWidthModeButtons, useTableColumnWidths } from './table-column-widths';
@@ -43,9 +44,20 @@ export interface SmartTableColumn<Row> extends FioriResponsiveColumn<Row> {
      * version of a multi-line `render`; defaults to `render`
      */
     renderGrid?: (row: Row) => ReactNode;
+    /**
+     * a filter in the grid table's column header menu (ColumnHeaderFilter); the page applies it —
+     * the table filters nothing itself. The responsive table has no header menu.
+     */
+    filter?: SmartTableColumnFilter;
 }
 
-export type { ExportFormat as SmartTableExportFormat };
+export type { SmartTableColumnFilter, ExportFormat as SmartTableExportFormat };
+
+/** the header menu's filter: the column definition carries the SmartTable column's `filter` */
+function GridHeaderFilter({ column }: { column: object }) {
+    const { smartFilter, headerLabel } = column as unknown as { smartFilter?: SmartTableColumnFilter; headerLabel?: string };
+    return smartFilter ? <ColumnHeaderFilter filter={smartFilter} label={headerLabel ?? ''} /> : null;
+}
 
 /** the table's Export button (SmartTable: Export / Export As…) */
 export interface SmartTableExport {
@@ -100,6 +112,11 @@ export interface SmartTableProps<Row> {
     onGo?: () => void;
     /** grid row height in px; @default 48 */
     rowHeight?: number;
+    /**
+     * filling the screen in the grid, the rows grow a little (up to a quarter) so they reach the
+     * card's bottom, instead of leaving the part of a row that doesn't fit empty. @default false
+     */
+    stretchRows?: boolean;
     /**
      * the card fills the screen below its top and the rows scroll inside it (so the
      * horizontal scrollbar is always in view and the DynamicPage header doesn't snap
@@ -214,6 +231,7 @@ export function SmartTable<Row>({
     stale = false,
     onGo,
     rowHeight = 48,
+    stretchRows = false,
     fill = true,
     minHeight = 420,
     defaultType,
@@ -286,6 +304,8 @@ export function SmartTable<Row>({
     const tableAreaRef = useRef<HTMLDivElement>(null);
     const [fillHeight, setFillHeight] = useState<number | null>(null);
     const [gridRows, setGridRows] = useState(10);
+    // stretchRows: the row height that fills the space the rows have (the header row keeps rowHeight)
+    const [gridRowHeight, setGridRowHeight] = useState(rowHeight);
     const gridFill = fill && tableType === 'grid';
     const measure = useCallback(() => {
         const card = fillRef.current;
@@ -296,9 +316,12 @@ export function SmartTable<Row>({
         if (area) {
             // title bar, toolbar, footer and borders — everything in the card but the table
             const chrome = card.offsetHeight - area.offsetHeight;
-            setGridRows(Math.max(3, Math.floor((height - chrome - rowHeight - GRID_SCROLLBAR_RESERVE) / rowHeight)));
+            const space = height - chrome - rowHeight - GRID_SCROLLBAR_RESERVE;
+            const rows = Math.max(3, Math.floor(space / rowHeight));
+            setGridRows(rows);
+            setGridRowHeight(stretchRows ? Math.max(rowHeight, Math.min(Math.floor(rowHeight * 1.25), Math.floor(space / rows))) : rowHeight);
         }
-    }, [fill, minHeight, rowHeight]);
+    }, [fill, minHeight, rowHeight, stretchRows]);
     useLayoutEffect(() => {
         if (!fill) return;
         measure();
@@ -348,6 +371,9 @@ export function SmartTable<Row>({
     }, []);
     const sortedColumn = visibleColumns.find((c) => c.sort?.active);
     const sortBy = sortedColumn?.sort ? [{ id: sortedColumn.key, desc: sortedColumn.sort.direction === 'desc' }] : [];
+    // the filters that apply: the header shows a filter icon on their columns
+    const gridFilters = visibleColumns.filter((c) => c.filter?.value).map((c) => ({ id: c.key, value: c.filter?.value }));
+    const anyFilter = visibleColumns.some((c) => c.filter);
     const gridColumns: AnalyticalTableColumnDefinition[] = useMemo(
         () =>
             visibleColumns.map((c) => {
@@ -380,6 +406,9 @@ export function SmartTable<Row>({
                     hAlign: c.align === 'right' ? 'End' : c.align === 'center' ? 'Center' : 'Begin',
                     vAlign: 'Middle',
                     disableSortBy: !c.sort,
+                    disableFilters: !c.filter,
+                    Filter: c.filter ? GridHeaderFilter : undefined,
+                    smartFilter: c.filter,
                     disableResizing: c.key === 'actions' || c.resizable === false,
                     // double-click the resizer: fit the column to its content
                     autoResizable: c.key !== 'actions' && c.resizable !== false,
@@ -564,10 +593,11 @@ export function SmartTable<Row>({
                         // table to its rows and leave a blank strip under the card — pad with empty
                         // rows down to the bottom of the screen (AutoWithEmptyRows look)
                         minRows={fill ? gridRows : undefined}
-                        rowHeight={rowHeight}
+                        rowHeight={gridFill ? gridRowHeight : rowHeight}
+                        headerRowHeight={rowHeight}
                         scaleWidthMode={widthModes ? columnWidths.gridTableProps.scaleWidthMode : 'Smart'}
                         sortable
-                        filterable={false}
+                        filterable={anyFilter}
                         groupable={false}
                         selectionMode={onSelectionChange ? 'Multiple' : 'None'}
                         selectionBehavior="RowSelector"
@@ -585,14 +615,21 @@ export function SmartTable<Row>({
                                 : undefined
                         }
                         onRowClick={onRowClick ? (e) => onRowClick(e.detail.row.original as Row) : undefined}
-                        onSort={(e) => byKey.get(String(e.detail.column.id))?.sort?.onSort()}
+                        onSort={(e) => {
+                            const sort = byKey.get(String(e.detail.column.id))?.sort;
+                            if (sort?.onSortDirection) sort.onSortDirection(e.detail.sortDirection as 'asc' | 'desc' | 'clear');
+                            else sort?.onSort();
+                        }}
                         reactTableOptions={{
                             getRowId: (row: Row) => String(getRowKey(row)),
                             manualSortBy: true,
+                            // the page filters (the server) — the table only shows which columns are
+                            manualFilters: true,
+                            autoResetFilters: false,
                             autoResetSelectedRows: false,
                             autoResetSortBy: false,
                             // the server sorts — the header shows what the page says it sorted by
-                            useControlledState: (state: Record<string, unknown>) => ({ ...state, sortBy }),
+                            useControlledState: (state: Record<string, unknown>) => ({ ...state, sortBy, filters: gridFilters }),
                         }}
                         withRowHighlight={Boolean(rowHighlight)}
                         highlightField={rowHighlight ? (row) => rowHighlight(row as Row) : undefined}

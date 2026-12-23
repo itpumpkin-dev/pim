@@ -1354,7 +1354,13 @@
         "histSystem": "系统",
         "ecomTableNote": "E-Commerce 表：需要 Can edit 或以上（并具有平台推送权限）才能“推送更新”和“创建商品”——View only 只能看表，不能推送",
         "ecomRecordsNote": "对 E-Commerce 表无效——其行是店铺商品，不能在表中添加/删除；“创建商品”使用平台推送权限",
-        "ecomFieldsNote": "在 E-Commerce 表中只有“查看”生效（显示/隐藏列）——表中不能编辑，请在商品页按其权限编辑"
+        "ecomFieldsNote": "在 E-Commerce 表中只有“查看”生效（显示/隐藏列）——表中不能编辑，请在商品页按其权限编辑",
+        "clearHeaderFilters": "清除列筛选 ({{count}})",
+        "clearHeaderFiltersHelp": "清除所有从列标题设置的筛选",
+        "listingActive": "在售 (active)",
+        "listingInactive": "未在售 (inactive)",
+        "clearAll": "清除",
+        "clearAllHelp": "清除搜索、状态、平台、店铺、列筛选和排序"
     },
     "familyBindings": {
         "title": "按产品组绑定属性族",

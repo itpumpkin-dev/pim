@@ -422,9 +422,10 @@ class WorkGridService
 
     /**
      * The grid's products (not deleted ones) with their status in `work_status` and the number
-     * of filled columns in `filled`, narrowed by $search (SKU or product name).
+     * of filled columns in `filled`, narrowed by $search (SKU or product name) and $narrow (the
+     * column header filters, WorkGridColumnQuery — on `products as p`).
      */
-    public function rows(WorkGridView $view, string $search = ''): Builder
+    public function rows(WorkGridView $view, string $search = '', ?\Closure $narrow = null): Builder
     {
         // a column whose attribute was deleted since doesn't count, or nothing could reach done
         $columnIds = Attribute::whereIn('id', $view->columnIds())->pluck('id')->all();
@@ -461,14 +462,17 @@ class WorkGridService
                     ->where('a.code', 'pname')
                     ->where('pv.value', 'ilike', $like)));
         }
+        if ($narrow) {
+            $narrow($query);
+        }
 
         return $query;
     }
 
     /** @return array{all: int, not_started: int, in_progress: int, done: int} */
-    public function counts(WorkGridView $view, string $search = ''): array
+    public function counts(WorkGridView $view, string $search = '', ?\Closure $narrow = null): array
     {
-        $byStatus = DB::query()->fromSub($this->rows($view, $search), 'r')
+        $byStatus = DB::query()->fromSub($this->rows($view, $search, $narrow), 'r')
             ->select('work_status', DB::raw('count(*) as n'))
             ->groupBy('work_status')
             ->pluck('n', 'work_status');

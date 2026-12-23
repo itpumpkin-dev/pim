@@ -103,8 +103,9 @@ class WorkGridListings
      * @param  array<int, array{status: string}>  $readiness  by listing id
      * @param  string|null  $platform  lazada / shopee / tiktok / woocommerce; null: all
      * @param  int|null  $shopId  a sales_platform_shops.id; null: all
+     * @param  \Closure|null  $narrow  the column header filters (WorkGridColumnQuery) — on `marketplace_listings as l` / `products as p`
      */
-    public function rows(WorkGridView $view, array $readiness, string $search = '', ?string $platform = null, ?int $shopId = null): Builder
+    public function rows(WorkGridView $view, array $readiness, string $search = '', ?string $platform = null, ?int $shopId = null, ?\Closure $narrow = null): Builder
     {
         $ids = array_keys($readiness);
         // the worked-out statuses, joined in as a two-column list
@@ -143,6 +144,9 @@ class WorkGridListings
                     ->where('a.code', 'pname')
                     ->where('pv.value', 'ilike', $like)));
         }
+        if ($narrow) {
+            $narrow($query);
+        }
 
         return $query;
     }
@@ -151,9 +155,9 @@ class WorkGridListings
      * @param  array<int, array{status: string}>  $readiness  by listing id
      * @return array{all: int, not_started: int, in_progress: int, done: int}
      */
-    public function counts(WorkGridView $view, array $readiness, string $search = '', ?string $platform = null, ?int $shopId = null): array
+    public function counts(WorkGridView $view, array $readiness, string $search = '', ?string $platform = null, ?int $shopId = null, ?\Closure $narrow = null): array
     {
-        $byStatus = DB::query()->fromSub($this->rows($view, $readiness, $search, $platform, $shopId), 'r')
+        $byStatus = DB::query()->fromSub($this->rows($view, $readiness, $search, $platform, $shopId, $narrow), 'r')
             ->select('work_status', DB::raw('count(*) as n'))
             ->groupBy('work_status')
             ->pluck('n', 'work_status');
@@ -172,9 +176,9 @@ class WorkGridListings
      * @param  array<int, array{status: string}>  $readiness  by listing id
      * @return array<string, int>
      */
-    public function platformCounts(WorkGridView $view, array $readiness, string $search = ''): array
+    public function platformCounts(WorkGridView $view, array $readiness, string $search = '', ?\Closure $narrow = null): array
     {
-        return DB::query()->fromSub($this->rows($view, $readiness, $search), 'r')
+        return DB::query()->fromSub($this->rows($view, $readiness, $search, null, null, $narrow), 'r')
             ->select('platform', DB::raw('count(*) as n'))
             ->groupBy('platform')
             ->pluck('n', 'platform')
@@ -188,9 +192,9 @@ class WorkGridListings
      * @param  array<int, array{status: string}>  $readiness  by listing id
      * @return array<int, int> shop id => rows
      */
-    public function shopCounts(WorkGridView $view, array $readiness, string $search = '', ?string $platform = null): array
+    public function shopCounts(WorkGridView $view, array $readiness, string $search = '', ?string $platform = null, ?\Closure $narrow = null): array
     {
-        return DB::query()->fromSub($this->rows($view, $readiness, $search, $platform), 'r')
+        return DB::query()->fromSub($this->rows($view, $readiness, $search, $platform, null, $narrow), 'r')
             ->select('sales_platform_shop_id', DB::raw('count(*) as n'))
             ->groupBy('sales_platform_shop_id')
             ->pluck('n', 'sales_platform_shop_id')

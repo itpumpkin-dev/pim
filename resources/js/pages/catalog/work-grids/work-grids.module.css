@@ -1,4 +1,24 @@
 /* the grid tabs, Lark Base style: compact, icon + name on one line, separators between */
+/* the grid tabs and the search, one line */
+.tabsBar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.tabsBar > .tabs {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.tabsSearch {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    width: min(24rem, 100%);
+}
+
 .tabs {
     display: flex;
     align-items: center;

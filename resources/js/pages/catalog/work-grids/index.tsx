@@ -1,5 +1,6 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { type FioriColumnSort } from '@/components/fiori-responsive-table';
+import { SmartTable, type SmartTableColumn, type SmartTableColumnFilter } from '@/components/list-report/smart-table';
 import AppLayout from '@/layouts/app-layout';
 import { formatDateTime } from '@/lib/format';
 import { type BreadcrumbItem } from '@/types';
@@ -7,11 +8,14 @@ import { Head, Link, router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/action-settings.js';
 import '@ui5/webcomponents-icons/dist/add.js';
 import '@ui5/webcomponents-icons/dist/cart.js';
+import '@ui5/webcomponents-icons/dist/clear-filter.js';
 import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/document.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/filter.js';
+import '@ui5/webcomponents-icons/dist/hint.js';
 import '@ui5/webcomponents-icons/dist/locked.js';
+import '@ui5/webcomponents-icons/dist/search.js';
 import '@ui5/webcomponents-icons/dist/table-view.js';
 import '@ui5/webcomponents-icons/dist/upload-to-cloud.js';
 import {
@@ -37,7 +41,7 @@ import { useTranslation } from 'react-i18next';
 
 import { ListingMappingDialog, type MappingListing } from '../marketplace/listing-mapping-dialog';
 import { PlatformBadge, type Platform } from '../marketplace/listing-sync-ui';
-import { MasterListPage, MasterListToolbar, MasterPagination, masterStyles, StrongText } from '../master-crud';
+import { MasterListPage, MasterPagination, masterStyles, StrongText } from '../master-crud';
 import { AdvancedPermissionsDialog } from './advanced-permissions-dialog';
 import { ColumnFilterDialog } from './column-filter-dialog';
 import { CreateListingDialog, NewDraftsDialog } from './create-listing';
@@ -68,6 +72,9 @@ interface Column {
     code: string;
     name: string;
     type: string;
+    /** its header filter (WorkGridColumnQuery::filterType) and whether it sorts */
+    filter: 'text' | 'option' | 'boolean' | 'presence';
+    sortable: boolean;
     can_add: boolean;
     can_edit: boolean;
 }
@@ -126,7 +133,19 @@ interface Props {
     } | null;
     rows: { data: Row[]; total: number; current_page: number; last_page: number } | null;
     counts: Record<StatusFilter, number> | null;
-    filters: { search: string; status: StatusFilter; per_page: number; platform: PlatformFilter; shop: number | null };
+    filters: {
+        search: string;
+        status: StatusFilter;
+        per_page: number;
+        platform: PlatformFilter;
+        shop: number | null;
+        /** the column header filters that apply (f[key]=value) and the header sort */
+        columns: Record<string, string>;
+        sort: string | null;
+        dir: 'asc' | 'desc';
+    };
+    /** the options of the shown select / multiselect columns, by attribute id */
+    filterOptions: Record<string, { value: string; label: string }[]>;
     /** E-Commerce grid: rows on each platform (searched, any status) */
     platformCounts: Record<PlatformFilter, number> | null;
     /** E-Commerce grid: the shops with rows on the platform picked (searched, any status) */
@@ -168,6 +187,7 @@ export default function WorkGridIndex({
     rows,
     counts,
     filters,
+    filterOptions,
     platformCounts,
     shopOptions,
     can,
@@ -218,7 +238,7 @@ export default function WorkGridIndex({
         if (outcome.queued > 0) reloadRows();
     };
 
-    const load = (params: Record<string, string | number | undefined>) =>
+    const load = (params: Record<string, string | number | Record<string, string> | undefined>) =>
         router.get(
             URL,
             {
@@ -228,10 +248,17 @@ export default function WorkGridIndex({
                 per_page: filters.per_page,
                 platform: filters.platform === 'all' ? undefined : filters.platform,
                 shop: filters.shop ?? undefined,
+                f: filters.columns,
+                sort: filters.sort ?? undefined,
+                dir: filters.sort ? filters.dir : undefined,
                 ...params,
             },
             { preserveState: true, preserveScroll: true },
         );
+    // the column header menus call it from the memoized columns: always the latest
+    const loadRef = useRef(load);
+    loadRef.current = load;
+    const columnFilterCount = Object.keys(filters.columns).length;
 
     const setStatus = (row: Row, status: string) =>
         router.put(`${URL}/${current?.id}/status`, current?.is_ecommerce ? { listing_id: row.id, status } : { product_id: row.id, status }, {
@@ -268,6 +295,31 @@ export default function WorkGridIndex({
     const shownSet = useMemo(() => new Set(shownIds), [shownIds]);
     const columns: SmartTableColumn<Row>[] = useMemo(() => {
         if (!current) return [];
+        // the column header menu: sort (the server, over every row) and filter (f[key])
+        const sortFor = (key: string): FioriColumnSort => ({
+            active: filters.sort === key,
+            direction: filters.dir,
+            onSort: () => loadRef.current({ sort: key, dir: filters.sort === key && filters.dir === 'asc' ? 'desc' : 'asc', page: 1 }),
+            onSortDirection: (direction) =>
+                loadRef.current(direction === 'clear' ? { sort: undefined, dir: undefined, page: 1 } : { sort: key, dir: direction, page: 1 }),
+        });
+        const filterFor = (
+            key: string,
+            type: SmartTableColumnFilter['type'],
+            options?: SmartTableColumnFilter['options'],
+        ): SmartTableColumnFilter => ({
+            type,
+            value: filters.columns[key] ?? null,
+            options,
+            onChange: (value) => {
+                // nothing changed (e.g. back to "contains" with an empty box): no reload
+                if ((value ?? null) === (filters.columns[key] ?? null)) return;
+                const next = { ...filters.columns };
+                if (value) next[key] = value;
+                else delete next[key];
+                loadRef.current({ f: next, page: 1 });
+            },
+        });
         const skuCell = (row: Row) => {
             if (!row.sku) return <span className={masterStyles.dash}>-</span>;
             // E-Commerce: the listing's own page (มาสเตอร์สินค้าออนไลน์), not the PIM product's
@@ -303,19 +355,30 @@ export default function WorkGridIndex({
                     <span className={masterStyles.dash}>-</span>
                 ),
         };
-        const sku: SmartTableColumn<Row> = { key: 'sku', header: t('workGrids.sku'), priority: 'always', width: 150, render: skuCell };
+        const sku: SmartTableColumn<Row> = {
+            key: 'sku',
+            header: t('workGrids.sku'),
+            priority: 'always',
+            width: 150,
+            render: skuCell,
+            sort: sortFor('sku'),
+            filter: filterFor('sku', 'text'),
+        };
         const name: SmartTableColumn<Row> = {
             key: 'name',
             header: t('workGrids.productName'),
             priority: 'high',
             minWidth: 220,
             render: (row) => <StrongText>{row.name ?? '-'}</StrongText>,
+            sort: sortFor('name'),
+            filter: filterFor('name', 'text'),
         };
         const workStatus: SmartTableColumn<Row> = {
             key: 'work_status',
             header: t('workGrids.workStatus'),
             priority: 'always',
             width: 210,
+            sort: sortFor('work_status'),
             // grid rows are one line high: who set the status goes in the tooltip there
             renderGrid: (row) => (
                 <span
@@ -345,6 +408,8 @@ export default function WorkGridIndex({
                     priority: 'low',
                     width: 170,
                     render: (row) => <CellView cell={row.cells[col.id]} />,
+                    sort: col.sortable ? sortFor(`attr_${col.id}`) : undefined,
+                    filter: filterFor(`attr_${col.id}`, col.filter, filterOptions[col.id]),
                 }),
             );
 
@@ -360,6 +425,8 @@ export default function WorkGridIndex({
                     priority: 'high',
                     width: 150,
                     render: (row) => <span className={styles.mono}>{row.item_id || '-'}</span>,
+                    sort: sortFor('item_id'),
+                    filter: filterFor('item_id', 'text'),
                 },
                 {
                     key: 'variant_id',
@@ -368,6 +435,8 @@ export default function WorkGridIndex({
                     width: 160,
                     render: (row) =>
                         row.variant_id ? <span className={styles.mono}>{row.variant_id}</span> : <span className={masterStyles.dash}>-</span>,
+                    sort: sortFor('variant_id'),
+                    filter: filterFor('variant_id', 'text'),
                 },
                 {
                     key: 'platform',
@@ -375,6 +444,8 @@ export default function WorkGridIndex({
                     priority: 'high',
                     width: 120,
                     render: (row) => <PlatformBadge platform={row.platform ?? null} label={row.platform_label ?? null} />,
+                    // filtered by the platform picker above the table
+                    sort: sortFor('platform'),
                 },
                 {
                     key: 'shop',
@@ -382,6 +453,7 @@ export default function WorkGridIndex({
                     priority: 'medium',
                     width: 160,
                     render: (row) => row.shop ?? <span className={masterStyles.dash}>-</span>,
+                    sort: sortFor('shop'),
                 },
                 {
                     // เปิดขาย = เขียว, ไม่ได้ขาย = แดง; the platform's own status word as the text
@@ -389,6 +461,11 @@ export default function WorkGridIndex({
                     header: t('workGrids.listingStatus'),
                     priority: 'high',
                     width: 130,
+                    sort: sortFor('listing_status'),
+                    filter: filterFor('listing_status', 'option', [
+                        { value: 'active', label: t('workGrids.listingActive') },
+                        { value: 'inactive', label: t('workGrids.listingInactive') },
+                    ]),
                     render: (row) => (
                         <ObjectStatus state={row.is_active ? 'Positive' : 'Negative'} showDefaultIcon>
                             {row.listing_status ?? (row.is_active ? 'active' : 'inactive')}
@@ -437,6 +514,7 @@ export default function WorkGridIndex({
                 align: 'right',
                 width: 90,
                 render: (row) => <span className={masterStyles.secondary}>{`${row.filled}/${current.total_columns}`}</span>,
+                sort: sortFor('progress'),
             },
             {
                 key: 'created_by',
@@ -451,6 +529,8 @@ export default function WorkGridIndex({
                 priority: 'low',
                 width: 180,
                 render: (row) => <span className={masterStyles.secondary}>{formatDateTime(row.created_at ?? null)}</span>,
+                sort: sortFor('created_at'),
+                filter: filterFor('created_at', 'date'),
             },
             {
                 key: 'updated_by',
@@ -470,14 +550,32 @@ export default function WorkGridIndex({
         ];
         // setStatus / statusLabel only read current and t
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [current, can.openProduct, can.setStatus, can.manageListing, can.push, t, shownSet, pushJobs]);
+    }, [
+        current,
+        can.openProduct,
+        can.setStatus,
+        can.manageListing,
+        can.push,
+        t,
+        shownSet,
+        pushJobs,
+        filters.columns,
+        filters.sort,
+        filters.dir,
+        filterOptions,
+    ]);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={t('workGrids.title')} />
             <MasterListPage
-                title={t('workGrids.title')}
-                intro={t('workGrids.intro')}
+                // the intro in a tooltip: a line less above the table
+                title={
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem' }}>
+                        {t('workGrids.title')}
+                        <Icon name="hint" showTooltip accessibleName={t('workGrids.intro')} style={{ color: 'var(--sapContent_IconColor)' }} />
+                    </span>
+                }
                 addLabel={t('workGrids.create')}
                 onAdd={can.create ? () => setViewDialog('create') : undefined}
                 actions={
@@ -489,39 +587,66 @@ export default function WorkGridIndex({
                 }
                 before={
                     views.length > 0 ? (
-                        // Lark-style compact tabs: icon + name on one line, a thin bar between them
-                        <div className={styles.tabs} role="tablist" aria-label={t('workGrids.title')}>
-                            {views.map((v) => {
-                                const selected = v.id === current?.id;
-                                return (
-                                    <button
-                                        key={v.id}
-                                        type="button"
-                                        role="tab"
-                                        aria-selected={selected}
-                                        className={`${styles.tab} ${selected ? styles.tabSelected : ''}`}
-                                        onClick={() => !selected && router.get(URL, { view: v.id }, { preserveState: false })}
-                                    >
-                                        <Icon name={v.is_ecommerce ? 'cart' : 'table-view'} className={styles.tabIcon} />
-                                        <span className={styles.tabText}>{v.name}</span>
-                                    </button>
-                                );
-                            })}
+                        // the grid tabs, and the search at their end (no FilterBar header: more rows show)
+                        <div className={styles.tabsBar}>
+                            {/* Lark-style compact tabs: icon + name on one line, a thin bar between them */}
+                            <div className={styles.tabs} role="tablist" aria-label={t('workGrids.title')}>
+                                {views.map((v) => {
+                                    const selected = v.id === current?.id;
+                                    return (
+                                        <button
+                                            key={v.id}
+                                            type="button"
+                                            role="tab"
+                                            aria-selected={selected}
+                                            className={`${styles.tab} ${selected ? styles.tabSelected : ''}`}
+                                            onClick={() => !selected && router.get(URL, { view: v.id }, { preserveState: false })}
+                                        >
+                                            <Icon name={v.is_ecommerce ? 'cart' : 'table-view'} className={styles.tabIcon} />
+                                            <span className={styles.tabText}>{v.name}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            {current && (
+                                <div className={styles.tabsSearch}>
+                                    <Input
+                                        type="Search"
+                                        style={{ width: '100%' }}
+                                        value={search}
+                                        placeholder={t(current.is_ecommerce ? 'workGrids.searchListings' : 'workGrids.search')}
+                                        accessibleName={t(current.is_ecommerce ? 'workGrids.searchListings' : 'workGrids.search')}
+                                        icon={<Icon name="search" />}
+                                        showClearIcon
+                                        onInput={(e) => setSearch(e.target.value ?? '')}
+                                        // Enter, or leaving the field
+                                        onChange={(e) => {
+                                            const next = (e.target.value ?? '').trim();
+                                            if (next !== filters.search) load({ search: next || undefined, page: 1 });
+                                        }}
+                                    />
+                                    <Button
+                                        design="Transparent"
+                                        icon="clear-filter"
+                                        accessibleName={t('workGrids.clearAll')}
+                                        tooltip={t('workGrids.clearAllHelp')}
+                                        onClick={() => {
+                                            setSearch('');
+                                            load({
+                                                search: undefined,
+                                                status: 'all',
+                                                platform: undefined,
+                                                shop: undefined,
+                                                f: undefined,
+                                                sort: undefined,
+                                                dir: undefined,
+                                                page: 1,
+                                            });
+                                        }}
+                                    />
+                                </div>
+                            )}
                         </div>
-                    ) : undefined
-                }
-                filterBar={
-                    current ? (
-                        <MasterListToolbar
-                            search={search}
-                            onSearchChange={setSearch}
-                            searchPlaceholder={t(current.is_ecommerce ? 'workGrids.searchListings' : 'workGrids.search')}
-                            onGo={() => load({ search: search || undefined, page: 1 })}
-                            onClear={() => {
-                                setSearch('');
-                                load({ search: undefined, status: 'all', platform: undefined, shop: undefined, page: 1 });
-                            }}
-                        />
                     ) : undefined
                 }
             >
@@ -561,7 +686,8 @@ export default function WorkGridIndex({
                                 {columnsError}
                             </MessageStrip>
                         )}
-                        {current.total_columns === 0 && (
+                        {/* an E-Commerce grid works without fields (its rows are the bound listings) */}
+                        {current.total_columns === 0 && !current.is_ecommerce && (
                             <Text style={{ display: 'block', marginBottom: '0.5rem', color: 'var(--sapCriticalTextColor)' }}>
                                 {t(can.permissions ? 'workGrids.noColumnsAdvanced' : can.edit ? 'workGrids.noColumnsEdit' : 'workGrids.noColumns')}
                             </Text>
@@ -573,6 +699,8 @@ export default function WorkGridIndex({
                         )}
                         <SmartTable
                             tableId={`work-grid-${current.id}`}
+                            // the rows reach the card's bottom: no empty strip under the last one
+                            stretchRows
                             title={current.name}
                             count={rows.total}
                             columns={columns}
@@ -581,6 +709,31 @@ export default function WorkGridIndex({
                             selectedKeys={canPush ? selected : undefined}
                             onSelectionChange={canPush ? setSelected : undefined}
                             emptyMessage={t(current.is_ecommerce ? 'workGrids.noListings' : 'workGrids.noRows')}
+                            // the pager in the footer: the toolbar keeps to one line, more rows show
+                            footer={
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+                                    <Label>{`แสดง ${rows.data.length.toLocaleString('th-TH')} จาก ${rows.total.toLocaleString('th-TH')} รายการ`}</Label>
+                                    <MasterPagination
+                                        currentPage={rows.current_page}
+                                        lastPage={rows.last_page}
+                                        label={tGrid('pageOf', { lastPage: rows.last_page })}
+                                        onPageChange={(page) => load({ page })}
+                                    >
+                                        <Select
+                                            style={{ width: '5rem' }}
+                                            value={String(filters.per_page)}
+                                            accessibleName={tGrid('perPage')}
+                                            onChange={(e) => load({ page: 1, per_page: Number(e.detail.selectedOption.value) })}
+                                        >
+                                            {[25, 50, 100].map((n) => (
+                                                <Option key={n} value={String(n)}>
+                                                    {n}
+                                                </Option>
+                                            ))}
+                                        </Select>
+                                    </MasterPagination>
+                                </div>
+                            }
                             actions={
                                 <SegmentedButton
                                     accessibleName={t('workGrids.workStatus')}
@@ -621,7 +774,7 @@ export default function WorkGridIndex({
                                     )}
                                     {current.is_ecommerce && platformCounts && (
                                         <Select
-                                            style={{ width: '12rem' }}
+                                            style={{ width: '11rem' }}
                                             accessibleName={t('workGrids.platform')}
                                             value={filters.platform}
                                             onChange={(e) => {
@@ -639,7 +792,7 @@ export default function WorkGridIndex({
                                     )}
                                     {current.is_ecommerce && shopOptions && (
                                         <Select
-                                            style={{ width: '16rem' }}
+                                            style={{ width: '13rem' }}
                                             accessibleName={t('workGrids.shop')}
                                             value={filters.shop ? String(filters.shop) : 'all'}
                                             onChange={(e) => {
@@ -656,6 +809,16 @@ export default function WorkGridIndex({
                                                 </Option>
                                             ))}
                                         </Select>
+                                    )}
+                                    {columnFilterCount > 0 && (
+                                        <Button
+                                            icon="clear-filter"
+                                            design="Attention"
+                                            tooltip={t('workGrids.clearHeaderFiltersHelp')}
+                                            onClick={() => load({ f: undefined, page: 1 })}
+                                        >
+                                            {t('workGrids.clearHeaderFilters', { count: columnFilterCount })}
+                                        </Button>
                                     )}
                                     {current.columns.length > 0 && (
                                         <Button icon="filter" onClick={() => setFilterOpen(true)}>
@@ -688,25 +851,6 @@ export default function WorkGridIndex({
                                             onClick={() => setDeleteOpen(true)}
                                         />
                                     )}
-                                    <MasterPagination
-                                        currentPage={rows.current_page}
-                                        lastPage={rows.last_page}
-                                        label={tGrid('pageOf', { lastPage: rows.last_page })}
-                                        onPageChange={(page) => load({ page })}
-                                    >
-                                        <Select
-                                            style={{ width: '5rem' }}
-                                            value={String(filters.per_page)}
-                                            accessibleName={tGrid('perPage')}
-                                            onChange={(e) => load({ page: 1, per_page: Number(e.detail.selectedOption.value) })}
-                                        >
-                                            {[25, 50, 100].map((n) => (
-                                                <Option key={n} value={String(n)}>
-                                                    {n}
-                                                </Option>
-                                            ))}
-                                        </Select>
-                                    </MasterPagination>
                                 </>
                             }
                         />

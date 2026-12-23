@@ -151,5 +151,17 @@
     "shellMenuDashboardDescription": "Dashboard",
     "shellSecondTitle": "Product Information Management",
     "notifications": "Notifications",
-    "shellStorefrontTitle": "Storefront"
+    "shellStorefrontTitle": "Storefront",
+    "columnFilter": {
+        "empty": "(Empty)",
+        "filled": "(Not empty)",
+        "contains": "Contains…",
+        "containsPlaceholder": "Type, then press Enter",
+        "pick": "Pick…",
+        "any": "All",
+        "yes": "Yes",
+        "no": "No",
+        "from": "From",
+        "to": "To"
+    }
 }

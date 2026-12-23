@@ -119,7 +119,7 @@ it('leaves out the columns the role cannot view', function () {
 
     $this->get('/catalog/work-grids?search=WG-3')->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('current.columns', [['id' => $this->video->id, 'code' => 'wg_video', 'name' => 'wg_video', 'type' => 'text', 'can_add' => false, 'can_edit' => false]])
+            ->where('current.columns', [['id' => $this->video->id, 'code' => 'wg_video', 'name' => 'wg_video', 'type' => 'text', 'filter' => 'text', 'sortable' => true, 'can_add' => false, 'can_edit' => false]])
             ->where('current.hidden_columns', 1)
             ->where('rows.data.0.sku', 'WG-3')
             ->where('rows.data.0.work_status', 'done')
@@ -293,7 +293,7 @@ it('opens the work grids page to a custom role member with no role at all', func
     $this->actingAs($member)->withSession(['permissions_version' => $member->permissions_version]);
     $this->get('/catalog/work-grids')->assertOk()
         ->assertInertia(fn ($page) => $page->where('current.id', $this->grid->id)
-            ->where('current.columns', [['id' => $this->video->id, 'code' => 'wg_video', 'name' => 'wg_video', 'type' => 'text', 'can_add' => true, 'can_edit' => true]])
+            ->where('current.columns', [['id' => $this->video->id, 'code' => 'wg_video', 'name' => 'wg_video', 'type' => 'text', 'filter' => 'text', 'sortable' => true, 'can_add' => true, 'can_edit' => true]])
             ->where('can.openProduct', true)
             ->where('can.setStatus', true));
     $this->get('/catalog/products')->assertOk();

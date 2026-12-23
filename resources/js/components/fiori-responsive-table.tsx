@@ -87,6 +87,11 @@ export interface FioriColumnSort {
     active: boolean;
     direction: 'asc' | 'desc';
     onSort: () => void;
+    /**
+     * the grid table's header menu picks a direction (Sort Ascending / Descending / Clear Sorting);
+     * without it the menu calls `onSort`
+     */
+    onSortDirection?: (direction: 'asc' | 'desc' | 'clear') => void;
 }
 
 const sortIndicator = (sort: FioriColumnSort) => (sort.active ? (sort.direction === 'asc' ? 'Ascending' : 'Descending') : 'None');

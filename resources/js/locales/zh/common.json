@@ -151,5 +151,17 @@
     "shellMenuDashboardDescription": "仪表板",
     "shellSecondTitle": "产品信息管理",
     "notifications": "通知",
-    "shellStorefrontTitle": "店面"
+    "shellStorefrontTitle": "店面",
+    "columnFilter": {
+        "empty": "（空）",
+        "filled": "（非空）",
+        "contains": "包含…",
+        "containsPlaceholder": "输入后按 Enter",
+        "pick": "选择…",
+        "any": "全部",
+        "yes": "是",
+        "no": "否",
+        "from": "开始日期",
+        "to": "结束日期"
+    }
 }

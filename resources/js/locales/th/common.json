@@ -151,5 +151,17 @@
     "shellMenuDashboardDescription": "แดชบอร์ด",
     "shellSecondTitle": "ระบบจัดการข้อมูลสินค้า",
     "notifications": "การแจ้งเตือน",
-    "shellStorefrontTitle": "หน้าร้านสินค้า"
+    "shellStorefrontTitle": "หน้าร้านสินค้า",
+    "columnFilter": {
+        "empty": "(ว่าง)",
+        "filled": "(ไม่ว่าง)",
+        "contains": "มีคำว่า…",
+        "containsPlaceholder": "พิมพ์แล้วกด Enter",
+        "pick": "เลือก…",
+        "any": "ทั้งหมด",
+        "yes": "ใช่",
+        "no": "ไม่ใช่",
+        "from": "ตั้งแต่วันที่",
+        "to": "ถึงวันที่"
+    }
 }
