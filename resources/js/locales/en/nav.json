@@ -72,6 +72,8 @@
     "productCategoryMapping": "Product Category Mapping",
     "marketplaceProductMaster": "Marketplace Product Master",
     "marketplaceListingSearch": "Marketplace Listing Search",
+    "marketplaceCategoryBinding": "Category Binding",
+    "marketplaceAttributeBinding": "Attribute Binding",
     "expandAll": "Expand all",
     "collapseAll": "Collapse all",
     "pushHistory": "Product Push History",

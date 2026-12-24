@@ -5,6 +5,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/chain-link.js';
 import '@ui5/webcomponents-icons/dist/connected.js';
 import '@ui5/webcomponents-icons/dist/history.js';
+import '@ui5/webcomponents-icons/dist/list.js';
 import '@ui5/webcomponents-icons/dist/product.js';
 import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/synchronize.js';
@@ -63,6 +64,20 @@ export default function MarketplaceHub() {
             subtitle: EVERY_SHOP,
             description:
                 'รายการผูกข้อมูลสินค้า — listing ของทุกร้านกับสิ่งที่ผูกกับ PIM (รหัสสินค้า หมวดหมู่ แบรนด์) ค้นหาด้วยเลขสินค้า และฉบับร่างสินค้า',
+        },
+        {
+            url: '/catalog/marketplace/category-binding',
+            icon: 'tree',
+            name: tNav('marketplaceCategoryBinding'),
+            subtitle: 'Lazada · Shopee · TikTok · WooCommerce',
+            description: 'กลุ่มสินค้าของ PIM กับหมวดหมู่ที่ใช้บนแต่ละมาร์เกตเพลส — แมพแล้ว / ยังไม่แมพ และแมพหมวดหมู่ของแต่ละแพลตฟอร์ม',
+        },
+        {
+            url: '/catalog/marketplace/attribute-binding',
+            icon: 'list',
+            name: tNav('marketplaceAttributeBinding'),
+            subtitle: 'Lazada · Shopee · TikTok · WooCommerce',
+            description: 'แอตทริบิวต์ของแต่ละมาร์เกตเพลส ตามหมวดหมู่ที่ผูกไว้ กับแอตทริบิวต์ PIM ที่ส่งค่าไป — แมพแล้ว / ยังไม่แมพ',
         },
         {
             url: '/catalog/marketplace/listing-sync',

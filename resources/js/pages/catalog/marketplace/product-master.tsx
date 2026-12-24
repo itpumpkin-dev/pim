@@ -14,6 +14,7 @@ import '@ui5/webcomponents-icons/dist/detail-view.js';
 import '@ui5/webcomponents-icons/dist/excel-attachment.js';
 import '@ui5/webcomponents-icons/dist/list.js';
 import '@ui5/webcomponents-icons/dist/product.js';
+import '@ui5/webcomponents-icons/dist/search.js';
 import '@ui5/webcomponents-icons/dist/source-code.js';
 import '@ui5/webcomponents-icons/dist/status-positive.js';
 import '@ui5/webcomponents-icons/dist/table-view.js';
@@ -52,6 +53,7 @@ import lr from '@/components/list-report/list-report.module.css';
 import { ColumnWidthModeButtons, useTableColumnWidths } from '@/components/list-report/table-column-widths';
 import { TableSettingsDialog, type TableColumnPrefs } from '@/components/list-report/table-settings-dialog';
 import { ListingRawJsonDialog } from './listing-raw-json-dialog';
+import { LISTING_BINDINGS_URL } from './listing-sync-ui';
 import { Pager } from './marketplace-ui';
 import styles from './marketplace.module.css';
 import pm from './product-master.module.css';
@@ -799,6 +801,13 @@ export default function ProductMaster({ platforms, shops, rows, stats, filters, 
                         snappedSubheading={<Label>{snappedSummary}</Label>}
                         actionsBar={
                             <Toolbar design="Transparent">
+                                {/* ค้นหารายการสินค้า (listing-search): the binding list, the search of one product number, the drafts */}
+                                <ToolbarButton
+                                    design="Transparent"
+                                    icon="search"
+                                    text={tNav('marketplaceListingSearch')}
+                                    onClick={() => router.visit(LISTING_BINDINGS_URL)}
+                                />
                                 {selectedIds.length > 0 && (
                                     <>
                                         <ToolbarButton

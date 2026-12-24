@@ -46,6 +46,8 @@
     "marketplaceConnect": "ລາຍການການເຊື່ອມຕໍ່",
     "marketplaceProductMaster": "Marketplace Product Master",
     "marketplaceListingSearch": "ຄົ້ນຫາລາຍການສິນຄ້າມາເກັດເພລສ",
+    "marketplaceCategoryBinding": "ຜູກໝວດໝູ່ສິນຄ້າ",
+    "marketplaceAttributeBinding": "ຜູກແອັດທຣິບິວສິນຄ້າ",
     "expandAll": "ຂະຫຍາຍທັງໝົດ",
     "collapseAll": "ຫຍໍ້ທັງໝົດ",
     "pushHistory": "ປະຫວັດການແບ່ງປັນສິນຄ້າ",

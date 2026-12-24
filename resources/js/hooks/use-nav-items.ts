@@ -174,32 +174,41 @@ export function useMainNavItems(): NavItem[] {
                     {
                         // มาร์เก็ตเพลส — กลุ่มของตัวเอง (เดิมเป็นเมนูเดียวใต้มาสเตอร์ พาไปหน้ารวม /catalog/marketplace)
                         // หน้ารวม (/catalog/marketplace) / hub ต่อ platform ไม่มีเมนูของตัวเอง — ไฮไลต์
-                        // "ค้นหารายการสินค้ามาร์เกตเพลส" ผ่าน matchUrls (prefix ที่สั้นที่สุด เมนูอื่นที่ยาวกว่าชนะเสมอ)
+                        // "รายการสินค้า" (product master) ผ่าน matchUrls (prefix ที่สั้นที่สุด เมนูอื่นที่ยาวกว่าชนะเสมอ)
                         title: t('marketplace'),
                         icon: 'retail-store',
                         items: [
                             {
-                                // "Marketplace Product Master" — every shop's listings, read-only (MarketplaceProductMasterController)
+                                // "Marketplace Product Master" — every shop's listings, read-only (MarketplaceProductMasterController).
+                                // ค้นหารายการสินค้า (listing-search: the binding list, the search of one product number
+                                // and the drafts) has no menu item of its own — a button of this page opens it, so it
+                                // highlights this item; so do the จับคู่สินค้า (product-matching) and จับคู่หมวดหมู่สินค้า
+                                // (product-mapping) pages and the per-platform pages they open
                                 title: t('marketplaceProductMaster'),
                                 url: '/catalog/marketplace/product-master',
                                 permission: 'marketplace.list_marketplace',
-                            },
-                            {
-                                // รายการผูกข้อมูลสินค้า (every listing with what is bound to it), the search of one
-                                // product number and the drafts (MarketplaceListingSearchController). The จับคู่สินค้า
-                                // (product-matching) and จับคู่หมวดหมู่สินค้า (product-mapping) pages have no menu item
-                                // any more — the binding is done here; they and the per-platform pages they open
-                                // highlight this item
-                                title: t('marketplaceListingSearch'),
-                                url: '/catalog/marketplace/listing-search',
-                                permission: 'marketplace.list_marketplace',
                                 matchUrls: [
                                     '/catalog/marketplace',
+                                    '/catalog/marketplace/listing-search',
                                     ...['shopee', 'lazada', 'tiktok', 'woocommerce'].flatMap((platform) => [
                                         `/catalog/marketplace/${platform}/products`,
                                         `/catalog/categories/${platform}-mapping`,
                                     ]),
                                 ],
+                            },
+                            {
+                                // ผูกหมวดหมู่สินค้า: every PIM product group with its category on each marketplace
+                                // (MarketplaceCategoryBindingController)
+                                title: t('marketplaceCategoryBinding'),
+                                url: '/catalog/marketplace/category-binding',
+                                permission: 'marketplace.list_marketplace',
+                            },
+                            {
+                                // ผูกแอตทริบิวต์สินค้า: every PIM attribute with what it feeds on each marketplace
+                                // (MarketplaceAttributeBindingController)
+                                title: t('marketplaceAttributeBinding'),
+                                url: '/catalog/marketplace/attribute-binding',
+                                permission: 'marketplace.list_marketplace',
                             },
                             {
                                 // the shops' sync state and the sync history (/listing-sync/history, matched by

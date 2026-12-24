@@ -72,6 +72,8 @@
     "productCategoryMapping": "商品类目映射",
     "marketplaceProductMaster": "市场产品主数据",
     "marketplaceListingSearch": "市场商品搜索",
+    "marketplaceCategoryBinding": "类目绑定",
+    "marketplaceAttributeBinding": "属性绑定",
     "expandAll": "全部展开",
     "collapseAll": "全部折叠",
     "pushHistory": "商品推送历史",

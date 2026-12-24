@@ -19,7 +19,9 @@ use App\Http\Controllers\Catalog\LazadaAttributeMappingController;
 use App\Http\Controllers\Catalog\LazadaConnectionController;
 use App\Http\Controllers\Catalog\LazadaMasterProductsController;
 use App\Http\Controllers\Catalog\ListingImportController;
+use App\Http\Controllers\Catalog\MarketplaceAttributeBindingController;
 use App\Http\Controllers\Catalog\MarketplaceAttributeMappingController;
+use App\Http\Controllers\Catalog\MarketplaceCategoryBindingController;
 use App\Http\Controllers\Catalog\MarketplaceExportController;
 use App\Http\Controllers\Catalog\MarketplaceListingAttributeController;
 use App\Http\Controllers\Catalog\MarketplaceListingMappingController;
@@ -265,6 +267,25 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     Route::get('marketplace/listing-sync', [MarketplaceListingSyncController::class, 'index'])->name('marketplace.listingSync')->middleware('permission:marketplace,list_marketplace');
     Route::get('marketplace/listing-sync/history', [MarketplaceListingSyncController::class, 'history'])->name('marketplace.listingSync.history')->middleware('permission:marketplace,list_marketplace');
     // ประวัติการแชร์สินค้า (push / ปิดการขาย / ลบ) ไปมาร์เก็ตเพลส — ProductMarketplaceSyncJob ทุกแถว (อ่านอย่างเดียว)
+    // ผูกแอตทริบิวต์สินค้า: every PIM attribute with what it feeds on each marketplace — saving checks the
+    // platform's edit_attribute_mapping_{platform} (MarketplaceAttributeBindingController::mayEdit) and goes
+    // through that platform's own mapping controller
+    Route::get('marketplace/attribute-binding', [MarketplaceAttributeBindingController::class, 'index'])->name('marketplace.attributeBinding')->middleware('permission:marketplace,list_marketplace');
+    Route::put('marketplace/attribute-binding/{attribute}', [MarketplaceAttributeBindingController::class, 'update'])->name('marketplace.attributeBinding.update')->middleware('permission:marketplace,list_marketplace');
+    Route::get('marketplace/attribute-binding/{attribute}/options/{platform}', [MarketplaceAttributeBindingController::class, 'options'])->name('marketplace.attributeBinding.options')->middleware('permission:marketplace,list_marketplace');
+    Route::put('marketplace/attribute-binding/{attribute}/options/{platform}', [MarketplaceAttributeBindingController::class, 'updateOptions'])->name('marketplace.attributeBinding.updateOptions')->middleware('permission:marketplace,list_marketplace');
+    Route::get('marketplace/attribute-binding/pim-attributes', [MarketplaceAttributeBindingController::class, 'pimAttributes'])->name('marketplace.attributeBinding.pimAttributes')->middleware('permission:marketplace,list_marketplace');
+    // ผูกหมวดหมู่สินค้า: every PIM product group with its category on each marketplace — saving checks the
+    // platform's edit_category_mapping_{platform} (MarketplaceCategoryBindingController::mayEdit); the
+    // dialog browses the platform's tree with CategoryController's lookups
+    Route::get('marketplace/category-binding', [MarketplaceCategoryBindingController::class, 'index'])->name('marketplace.categoryBinding')->middleware('permission:marketplace,list_marketplace');
+    Route::put('marketplace/category-binding/{category}', [MarketplaceCategoryBindingController::class, 'update'])->name('marketplace.categoryBinding.update')->middleware('permission:marketplace,list_marketplace');
+    // a read from the platform; it checks edit_attribute_mapping_{platform} itself (CategoryAttributeSync::mayRun)
+    Route::get('marketplace/category-binding/{category}/suggestions/{platform}', [MarketplaceCategoryBindingController::class, 'suggestions'])->name('marketplace.categoryBinding.suggestions')->middleware('permission:marketplace,list_marketplace');
+    Route::post('marketplace/category-binding/platform-categories/{platform}/sync-attributes', [MarketplaceCategoryBindingController::class, 'syncAttributes'])->name('marketplace.categoryBinding.syncAttributes')->middleware('permission:marketplace,list_marketplace');
+    Route::get('marketplace/category-binding/platform-categories/{platform}/children', [CategoryController::class, 'marketplaceCategoryChildren'])->name('marketplace.categoryBinding.children')->middleware('permission:marketplace,list_marketplace');
+    Route::get('marketplace/category-binding/platform-categories/{platform}/search', [CategoryController::class, 'marketplaceCategorySearch'])->name('marketplace.categoryBinding.search')->middleware('permission:marketplace,list_marketplace');
+    Route::get('marketplace/category-binding/platform-categories/{platform}/path', [CategoryController::class, 'marketplaceCategoryPath'])->name('marketplace.categoryBinding.path')->middleware('permission:marketplace,list_marketplace');
     // "ค้นหารายการสินค้ามาร์เกตเพลส": one product number → its listings on every shop
     Route::get('marketplace/listing-search', [MarketplaceListingSearchController::class, 'index'])->name('marketplace.listingSearch')->middleware('permission:marketplace,list_marketplace');
     // its "จัดการ" dialog: the listing's marketplace category / brand ↔ the PIM ones bound to them — saving

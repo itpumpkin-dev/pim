@@ -46,6 +46,8 @@
     "marketplaceConnect": "接続一覧",
     "marketplaceProductMaster": "Marketplace Product Master",
     "marketplaceListingSearch": "マーケットプレイス商品検索",
+    "marketplaceCategoryBinding": "カテゴリー紐付け",
+    "marketplaceAttributeBinding": "属性紐付け",
     "expandAll": "すべて展開",
     "collapseAll": "すべて折りたたむ",
     "pushHistory": "商品連携履歴",

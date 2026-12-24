@@ -127,6 +127,8 @@ export default function ListingSearch({ q, hasShops, results, list, shops, filte
         { title: 'Catalog', href: '#' },
         { title: 'Master', href: '#' },
         { title: 'Marketplace', href: '/catalog/marketplace' },
+        // opened by a button of รายการสินค้า (no menu item of its own)
+        { title: tNav('marketplaceProductMaster'), href: '/catalog/marketplace/product-master' },
         { title: pageTitle, href: PAGE_URL },
     ];
 

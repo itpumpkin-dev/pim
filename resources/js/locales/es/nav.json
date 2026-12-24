@@ -67,6 +67,8 @@
     "productCategoryMapping": "Mapeo de categorías de productos",
     "marketplaceProductMaster": "Marketplace Product Master",
     "marketplaceListingSearch": "Búsqueda de publicaciones del marketplace",
+    "marketplaceCategoryBinding": "Vinculación de categorías",
+    "marketplaceAttributeBinding": "Vinculación de atributos",
     "expandAll": "Expandir todo",
     "collapseAll": "Contraer todo",
     "pushHistory": "Historial de publicación de productos",
