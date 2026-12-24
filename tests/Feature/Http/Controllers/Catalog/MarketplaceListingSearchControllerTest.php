@@ -57,6 +57,17 @@ function mlsrProps(User $user, ?string $q): array
     return (fn () => $this->props)->call($response);
 }
 
+/** the list (รายการผูกข้อมูลสินค้า) for some query params */
+function mlsrList(User $user, array $query = []): array
+{
+    $request = Request::create('/catalog/marketplace/listing-search', 'GET', $query);
+    $request->setUserResolver(fn () => $user);
+    $response = app(MarketplaceListingSearchController::class)->index($request);
+    $props = (fn () => $this->props)->call($response);
+
+    return ['rows' => collect($props['list']->items()), 'total' => $props['list']->total(), 'filters' => $props['filters']];
+}
+
 function mlsrIds(User $user, string $q): array
 {
     return collect(mlsrProps($user, $q)['results']['rows'])->pluck('id')->sort()->values()->all();
@@ -209,4 +220,44 @@ test('each row says whether what "จัดการ" binds is all in place — 
     Category::create(['code' => 'MLS-C2-'.uniqid(), 'name' => 'เลื่อย', 'slug' => 'mls-'.uniqid(), 'is_active' => true, 'lazada_category_id' => 12132]);
     $detail($other, ['category_id' => '12132']);
     expect($status()[$other->id])->toBe(['state' => 'complete', 'missing' => []]);
+});
+
+test('without a search the list shows every listing of the user\'s shops with its PIM SKU, category and brand; a search hides it', function () {
+    $shopee = mlsrShop('Shopee');
+    $lazada = mlsrShop('Lazada');
+    $product = Product::create(['sku' => 'MLSL-PIM-'.uniqid(), 'type' => 'simple', 'enabled' => true]);
+    $linked = mlsrListing($shopee, ['product_id' => $product->id, 'name' => 'Drill one']);
+    $bundle = mlsrListing($lazada, ['name' => 'Bundle two']);
+    MarketplaceListingComponent::create(['marketplace_listing_id' => $bundle->id, 'product_id' => $product->id, 'quantity' => 2]);
+    $loose = mlsrListing($shopee, ['name' => 'Loose three']);
+    MarketplaceListingDetail::create(['sales_platform_shop_id' => $shopee->id, 'platform' => 'shopee', 'item_id' => $linked->item_id, 'category_name' => 'Power Drills', 'brand_name' => 'PUMPKIN']);
+
+    $list = mlsrList($this->user, ['per_page' => 100]);
+    $row = $list['rows']->firstWhere('id', $linked->id);
+
+    expect($list['rows']->pluck('id')->all())->toContain($linked->id, $bundle->id, $loose->id)
+        ->and($row['sku'])->toBe($product->sku)
+        ->and($row['detail'])->toMatchArray(['category' => 'Power Drills', 'brand' => 'PUMPKIN'])
+        ->and($list['rows']->firstWhere('id', $bundle->id)['sku'])->toBe($product->sku)
+        ->and($list['rows']->firstWhere('id', $loose->id)['sku'])->toBeNull()
+        ->and($list['filters']['per_page'])->toBe(100)
+        ->and(mlsrProps($this->user, 'anything')['list'])->toBeNull();
+});
+
+test('the list takes its column header filters and sorts on the server', function () {
+    $shopee = mlsrShop('Shopee');
+    $lazada = mlsrShop('Lazada');
+    $product = Product::create(['sku' => 'MLSF-PIM-'.uniqid(), 'type' => 'simple', 'enabled' => true]);
+    $a = mlsrListing($shopee, ['product_id' => $product->id, 'item_id' => '8800001', 'name' => 'Alpha']);
+    $b = mlsrListing($lazada, ['item_id' => '8800002', 'name' => 'Beta']);
+    MarketplaceListingDetail::create(['sales_platform_shop_id' => $lazada->id, 'platform' => 'lazada', 'item_id' => '8800002', 'category_name' => 'Hammers', 'brand_name' => 'Arca']);
+    $ids = fn (array $f, array $more = []) => mlsrList($this->user, ['f' => $f, 'per_page' => 100] + $more)['rows']->pluck('id')->all();
+
+    expect($ids(['sku' => 'mlsf-pim']))->toBe([$a->id])
+        ->and($ids(['item_id' => '880000', 'platform' => 'lazada']))->toBe([$b->id])
+        ->and($ids(['item_id' => '880000', 'shop' => (string) $shopee->id]))->toBe([$a->id])
+        ->and($ids(['category' => 'hammer']))->toBe([$b->id])
+        ->and($ids(['brand' => 'arca', 'sku' => '__empty__']))->toBe([$b->id])
+        ->and($ids(['item_id' => '880000'], ['sort' => 'name', 'dir' => 'desc']))->toBe([$b->id, $a->id])
+        ->and($ids(['item_id' => '880000'], ['sort' => 'platform']))->toBe([$b->id, $a->id]);
 });

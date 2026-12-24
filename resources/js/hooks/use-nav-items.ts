@@ -174,7 +174,7 @@ export function useMainNavItems(): NavItem[] {
                     {
                         // มาร์เก็ตเพลส — กลุ่มของตัวเอง (เดิมเป็นเมนูเดียวใต้มาสเตอร์ พาไปหน้ารวม /catalog/marketplace)
                         // หน้ารวม (/catalog/marketplace) / hub ต่อ platform ไม่มีเมนูของตัวเอง — ไฮไลต์
-                        // "จับคู่สินค้า" ผ่าน matchUrls (prefix ที่สั้นที่สุด เมนูอื่นที่ยาวกว่าชนะเสมอ)
+                        // "ค้นหารายการสินค้ามาร์เกตเพลส" ผ่าน matchUrls (prefix ที่สั้นที่สุด เมนูอื่นที่ยาวกว่าชนะเสมอ)
                         title: t('marketplace'),
                         icon: 'retail-store',
                         items: [
@@ -185,28 +185,21 @@ export function useMainNavItems(): NavItem[] {
                                 permission: 'marketplace.list_marketplace',
                             },
                             {
-                                // one product number → its listings on every shop (MarketplaceListingSearchController)
+                                // รายการผูกข้อมูลสินค้า (every listing with what is bound to it), the search of one
+                                // product number and the drafts (MarketplaceListingSearchController). The จับคู่สินค้า
+                                // (product-matching) and จับคู่หมวดหมู่สินค้า (product-mapping) pages have no menu item
+                                // any more — the binding is done here; they and the per-platform pages they open
+                                // highlight this item
                                 title: t('marketplaceListingSearch'),
                                 url: '/catalog/marketplace/listing-search',
                                 permission: 'marketplace.list_marketplace',
-                            },
-                            {
-                                // listings of every shop / platform ↔ PIM (ProductMatchingController)
-                                title: t('productMatching'),
-                                url: '/catalog/marketplace/product-matching',
-                                permission: 'marketplace.list_marketplace',
-                                matchUrls: ['/catalog/marketplace'],
-                            },
-                            {
-                                // every platform's Product Mapping in one table (MarketplaceProductMappingController) —
-                                // the per-platform object pages it opens and the per-platform category mapping pages
-                                title: t('productCategoryMapping'),
-                                url: '/catalog/marketplace/product-mapping',
-                                permission: 'marketplace.list_marketplace',
-                                matchUrls: ['shopee', 'lazada', 'tiktok', 'woocommerce'].flatMap((platform) => [
-                                    `/catalog/marketplace/${platform}/products`,
-                                    `/catalog/categories/${platform}-mapping`,
-                                ]),
+                                matchUrls: [
+                                    '/catalog/marketplace',
+                                    ...['shopee', 'lazada', 'tiktok', 'woocommerce'].flatMap((platform) => [
+                                        `/catalog/marketplace/${platform}/products`,
+                                        `/catalog/categories/${platform}-mapping`,
+                                    ]),
+                                ],
                             },
                             {
                                 // the shops' sync state and the sync history (/listing-sync/history, matched by

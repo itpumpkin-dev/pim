@@ -1238,6 +1238,8 @@
         "shop": "店铺",
         "allShops": "所有店铺",
         "listingStatus": "商品状态",
+        "listingCategory": "类目",
+        "listingBrand": "品牌",
         "searchListings": "搜索 SKU、Item ID、Model ID 或产品名称",
         "noListings": "没有已完全绑定到 PIM 的商品",
         "actions": "管理 / 推送",

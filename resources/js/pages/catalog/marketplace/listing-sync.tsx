@@ -16,12 +16,12 @@ import {
     formatDateTime,
     formatDuration,
     formatNumber,
+    LISTING_BINDINGS_URL,
     LISTING_SYNC_HISTORY_URL,
     LISTING_SYNC_URL,
     ListingSyncTabs,
     type Platform,
     PlatformBadge,
-    PRODUCT_MATCHING_URL,
     RunResult,
     RunStatusTag,
     type SyncRun,
@@ -215,9 +215,9 @@ export default function ListingSync({ shops, platforms }: Props) {
                     <Button
                         design="Transparent"
                         icon="chain-link"
-                        tooltip="ดู listing ของร้านนี้ในหน้าจับคู่สินค้า"
-                        accessibleName={`จับคู่สินค้า ${row.name}`}
-                        onClick={() => router.visit(`${PRODUCT_MATCHING_URL}?shop_id=${row.id}`)}
+                        tooltip="ดู listing ของร้านนี้ในหน้ารายการผูกข้อมูลสินค้า"
+                        accessibleName={`รายการผูกข้อมูลสินค้า ${row.name}`}
+                        onClick={() => router.visit(`${LISTING_BINDINGS_URL}?${new URLSearchParams({ 'f[shop]': String(row.id) })}`)}
                     />
                     <Button
                         design="Transparent"
@@ -252,8 +252,8 @@ export default function ListingSync({ shops, platforms }: Props) {
                 description="ดึงรายการสินค้า (listing) ล่าสุดของแต่ละร้านมาเก็บใน PIM แล้วจับคู่กับสินค้าอัตโนมัติด้วย SKU — อ่านข้อมูลจากร้านอย่างเดียว ไม่แก้ไขอะไรบนร้าน ระบบซิงค์ให้อัตโนมัติทุกคืนด้วย"
                 actions={
                     <>
-                        <Button design="Transparent" icon="chain-link" onClick={() => router.visit(PRODUCT_MATCHING_URL)}>
-                            จับคู่สินค้า
+                        <Button design="Transparent" icon="chain-link" onClick={() => router.visit(LISTING_BINDINGS_URL)}>
+                            รายการผูกข้อมูลสินค้า
                         </Button>
                         {canSync && shops.length > 0 && (
                             <Button

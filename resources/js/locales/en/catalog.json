@@ -1238,6 +1238,8 @@
         "shop": "Shop",
         "allShops": "All shops",
         "listingStatus": "Listing status",
+        "listingCategory": "Category",
+        "listingBrand": "Brand",
         "searchListings": "Search SKU, Item ID, Model ID or product name",
         "noListings": "No listings fully bound to PIM",
         "actions": "Manage / push",

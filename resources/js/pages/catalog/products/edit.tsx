@@ -2862,7 +2862,9 @@ export default function ProductEdit({
                                         แผงนี้เลย มี view แต่ไม่มี edit = โชว์ให้ดูได้แต่กดอะไรไม่ได้เลย
                                         (ปิด Save + ปิด interaction ทั้งหมดในแผงด้วย pointerEvents แทนที่จะ
                                         ไล่แก้ทีละ onClick เพราะแผงนี้มีปุ่ม/checkbox ซ้อนกันหลายชั้นมาก) */}
-                                        {canViewSalesChannels && (
+                                        {/* hidden for now on the plain edit page (no ?platform= / ?listing=): shown only when
+                                        the page is opened for a platform or from the E-Commerce work grid */}
+                                        {canViewSalesChannels && (platformContext || listingContext) && (
                                             <div className={styles.card}>
                                                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.5rem', marginBottom: '0.75rem' }}>
                                                     <div style={{ flex: 1, minWidth: 0 }}>

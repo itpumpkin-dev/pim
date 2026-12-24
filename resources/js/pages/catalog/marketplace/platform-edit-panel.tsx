@@ -557,7 +557,7 @@ export function PlatformEditPanel({
     const needListing = (what: string) => (
         <FioriMessageStrip severity="information">
             {sourceListings.length === 0
-                ? `จับคู่สินค้านี้กับ listing บน ${platformLabel} ก่อน (หน้าจับคู่สินค้า) จึงจะเห็น${what}`
+                ? `จับคู่สินค้านี้กับ listing บน ${platformLabel} ก่อน (หน้าค้นหารายการสินค้ามาร์เกตเพลส) จึงจะเห็น${what}`
                 : `โหลด${what}จาก ${platformLabel} ไม่ได้`}
         </FioriMessageStrip>
     );

@@ -98,6 +98,9 @@ interface Row {
     platform_label?: string | null;
     shop?: string | null;
     listing_status?: string | null;
+    /** E-Commerce: the item's category / brand on the platform */
+    category?: string | null;
+    brand?: string | null;
     is_active?: boolean;
     product_status?: string;
     name: string | null;
@@ -540,7 +543,7 @@ export default function WorkGridIndex({
             );
 
         if (current.is_ecommerce) {
-            // รูป | SKU | ชื่อสินค้า | Item ID | Sku ID / Model ID | แพลตฟอร์ม | ร้าน | สถานะสินค้า | สถานะงาน
+            // รูป | SKU | ชื่อสินค้า | Item ID | Sku ID / Model ID | แพลตฟอร์ม | ร้าน | หมวดหมู่ | แบรนด์ | สถานะสินค้า | สถานะงาน
             return [
                 image,
                 sku,
@@ -580,6 +583,25 @@ export default function WorkGridIndex({
                     width: 160,
                     render: (row) => row.shop ?? <span className={masterStyles.dash}>-</span>,
                     sort: sortFor('shop'),
+                },
+                {
+                    // the item's category / brand on the platform (from its fetched details)
+                    key: 'category',
+                    header: t('workGrids.listingCategory'),
+                    priority: 'medium',
+                    width: 200,
+                    render: (row) => row.category || <span className={masterStyles.dash}>-</span>,
+                    sort: sortFor('category'),
+                    filter: filterFor('category', 'text'),
+                },
+                {
+                    key: 'brand',
+                    header: t('workGrids.listingBrand'),
+                    priority: 'medium',
+                    width: 150,
+                    render: (row) => row.brand || <span className={masterStyles.dash}>-</span>,
+                    sort: sortFor('brand'),
+                    filter: filterFor('brand', 'text'),
                 },
                 {
                     // เปิดขาย = เขียว, ไม่ได้ขาย = แดง; the platform's own status word as the text

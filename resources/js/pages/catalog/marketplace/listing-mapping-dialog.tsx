@@ -3,6 +3,7 @@ import { PimBrandPicker, type PimBrandOption } from '@/components/catalog/pim-br
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { xsrfToken } from '@/lib/csrf';
 import '@ui5/webcomponents-icons/dist/decline.js';
+import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/undo.js';
 import {
     Bar,
@@ -21,6 +22,7 @@ import {
     Tab,
     TabContainer,
     Text,
+    Title,
     type MessageViewDomRef,
 } from '@ui5/webcomponents-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -192,6 +194,8 @@ export function ListingMappingDialog({
     // the link is to be removed on Save
     const [unlinking, setUnlinking] = useState(false);
     const [saving, setSaving] = useState(false);
+    // the dialog opens on what is bound (Info); the pencil turns on editing, Save / Cancel turn it off
+    const [editing, setEditing] = useState(false);
     // what the last Save did (and what stopped it)
     const [saveMessages, setSaveMessages] = useState<Message[]>([]);
     const [messagesOpen, setMessagesOpen] = useState(false);
@@ -220,6 +224,7 @@ export function ListingMappingDialog({
         setSaveMessages([]);
         setMessagesOpen(false);
         setSaving(false);
+        setEditing(false);
         setTab('general');
         setAttrDirty(false);
         setAttrMessages([]);
@@ -392,6 +397,17 @@ export function ListingMappingDialog({
         setSaveMessages(outcome);
         setSaving(false);
         if (outcome.some((m) => m.type === 'Negative')) setMessagesOpen(true);
+        // all saved: back to the Info view
+        else setEditing(false);
+    };
+
+    /** Cancel while editing: the edits go, back to the Info view */
+    const cancelEdit = () => {
+        if (saving || !data) return;
+        resetProduct(data);
+        setCategories(data.category.bound);
+        setBrands(data.brand.bound);
+        setEditing(false);
     };
 
     const close = () => {
@@ -400,8 +416,13 @@ export function ListingMappingDialog({
         onClose();
     };
 
-    const editCategory = !!data && data.editable && !categoryProblem(data) && data.category.can_edit;
-    const editBrand = !!data && data.editable && !brandProblem(data) && data.brand.can_edit;
+    const canEditCategory = !!data && data.editable && !categoryProblem(data) && data.category.can_edit;
+    const canEditBrand = !!data && data.editable && !brandProblem(data) && data.brand.can_edit;
+    // something here the user may change: the pencil shows
+    const canEdit = !!data && (data.product.can_edit || canEditCategory || canEditBrand);
+    const editProduct = editing && !!data?.product.can_edit;
+    const editCategory = editing && canEditCategory;
+    const editBrand = editing && canEditBrand;
 
     return (
         <Dialog
@@ -412,7 +433,18 @@ export function ListingMappingDialog({
                 if (saving) e.preventDefault();
             }}
             className={styles.dialog}
-            headerText="จัดการการผูกกับ PIM"
+            header={
+                <Bar
+                    startContent={<Title level="H5">{editing ? 'แก้ไขการผูกกับ PIM' : 'จัดการการผูกกับ PIM'}</Title>}
+                    endContent={
+                        canEdit &&
+                        !editing &&
+                        tab === 'general' && (
+                            <Button design="Transparent" icon="edit" tooltip="แก้ไข" accessibleName="แก้ไข" onClick={() => setEditing(true)} />
+                        )
+                    }
+                />
+            }
             footer={
                 <Bar
                     design="Footer"
@@ -430,14 +462,20 @@ export function ListingMappingDialog({
                         )
                     }
                     endContent={
-                        <>
-                            <Button design="Positive" disabled={!anyDirty || saving || !data} onClick={() => void save()}>
-                                {saving ? 'กำลังบันทึก…' : 'บันทึก'}
+                        editing ? (
+                            <>
+                                <Button design="Emphasized" disabled={!anyDirty || saving || !data} onClick={() => void save()}>
+                                    {saving ? 'กำลังบันทึก…' : 'บันทึก'}
+                                </Button>
+                                <Button design="Transparent" disabled={saving} onClick={cancelEdit}>
+                                    ยกเลิก
+                                </Button>
+                            </>
+                        ) : (
+                            <Button design="Transparent" onClick={close}>
+                                ปิด
                             </Button>
-                            <Button design="Negative" disabled={saving} onClick={close}>
-                                ยกเลิก
-                            </Button>
-                        </>
+                        )
                     }
                 />
             }
@@ -527,7 +565,7 @@ export function ListingMappingDialog({
                                                 </Label>
                                             </>
                                         )}
-                                        {data.product.can_edit && link !== null && (
+                                        {editProduct && link !== null && (
                                             <span>
                                                 {unlinking ? (
                                                     <Button design="Transparent" icon="undo" disabled={saving} onClick={() => setUnlinking(false)}>
@@ -543,7 +581,7 @@ export function ListingMappingDialog({
                                         {unlinking && <Label wrappingType="Normal">จะยกเลิกการผูกเมื่อกดบันทึก</Label>}
                                     </div>
                                 </FormItem>
-                                {data.product.can_edit && !unlinking && (
+                                {editProduct && !unlinking && (
                                     <>
                                         <FormItem labelContent={<Label>สินค้า PIM</Label>}>
                                             <div className={styles.stack}>

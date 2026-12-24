@@ -12,7 +12,7 @@ import '@ui5/webcomponents-icons/dist/chain-link.js';
 import { Button, FilterGroupItem, Link, Option, OptionGroup, Select } from '@ui5/webcomponents-react';
 import { useTranslation } from 'react-i18next';
 
-import { formatNumber, PlatformBadge, PRODUCT_MATCHING_URL, type Platform } from './listing-sync-ui';
+import { formatNumber, LISTING_BINDINGS_URL, PlatformBadge, type Platform } from './listing-sync-ui';
 import { Body, Caption, HStack } from './marketplace-ui';
 import { MatchedListingCell, type ProductMatching } from './matched-listing-cell';
 import pm from './product-matching.module.css';
@@ -225,8 +225,8 @@ export default function ProductMapping({ rows, shops, platforms, filters }: Prop
                 title={pageTitle}
                 description="สินค้าใน PIM ของทุกแพลตฟอร์มในตารางเดียว — แมพหมวดหมู่ / แอตทริบิวต์ แล้ว Push ไปแต่ละแพลตฟอร์ม (กดสินค้าเพื่อเปิดหน้าแมพของแพลตฟอร์มนั้น)"
                 actions={
-                    <Button design="Transparent" icon="chain-link" onClick={() => router.visit(PRODUCT_MATCHING_URL)}>
-                        จับคู่สินค้า
+                    <Button design="Transparent" icon="chain-link" onClick={() => router.visit(LISTING_BINDINGS_URL)}>
+                        รายการผูกข้อมูลสินค้า
                     </Button>
                 }
                 filterBar={

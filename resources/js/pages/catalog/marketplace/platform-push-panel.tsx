@@ -169,7 +169,7 @@ export function PlatformPushPanel({
                     setBusyShop(null);
                     const ok = await confirm({
                         title: 'สินค้านี้ยังไม่ได้จับคู่',
-                        message: `${body.message} — ยืนยันว่าเป็นสินค้าใหม่ที่ยังไม่เคยวางขายบน ${shop.name}? (ถ้ามี listing อยู่แล้ว ให้จับคู่ที่หน้า "จับคู่สินค้า" ก่อน)`,
+                        message: `${body.message} — ยืนยันว่าเป็นสินค้าใหม่ที่ยังไม่เคยวางขายบน ${shop.name}? (ถ้ามี listing อยู่แล้ว ให้ผูกที่หน้า "ค้นหารายการสินค้ามาร์เกตเพลส" ก่อน)`,
                         confirmLabel: 'สร้างเป็นสินค้าใหม่',
                     });
                     if (ok) send(shop, action, true);

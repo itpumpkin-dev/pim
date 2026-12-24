@@ -57,18 +57,12 @@ export default function MarketplaceHub() {
             description: 'ตารางสินค้าทั้งหมดที่ดึงมาจากทุกร้าน แยกตาม platform — ราคา สต็อก สถานะ แบรนด์ หมวดหมู่ และสินค้าใน PIM ที่จับคู่ไว้',
         },
         {
-            url: '/catalog/marketplace/product-mapping',
-            icon: 'tree',
-            name: tNav('productCategoryMapping'),
-            subtitle: EVERY_SHOP,
-            description: 'สินค้าใน PIM ของทุกแพลตฟอร์มในตารางเดียว — แมพหมวดหมู่ / แอตทริบิวต์ แล้ว Push ไปแต่ละแพลตฟอร์ม',
-        },
-        {
-            url: '/catalog/marketplace/product-matching',
+            url: '/catalog/marketplace/listing-search',
             icon: 'chain-link',
-            name: tNav('productMatching'),
+            name: tNav('marketplaceListingSearch'),
             subtitle: EVERY_SHOP,
-            description: 'Listing ของทุกร้านทุกแพลตฟอร์มในตารางเดียว เทียบกับสินค้าใน PIM — ผูก / ยืนยันคำแนะนำ / ซ่อน',
+            description:
+                'รายการผูกข้อมูลสินค้า — listing ของทุกร้านกับสิ่งที่ผูกกับ PIM (รหัสสินค้า หมวดหมู่ แบรนด์) ค้นหาด้วยเลขสินค้า และฉบับร่างสินค้า',
         },
         {
             url: '/catalog/marketplace/listing-sync',

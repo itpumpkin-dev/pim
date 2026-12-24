@@ -37,6 +37,8 @@ export function PlatformBadge({ platform, label }: { platform: Platform | null; 
 export const LISTING_SYNC_URL = '/catalog/marketplace/listing-sync';
 export const LISTING_SYNC_HISTORY_URL = `${LISTING_SYNC_URL}/history`;
 export const PRODUCT_MATCHING_URL = '/catalog/marketplace/product-matching';
+/** รายการผูกข้อมูลสินค้า (ค้นหารายการสินค้ามาร์เกตเพลส) — where a listing's binding to PIM is done */
+export const LISTING_BINDINGS_URL = '/catalog/marketplace/listing-search';
 
 export const TRIGGER_LABEL: Record<SyncRun['trigger'], string> = { schedule: 'อัตโนมัติ (กลางคืน)', manual: 'กดซิงค์', command: 'คำสั่ง' };
 export const RUN_STATUS_LABEL: Record<SyncRun['status'], string> = { running: 'กำลังซิงค์', success: 'สำเร็จ', failed: 'ล้มเหลว' };

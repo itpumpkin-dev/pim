@@ -1238,6 +1238,8 @@
         "shop": "ร้าน",
         "allShops": "ทุกร้าน",
         "listingStatus": "สถานะสินค้า",
+        "listingCategory": "หมวดหมู่",
+        "listingBrand": "แบรนด์",
         "searchListings": "ค้นหา SKU, Item ID, Model ID หรือชื่อสินค้า",
         "noListings": "ไม่พบรายการสินค้าที่ผูกกับ PIM ครบแล้ว",
         "actions": "จัดการ / ส่ง",

@@ -186,6 +186,36 @@ test('E-Commerce grid: its own columns filter and sort, and the platform / shop 
         ->and($narrowed['counts']['all'])->toBe(1);
 });
 
+test('E-Commerce grid: the item\'s category and brand on the platform show, filter and sort', function () {
+    $platform = SalesPlatform::firstOrCreate(['name' => 'WooCommerce'], ['code' => 'woocommerce_'.uniqid()]);
+    $shop = SalesPlatformShop::create(['sales_platform_id' => $platform->id, 'code' => 'wgf_'.uniqid(), 'name' => 'Cat shop']);
+    $listing = fn (Product $product, string $item) => MarketplaceListing::create([
+        'sales_platform_shop_id' => $shop->id, 'platform' => 'woocommerce', 'item_id' => $item, 'variant_id' => '',
+        'seller_sku' => $product->sku, 'name' => 'Listing '.$item, 'status' => 'publish', 'is_active' => true, 'product_id' => $product->id,
+    ]);
+    $drill = $listing($this->p1, '7101');
+    $hammer = $listing($this->p2, '7102');
+    $none = $listing($this->p3, '7103');
+    foreach ([['7101', 'Power Drills', 'PUMPKIN'], ['7102', 'Hammers', 'Arca']] as [$item, $category, $brand]) {
+        DB::table('marketplace_listing_details')->insert([
+            'sales_platform_shop_id' => $shop->id, 'platform' => 'woocommerce', 'item_id' => $item,
+            'category_name' => $category, 'brand_name' => $brand, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+    $grid = WorkGridView::create(['name' => 'Online cat', 'is_ecommerce' => true, 'created_by' => $this->user->id, 'columns' => []]);
+    $rows = fn (string $query = '') => collect(inertiaPropsWithDeferred($this->get("/catalog/work-grids?view={$grid->id}&shop={$shop->id}&{$query}"))['rows']['data']);
+    $ids = fn (string $query) => $rows($query)->pluck('id')->all();
+
+    expect($rows()->firstWhere('id', $drill->id))->toMatchArray(['category' => 'Power Drills', 'brand' => 'PUMPKIN'])
+        ->and($rows()->firstWhere('id', $none->id))->toMatchArray(['category' => null, 'brand' => null])
+        ->and($ids('f[category]=drill'))->toBe([$drill->id])
+        ->and($ids('f[brand]=arca'))->toBe([$hammer->id])
+        ->and($ids('f[brand]=__empty__'))->toBe([$none->id])
+        // empty last
+        ->and($ids('sort=category'))->toBe([$hammer->id, $drill->id, $none->id])
+        ->and($ids('sort=brand&dir=desc'))->toBe([$drill->id, $hammer->id, $none->id]);
+});
+
 test('the ALL grid shows, filters and sorts by each other grid\'s status', function () {
     $all = WorkGridView::create(['name' => WorkGridView::ALL_NAME, 'created_by' => $this->user->id, 'columns' => [$this->text->id]]);
     // done when its one column is filled; WGF-2 set by hand

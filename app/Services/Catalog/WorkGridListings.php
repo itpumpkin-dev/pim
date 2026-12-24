@@ -119,12 +119,15 @@ class WorkGridListings
         $query = DB::table('marketplace_listings as l')
             ->joinSub($auto, 'a', 'a.id', '=', 'l.id')
             ->leftJoin('products as p', 'p.id', '=', 'l.product_id')
+            // the item's category / brand on the platform (fetched with its details; one row per shop + item)
+            ->leftJoin('marketplace_listing_details as d', fn ($j) => $j->on('d.sales_platform_shop_id', '=', 'l.sales_platform_shop_id')->on('d.item_id', '=', 'l.item_id'))
             ->leftJoin('work_grid_listing_statuses as wls', fn ($j) => $j->on('wls.marketplace_listing_id', '=', 'l.id')->where('wls.work_grid_view_id', $view->id))
             ->when($platform !== null, fn ($q) => $q->where('l.platform', $platform))
             ->when($shopId !== null, fn ($q) => $q->where('l.sales_platform_shop_id', $shopId))
             ->where(fn ($q) => $q->whereNull('p.id')->orWhere('p.status', '!=', 'delete'))
             ->select('l.id', 'l.product_id', 'l.sales_platform_shop_id', 'l.platform', 'l.item_id', 'l.variant_id', 'l.seller_sku', 'l.name as listing_name', 'l.image_url', 'l.status as listing_status', 'l.is_active')
             ->selectRaw('p.sku as sku')
+            ->selectRaw('d.category_name as category_name, d.brand_name as brand_name')
             ->selectRaw('wls.status as manual_status')
             ->selectRaw('coalesce(wls.status, a.status) as work_status');
 

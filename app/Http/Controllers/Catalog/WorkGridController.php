@@ -689,7 +689,20 @@ class WorkGridController extends Controller
             'item_id' => fn ($q, $v) => $q->where('l.item_id', 'ilike', $like($v)),
             'variant_id' => fn ($q, $v) => $q->where('l.variant_id', 'ilike', $like($v)),
             'listing_status' => fn ($q, $v) => in_array($v, ['active', 'inactive'], true) ? $q->where('l.is_active', $v === 'active') : null,
+            // the item's category / brand on the platform (WorkGridListings::rows() joins its details as d)
+            'category' => fn ($q, $v) => $this->presenceOrLike($q, 'd.category_name', $v),
+            'brand' => fn ($q, $v) => $this->presenceOrLike($q, 'd.brand_name', $v),
         ];
+    }
+
+    /** (empty) / (not empty), else contains */
+    private function presenceOrLike($query, string $column, string $value): void
+    {
+        match ($value) {
+            WorkGridColumnQuery::EMPTY => $query->where(fn ($w) => $w->whereNull($column)->orWhereRaw("btrim({$column}) = ''")),
+            WorkGridColumnQuery::FILLED => $query->whereNotNull($column)->whereRaw("btrim({$column}) <> ''"),
+            default => $query->where($column, 'ilike', '%'.WorkGridColumnQuery::escapeLike($value).'%'),
+        };
     }
 
     /** the product's names (pname), any language */
@@ -726,6 +739,8 @@ class WorkGridController extends Controller
                 'platform' => 'r.platform',
                 'shop' => '(select s.name from sales_platform_shops as s where s.id = r.sales_platform_shop_id)',
                 'listing_status' => 'r.is_active',
+                'category' => 'r.category_name',
+                'brand' => 'r.brand_name',
                 'work_status' => $status,
             ]
             : [
@@ -835,6 +850,8 @@ class WorkGridController extends Controller
                 'platform_label' => self::PLATFORM_LABEL[$platform] ?? $platform,
                 'shop' => $shop?->name,
                 'listing_status' => $row->listing_status,
+                'category' => $row->category_name,
+                'brand' => $row->brand_name,
                 'is_active' => (bool) $row->is_active,
                 'filled' => $ready['filled'] ?? 0,
                 'total' => $ready['total'] ?? 0,
