@@ -1,14 +1,24 @@
 <?php
 
 use App\Jobs\SyncProductToMarketplaceJob;
+use App\Models\Attribute;
+use App\Models\AttributeOption;
+use App\Models\Category;
+use App\Models\LazadaAttribute;
+use App\Models\LazadaAttributeMapping;
 use App\Models\MarketplaceListing;
 use App\Models\MarketplaceListingDetail;
 use App\Models\MarketplaceListingDraft;
 use App\Models\Product;
 use App\Models\ProductMarketplaceSyncJob;
+use App\Models\ProductValue;
 use App\Models\Role;
 use App\Models\SalesPlatform;
 use App\Models\SalesPlatformShop;
+use App\Models\ShopeeAttribute;
+use App\Models\ShopeeAttributeMapping;
+use App\Models\ShopeeAttributeOptionMapping;
+use App\Models\ShopeeCategory;
 use App\Models\User;
 use App\Services\Catalog\EcommercePush;
 use Illuminate\Http\UploadedFile;
@@ -235,4 +245,116 @@ test('a draft field edited again is based on the store as it is now; big prices 
         ->and($draft->base['name'])->toBe('Store name');
     // the page names who saved it
     $this->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page->where('draft.conflicts', [])->where('draft.updated_by', $user->name));
+});
+
+test('each field says where it comes from in PIM: the bound attribute, its value, and whether the store differs', function () {
+    opmUser();
+    $product = Product::create(['sku' => 'OPM-SRC-'.uniqid(), 'type' => 'simple']);
+    $this->listing->update(['product_id' => $product->id]);
+    $title = Attribute::create(['code' => 'opm_title_'.uniqid(), 'name' => 'OPM Title', 'type' => 'text']);
+    $cost = Attribute::create(['code' => 'opm_cost_'.uniqid(), 'name' => 'OPM Cost', 'type' => 'text']);
+    $material = Attribute::create(['code' => 'opm_mat_'.uniqid(), 'name' => 'OPM Material', 'type' => 'select']);
+    $steel = AttributeOption::create(['attribute_id' => $material->id, 'code' => 'steel', 'admin_label' => 'เหล็ก']);
+    ProductValue::create(['product_id' => $product->id, 'attribute_id' => $title->id, 'value' => 'PIM name']);
+    ProductValue::create(['product_id' => $product->id, 'attribute_id' => $material->id, 'value' => 'steel']);
+    ShopeeAttributeMapping::create(['attribute_id' => $title->id, 'target_field' => 'name']);
+    ShopeeAttributeMapping::create(['attribute_id' => $cost->id, 'target_field' => 'price']);
+    ShopeeAttribute::updateOrCreate(['id' => 100], ['name' => 'Material', 'input_type' => 1]);
+    $mapping = ShopeeAttributeMapping::create(['attribute_id' => $material->id, 'target_field' => 'shopee_attribute', 'shopee_attribute_id' => 100]);
+    // the PIM option goes up as Shopee's "Steel": the same as the store's
+    ShopeeAttributeOptionMapping::create(['shopee_attribute_mapping_id' => $mapping->id, 'attribute_option_id' => $steel->id, 'shopee_option_value' => '9', 'shopee_option_label' => 'Steel']);
+
+    $this->get("/catalog/online-products/{$this->listing->id}/edit")
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('catalog/online-products/edit')
+            ->where('pimSources.name', ['pim' => [['code' => $title->code, 'name' => 'OPM Title']], 'value' => 'PIM name', 'differs' => true, 'rule' => false])
+            ->where('pimSources.attr:100', ['pim' => [['code' => $material->code, 'name' => 'OPM Material']], 'value' => 'Steel', 'differs' => false, 'rule' => false])
+            // bound, PIM has no value: not a difference
+            ->where('pimSources.price.value', null)
+            ->where('pimSources.price.differs', false)
+            ->where('pimSources.weight', null)
+            ->missing('pimSources.special_price')
+            // the images: always the gallery, no binding; the product has none
+            ->where('pimSources.images.rule', true)
+            ->where('pimSources.images.value', null)
+            // what the push never sends: the special price, Shopee's extra fields, and 100 —
+            // Shopee lists it for no category bound to a product group: nothing to bind it on
+            ->where('pimNotSent', ['special_price' => 'field', 'condition' => 'field', 'pre_order' => 'field', 'days_to_ship' => 'field', 'attr:100' => 'unbindable']));
+
+    $category = ShopeeCategory::updateOrCreate(['id' => 990501], ['name' => 'OPM Tools', 'is_leaf' => true]);
+    DB::table('shopee_category_attributes')->insert(['category_id' => $category->id, 'shopee_attribute_id' => 100, 'mandatory' => false, 'created_at' => now(), 'updated_at' => now()]);
+    $root = Category::create(['code' => 'opmr'.uniqid(), 'name' => 'Root']);
+    $sub = Category::create(['code' => 'opms'.uniqid(), 'name' => 'Sub', 'parent_id' => $root->id]);
+    Category::create(['code' => 'opmg'.uniqid(), 'name' => 'Group', 'parent_id' => $sub->id, 'shopee_category_id' => $category->id]);
+
+    $this->get("/catalog/online-products/{$this->listing->id}")
+        ->assertInertia(fn (Assert $page) => $page->missing('pimNotSent.attr:100')->where('pimNotSent.special_price', 'field'));
+});
+
+test('the images come from the PIM gallery; Lazada\'s short description from what is bound to it, else the name', function () {
+    opmUser();
+    $platform = SalesPlatform::firstOrCreate(['name' => 'Lazada'], ['code' => 'lazada_'.uniqid()]);
+    $shop = SalesPlatformShop::create(['sales_platform_id' => $platform->id, 'code' => 'shop_'.uniqid(), 'name' => 'OPM L '.uniqid()]);
+    $product = Product::create(['sku' => 'OPM-LZ-'.uniqid(), 'type' => 'simple']);
+    $listing = MarketplaceListing::create([
+        'sales_platform_shop_id' => $shop->id, 'platform' => 'lazada', 'item_id' => '888001', 'variant_id' => '',
+        'seller_sku' => $product->sku, 'name' => 'Store name', 'is_active' => true, 'product_id' => $product->id,
+    ]);
+    MarketplaceListingDetail::create([
+        'sales_platform_shop_id' => $shop->id, 'platform' => 'lazada', 'item_id' => '888001', 'name' => 'Store name',
+        'images' => ['https://img.test/s.jpg'], 'variants' => [], 'fetched_at' => now(),
+    ]);
+    $gallery = Attribute::firstOrCreate(['code' => 'pgallery'], ['name' => 'Gallery', 'type' => 'gallery']);
+    ProductValue::create(['product_id' => $product->id, 'attribute_id' => $gallery->id, 'value' => json_encode(['product-attributes/p1.jpg', 'product-attributes/p2.jpg'])]);
+    $title = Attribute::create(['code' => 'opm_lt_'.uniqid(), 'name' => 'OPM L Title', 'type' => 'text']);
+    ProductValue::create(['product_id' => $product->id, 'attribute_id' => $title->id, 'value' => 'PIM name']);
+    LazadaAttributeMapping::create(['attribute_id' => $title->id, 'target_field' => 'name']);
+    $url = "/catalog/online-products/{$listing->id}";
+
+    $this->get($url)->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('pimSources.images.rule', true)
+        ->where('pimSources.images.pim.0.code', 'pgallery')
+        ->where('pimSources.images.value', fn ($v) => count(json_decode($v, true)) === 2)
+        ->where('pimSources.images.differs', false)
+        // nothing bound to it: the push sends the name
+        ->where('pimSources.short_description', ['pim' => [['code' => $title->code, 'name' => 'OPM L Title']], 'value' => 'PIM name', 'differs' => false, 'rule' => true])
+        // Lazada's special price goes up when bound to its special_price attribute: not bound yet
+        ->where('pimSources.special_price', null)
+        ->missing('pimNotSent.special_price'));
+
+    // what is bound to Lazada's own `price` attribute goes up instead of the price field
+    $cost = Attribute::create(['code' => 'opm_lc_'.uniqid(), 'name' => 'OPM L Cost', 'type' => 'text']);
+    $sale = Attribute::create(['code' => 'opm_ls_'.uniqid(), 'name' => 'OPM L Sale', 'type' => 'text']);
+    ProductValue::create(['product_id' => $product->id, 'attribute_id' => $sale->id, 'value' => '99']);
+    LazadaAttributeMapping::create(['attribute_id' => $cost->id, 'target_field' => 'price']);
+    LazadaAttribute::updateOrCreate(['name' => 'price'], ['label' => 'Price', 'input_type' => 'numeric', 'attribute_type' => 'sku']);
+    LazadaAttributeMapping::create(['attribute_id' => $sale->id, 'target_field' => 'lazada_attribute', 'lazada_attribute_name' => 'price']);
+    $this->get($url)->assertInertia(fn (Assert $page) => $page
+        ->where('pimSources.price.pim.0.code', $sale->code)
+        ->where('pimSources.price.pim.1.code', $cost->code)
+        ->where('pimSources.price.value', '99'));
+
+    $features = Attribute::create(['code' => 'opm_lf_'.uniqid(), 'name' => 'OPM Features', 'type' => 'textarea']);
+    ProductValue::create(['product_id' => $product->id, 'attribute_id' => $features->id, 'value' => '<ul><li>Fast</li></ul>']);
+    LazadaAttribute::updateOrCreate(['name' => 'short_description'], ['label' => 'Highlights', 'input_type' => 'richText']);
+    LazadaAttributeMapping::create(['attribute_id' => $features->id, 'target_field' => 'lazada_attribute', 'lazada_attribute_name' => 'short_description']);
+
+    $this->get($url)->assertInertia(fn (Assert $page) => $page
+        ->where('pimSources.short_description.rule', false)
+        ->where('pimSources.short_description.pim.0.code', $features->code)
+        ->where('pimSources.short_description.value', '<ul><li>Fast</li></ul>'));
+});
+
+test('the editor\'s own reformatting of HTML is no edit: no draft, no lock', function () {
+    opmUser();
+    $url = "/catalog/online-products/{$this->listing->id}";
+
+    // the store has <p>Store text</p>: the same text, as TinyMCE writes it back
+    $this->put($url, ['values' => ['description' => "<p>Store&nbsp;text</p>\n<p><br></p>"]])->assertSessionHasNoErrors();
+    expect(MarketplaceListingDraft::count())->toBe(0)
+        ->and($this->listing->fresh()->managed_on_store)->toBeFalse();
+
+    // bold is an edit
+    $this->put($url, ['values' => ['description' => '<p><strong>Store text</strong></p>']])->assertSessionHasNoErrors();
+    expect(MarketplaceListingDraft::first()->values)->toBe(['description' => '<p><strong>Store text</strong></p>']);
 });

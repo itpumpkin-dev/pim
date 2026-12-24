@@ -61,6 +61,13 @@ export interface OnlineProductProps {
         updated_by: string | null;
         updated_at: string | null;
     } | null;
+    /**
+     * where each field comes from in PIM (PimFieldSources) — the main fields, images, the extra
+     * fields PIM feeds and attr:{id}; null: not bound; a key missing: nothing known
+     */
+    pimSources: Record<string, PimSource | null>;
+    /** what the push never sends (PimFieldSources::notSent()) */
+    pimNotSent: Record<string, PimNotSent>;
     pimProduct: { id: number; sku: string } | null;
     can: { edit: boolean; openPim: boolean };
 }
@@ -98,4 +105,71 @@ export function extraText(field: ExtraField, value: string | null, yes: string, 
     if (field.type === 'boolean') return value === '1' ? yes : no;
     if (field.type === 'select') return field.options?.[value] ?? value;
     return value;
+}
+
+/** the PIM attributes bound to a field and what the matched PIM product has there */
+export interface PimSource {
+    pim: { code: string; name: string }[];
+    /** as the store would show it (images: a JSON list of URLs); null: PIM has no value */
+    value: string | null;
+    /** both have a value and the store's isn't PIM's */
+    differs: boolean;
+    /** no binding decides it: the push always takes it from these (the images, …) */
+    rule: boolean;
+}
+
+/** why the push never sends a field: no place for it, or a platform attribute nothing can be bound to */
+export type PimNotSent = 'field' | 'unbindable';
+
+/**
+ * HTML as it reads, so the editor's own reformatting isn't an edit — the same as
+ * OnlineProductFields::htmlCanonical() (keep the two in step).
+ */
+export function htmlCanonical(html: string): string {
+    // ASCII whitespace only, as PHP's \s: a no-break space stays text until it is decoded below
+    const ws = /[\t\n\v\f\r ]+/g;
+    let s = html.replace(ws, ' ');
+    s = s.replace(/<br\s*\/?>|<\/?(?:p|div)\b[^>]*>/gi, '\n');
+    s = s.replace(/<(\/?)([a-z][a-z0-9]*)\b([^>]*)>/gi, (_m, close: string, name: string, attrs: string) => {
+        let tag = name.toLowerCase();
+        tag = ({ b: 'strong', i: 'em' } as Record<string, string>)[tag] ?? tag;
+        let kept = '';
+        for (const attr of ['href', 'style']) {
+            const h =
+                close === ''
+                    ? new RegExp(`\\b${attr}[\\t\\n\\v\\f\\r ]*=[\\t\\n\\v\\f\\r ]*("[^"]*"|'[^']*'|[^\\t\\n\\v\\f\\r >]+)`, 'i').exec(attrs)
+                    : null;
+            if (h) {
+                const value = h[1].replace(/^["']|["']$/g, '');
+                kept += ` ${attr}=${attr === 'style' ? value.replace(ws, '').toLowerCase().replace(/;+$/, '') : value}`;
+            }
+        }
+        return `<${close}${tag}${kept}>`;
+    });
+    s = decodeEntities(s).replace(/\u00a0/g, ' ');
+    s = s.replace(/[ \t]+/g, ' ');
+    s = s.replace(/[\t\n\v\f\r ]*\n[\t\n\v\f\r ]*/g, '\n');
+    return s.replace(/^[\t\n\v\f\r ]+|[\t\n\v\f\r ]+$/g, '');
+}
+
+function decodeEntities(s: string): string {
+    const named: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
+    return s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+        if (e[0] === '#') {
+            const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+            // what PHP's html_entity_decode() leaves: out of range, or a surrogate
+            return code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : m;
+        }
+        if (named[e.toLowerCase()] !== undefined) return named[e.toLowerCase()];
+        // the rest of the named entities, by the browser
+        if (typeof document === 'undefined') return m;
+        const box = document.createElement('textarea');
+        box.innerHTML = m;
+        return box.value;
+    });
+}
+
+/** two values of a field the same? HTML ones as they read */
+export function sameValue(html: boolean, a: string, b: string): boolean {
+    return html ? htmlCanonical(a) === htmlCanonical(b) : a === b;
 }

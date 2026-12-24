@@ -35,6 +35,7 @@ import { useTranslation } from 'react-i18next';
 
 import { PlatformBadge } from '../marketplace/listing-sync-ui';
 import styles from './online-product.module.css';
+import { PimSourceLegend, PimSourceTags } from './pim-source';
 import { currentValue, decodeImages, extraText, type OnlineProductProps } from './types';
 
 const FORM_LAYOUT = 'S1 M2 L2 XL3';
@@ -64,7 +65,7 @@ export function StoreHtml({ html }: { html: string }) {
  * Object Page, for a marketplace listing as its store has it, with the draft not sent yet over it.
  */
 export default function OnlineProductShow(props: OnlineProductProps) {
-    const { listing, detail, store, attributes, itemLevel, draft, pimProduct, can, extraFields, extraSections, raw } = props;
+    const { listing, detail, store, attributes, itemLevel, draft, pimProduct, pimSources, pimNotSent, can, extraFields, extraSections, raw } = props;
     const { t } = useTranslation('catalog');
     const [confirm, setConfirm] = useState<'discard' | 'handBack' | null>(null);
     const [busy, setBusy] = useState(false);
@@ -80,7 +81,28 @@ export default function OnlineProductShow(props: OnlineProductProps) {
     // the draft's images, else the store's
     const images = decodeImages(currentValue(props, 'images'));
 
-    // a field: the draft's value with what the store has under it, else the store's
+    // where the field comes from in PIM: its tags, and PIM's value when the store's isn't it
+    const pimSource = (key: string) => {
+        const source = pimSources[key];
+        if (source === undefined && !pimNotSent[key]) return null;
+        return (
+            <>
+                <PimSourceTags
+                    source={source}
+                    platform={listing.platform}
+                    fieldKey={key}
+                    label={attributes.find((a) => a.key === key)?.name ?? key}
+                    hasProduct={!!pimProduct}
+                    notSent={pimNotSent[key]}
+                />
+                {source?.differs && source.value !== null && (
+                    <span className={styles.pimValue}>{t('onlineProduct.pimValue', { value: source.value })}</span>
+                )}
+            </>
+        );
+    };
+
+    // a field: the draft's value with what the store has under it, else the store's — and its PIM source
     const value = (
         key: string,
         render: (v: string) => ReactNode = (v) => <Text className={styles.value}>{v}</Text>,
@@ -88,7 +110,17 @@ export default function OnlineProductShow(props: OnlineProductProps) {
     ) => {
         const shown = currentValue(props, key);
         const body = shown === null || shown === '' ? <span className={styles.muted}>{t('onlineProduct.empty')}</span> : render(shown);
-        if (!drafted(key)) return body;
+        const source = pimSource(key);
+        if (!drafted(key)) {
+            return source ? (
+                <div className={styles.drafted}>
+                    {body}
+                    {source}
+                </div>
+            ) : (
+                body
+            );
+        }
         return (
             <div className={styles.drafted}>
                 <span style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
@@ -100,6 +132,7 @@ export default function OnlineProductShow(props: OnlineProductProps) {
                 <span className={styles.storeWas}>
                     {t('onlineProduct.storeHas', { value: storeText(store[key] ?? null) ?? t('onlineProduct.empty') })}
                 </span>
+                {source}
             </div>
         );
     };
@@ -291,6 +324,7 @@ export default function OnlineProductShow(props: OnlineProductProps) {
                 }
             >
                 <ObjectPageSection id="general" titleText={t('onlineProduct.sectionGeneral')}>
+                    <PimSourceLegend />
                     {detail?.fetch_error && (
                         <MessageStrip design="Negative" hideCloseButton className={styles.strip}>
                             {t('onlineProduct.fetchError', { error: detail.fetch_error })}
@@ -365,6 +399,7 @@ export default function OnlineProductShow(props: OnlineProductProps) {
                 <ObjectPageSection id="media" titleText={t('onlineProduct.sectionMedia')}>
                     <Form layout={WIDE_FORM_LAYOUT} labelSpan={FORM_LABEL_SPAN}>
                         <DisplayItem label={t('onlineProduct.images') + itemNote('images')}>
+                            {pimSource('images')}
                             {images.length > 0 ? (
                                 <div className={styles.drafted}>
                                     <div className={styles.gallery}>

@@ -210,3 +210,38 @@
     white-space: pre-wrap;
     word-break: break-word;
 }
+
+/* a field's PIM source (pim-source.tsx) */
+.pimTags {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.pimLink {
+    font-size: var(--sapFontSmallSize);
+    color: var(--sapLinkColor);
+}
+
+.pimLegend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.75rem;
+    font-size: var(--sapFontSmallSize);
+    color: var(--sapContent_LabelColor);
+}
+
+.pimLegendItem {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.pimValue {
+    font-size: var(--sapFontSmallSize);
+    color: var(--sapCriticalTextColor, var(--sapContent_LabelColor));
+    overflow-wrap: anywhere;
+}

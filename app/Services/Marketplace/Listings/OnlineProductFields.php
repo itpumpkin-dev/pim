@@ -24,6 +24,9 @@ class OnlineProductFields
     /** item-level: shared by every variant of the item */
     public const ITEM_LEVEL = ['name', 'description', 'images', 'weight', 'length', 'width', 'height'];
 
+    /** HTML fields: compared as they read (htmlCanonical()) */
+    public const HTML = ['description', 'short_description'];
+
     /** the most images an item takes on each platform */
     public const MAX_IMAGES = ['lazada' => 8, 'shopee' => 9, 'tiktok' => 9, 'woocommerce' => 20];
 
@@ -150,12 +153,46 @@ class OnlineProductFields
         if ($a === null || $b === null) {
             return $a !== $b;
         }
+        if (in_array($key, self::HTML, true)) {
+            return self::htmlCanonical($a) !== self::htmlCanonical($b);
+        }
         $numeric = in_array($key, ['price', 'special_price', 'weight', 'length', 'width', 'height', 'days_to_ship'], true);
         if ($numeric && is_numeric($a) && is_numeric($b)) {
             return abs((float) $a - (float) $b) >= 0.0005;
         }
 
         return trim($a) !== trim($b);
+    }
+
+    /**
+     * HTML as it reads, so the editor's own reformatting (TinyMCE wraps plain text in <p>, writes an
+     * empty line as <p>&nbsp;</p> where the store has <p><br></p>, breaks lines between blocks) isn't
+     * an edit: paragraphs and <br> as line breaks, whitespace collapsed, entities decoded, tags
+     * lower-case with only a link's href and a style kept, <b>/<i> as <strong>/<em>. Kept in step
+     * with htmlCanonical() in resources/js/pages/catalog/online-products/types.ts.
+     */
+    public static function htmlCanonical(string $html): string
+    {
+        $s = preg_replace('/\s+/u', ' ', $html) ?? $html;
+        $s = preg_replace('#<br\s*/?>|</?(?:p|div)\b[^>]*>#i', "\n", $s) ?? $s;
+        $s = preg_replace_callback('#<(/?)([a-z][a-z0-9]*)\b([^>]*)>#i', function (array $m) {
+            $tag = strtolower($m[2]);
+            $tag = ['b' => 'strong', 'i' => 'em'][$tag] ?? $tag;
+            $kept = '';
+            foreach (['href', 'style'] as $name) {
+                if ($m[1] === '' && preg_match('/\b'.$name.'\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i', $m[3], $h)) {
+                    $value = trim($h[1], '"\'');
+                    $kept .= ' '.$name.'='.($name === 'style' ? rtrim(strtolower(preg_replace('/\s+/', '', $value) ?? $value), ';') : $value);
+                }
+            }
+
+            return "<{$m[1]}{$tag}{$kept}>";
+        }, $s) ?? $s;
+        $s = str_replace("\u{00A0}", ' ', html_entity_decode($s, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $s = preg_replace('/[ \t]+/u', ' ', $s) ?? $s;
+        $s = preg_replace('/\s*\n\s*/u', "\n", $s) ?? $s;
+
+        return trim($s);
     }
 
     /** an image list as the draft keeps it: a JSON list of URLs; none: null */

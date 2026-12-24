@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Marketplace\Listings\Details\MarketplaceListingDetailService;
 use App\Services\Marketplace\Listings\OnlineProductExtras;
 use App\Services\Marketplace\Listings\OnlineProductFields;
+use App\Services\Marketplace\Listings\PimFieldSources;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,7 +31,7 @@ class OnlineProductController extends Controller
 {
     private const PLATFORM_LABEL = ['lazada' => 'Lazada', 'shopee' => 'Shopee', 'tiktok' => 'TikTok', 'woocommerce' => 'WooCommerce'];
 
-    public function __construct(private readonly OnlineProductFields $fields, private readonly OnlineProductExtras $extras) {}
+    public function __construct(private readonly OnlineProductFields $fields, private readonly OnlineProductExtras $extras, private readonly PimFieldSources $sources) {}
 
     public function show(Request $request, MarketplaceListing $listing): Response
     {
@@ -188,6 +189,7 @@ class OnlineProductController extends Controller
         $store = $this->fields->storeValues($listing, $detail);
         $draft = MarketplaceListingDraft::with('updater:id,username,first_name,last_name')->firstWhere('marketplace_listing_id', $listing->id);
         $managedBy = $listing->managed_on_store_by ? User::find($listing->managed_on_store_by)?->name : null;
+        $attributes = collect($this->fields->attributes($detail))->map(fn ($a) => ['key' => 'attr:'.$a['id'], 'name' => $a['name']])->values()->all();
 
         return [
             'listing' => [
@@ -229,7 +231,11 @@ class OnlineProductController extends Controller
                 ])->values()->all(),
             ] : null,
             'store' => $store,
-            'attributes' => collect($this->fields->attributes($detail))->map(fn ($a) => ['key' => 'attr:'.$a['id'], 'name' => $a['name']])->values()->all(),
+            'attributes' => $attributes,
+            // where each field comes from in PIM (PimFieldSources): the PIM attributes bound to it and their value
+            'pimSources' => $this->sources->forListing($listing, $store, [...PimFieldSources::FIELDS, 'special_price', 'images', ...array_keys($this->extras->fields((string) $listing->platform)), ...array_column($attributes, 'key')]),
+            // what the push never sends: no place for it, or a platform attribute nothing can be bound to
+            'pimNotSent' => (object) $this->sources->notSent($listing, ['special_price', ...array_keys($this->extras->fields((string) $listing->platform)), ...array_column($attributes, 'key')]),
             'itemLevel' => OnlineProductFields::ITEM_LEVEL,
             'maxImages' => OnlineProductFields::MAX_IMAGES[$listing->platform] ?? 9,
             // the platform's extra fields: editable ones, and the rest of the API response to show

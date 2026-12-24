@@ -14,7 +14,9 @@ import { useTranslation } from 'react-i18next';
 import { PlatformBadge } from '../marketplace/listing-sync-ui';
 import styles from '../products/edit.module.css';
 import { ImageEditor } from './image-editor';
-import { currentValue, decodeImages, type ExtraField, extraText, NUMBER_FIELDS, type OnlineProductProps } from './types';
+import pimStyles from './online-product.module.css';
+import { PimSourceLegend, PimSourceTags } from './pim-source';
+import { currentValue, decodeImages, type ExtraField, extraText, NUMBER_FIELDS, type OnlineProductProps, sameValue } from './types';
 
 const PRICE_FIELDS = ['price', 'special_price'];
 /** the scroll-spy offset: the sticky group tab bar's height */
@@ -27,16 +29,19 @@ const GROUP_SCROLL_MARGIN = 64;
  * from the store); nothing is sent to the platform from here. Stock is not edited here.
  */
 export default function OnlineProductEdit(props: OnlineProductProps) {
-    const { listing, detail, store, attributes, itemLevel, maxImages, extraFields } = props;
+    const { listing, detail, store, attributes, itemLevel, maxImages, extraFields, pimSources, pimNotSent, pimProduct } = props;
     const { t } = useTranslation('catalog');
     const base = `/catalog/online-products/${listing.id}`;
     const keys = ['name', 'description', 'images', ...NUMBER_FIELDS, ...attributes.map((a) => a.key), ...extraFields.map((f) => f.key)];
     const initial = Object.fromEntries(keys.map((k) => [k, currentValue(props, k) ?? '']));
+    // HTML fields are compared as they read: the editor reformats the HTML it is given (wraps plain
+    // text in <p>, rewrites empty lines), which is no edit
+    const htmlKeys = new Set(['description', ...extraFields.filter((f) => f.type === 'html').map((f) => f.key)]);
+    const same = (key: string, a: string, b: string) => sameValue(htmlKeys.has(key), a, b);
     const { data, setData, transform, put, processing, errors } = useForm<{ values: Record<string, string> }>({ values: initial });
-    // only the fields edited here: the editor reformats HTML it was given, so an untouched
-    // description would otherwise look edited
-    transform((d) => ({ values: Object.fromEntries(Object.entries(d.values).filter(([k, v]) => v !== initial[k])) }));
-    const dirty = keys.some((k) => (data.values[k] ?? '') !== initial[k]);
+    // only the fields edited here
+    transform((d) => ({ values: Object.fromEntries(Object.entries(d.values).filter(([k, v]) => !same(k, v, initial[k] ?? ''))) }));
+    const dirty = keys.some((k) => !same(k, data.values[k] ?? '', initial[k] ?? ''));
 
     const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
     const [groupTab, setGroupTab] = useState(0);
@@ -52,7 +57,7 @@ export default function OnlineProductEdit(props: OnlineProductProps) {
     const set = (key: string, value: string) => setData((prev) => ({ ...prev, values: { ...prev.values, [key]: value } }));
     const error = (key: string) => (errors as Record<string, string | undefined>)[`values.${key}`];
     const shared = (detail?.variants.length ?? 0) > 1;
-    const changed = (key: string) => (data.values[key] ?? '') !== (store[key] ?? '');
+    const changed = (key: string) => !same(key, data.values[key] ?? '', store[key] ?? '');
 
     const submit = (e?: FormEvent) => {
         e?.preventDefault();
@@ -73,8 +78,31 @@ export default function OnlineProductEdit(props: OnlineProductProps) {
                     {t('onlineProduct.draftTag')}
                 </Tag>
             )}
+            <PimSourceTags
+                source={pimSources[key]}
+                platform={listing.platform}
+                fieldKey={key}
+                label={label}
+                hasProduct={!!pimProduct}
+                notSent={pimNotSent[key]}
+            />
         </div>
     );
+    // PIM's value under the control, with a button putting it in, when it isn't what the field has
+    const pimNote = (key: string) => {
+        const source = pimSources[key];
+        if (!source || source.value === null || same(key, source.value, data.values[key] ?? '')) return null;
+        return (
+            <div className={styles.caption} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                {!htmlKeys.has(key) && key !== 'images' && (
+                    <span className={pimStyles.pimValue}>{t('onlineProduct.pimValue', { value: source.value })}</span>
+                )}
+                <Button design="Transparent" onClick={() => set(key, source.value ?? '')}>
+                    {t('onlineProduct.pimUse')}
+                </Button>
+            </div>
+        );
+    };
     const storeNote = (key: string) =>
         changed(key) ? <div className={styles.caption}>{t('onlineProduct.storeHas', { value: store[key] ?? t('onlineProduct.empty') })}</div> : null;
     const errorNote = (key: string) => (error(key) ? <div className={styles.errorText}>{error(key)}</div> : null);
@@ -92,6 +120,7 @@ export default function OnlineProductEdit(props: OnlineProductProps) {
                 accessibleName={label}
                 onInput={(e) => set(key, e.target.value)}
             />
+            {pimNote(key)}
             {storeNote(key)}
             {errorNote(key)}
         </div>
@@ -156,6 +185,7 @@ export default function OnlineProductEdit(props: OnlineProductProps) {
             <div key={f.key}>
                 {fieldHeader(f.key, f.label)}
                 {control}
+                {pimNote(f.key)}
                 {note}
                 {errorNote(f.key)}
             </div>
@@ -168,11 +198,13 @@ export default function OnlineProductEdit(props: OnlineProductProps) {
             title: t('onlineProduct.sectionGeneral'),
             body: (
                 <>
+                    <PimSourceLegend />
                     {readOnly(t('onlineProduct.sellerSku'), listing.seller_sku ?? '')}
                     {field('name', t('onlineProduct.name'))}
                     <div>
                         {fieldHeader('description', t('onlineProduct.description'))}
                         <RichTextEditor value={data.values.description ?? ''} onChange={(v) => set('description', v)} />
+                        {pimNote('description')}
                         {errorNote('description')}
                     </div>
                 </>
@@ -195,6 +227,7 @@ export default function OnlineProductEdit(props: OnlineProductProps) {
                         max={maxImages}
                         uploadUrl={`${base}/images`}
                     />
+                    {pimNote('images')}
                     {changed('images') && (
                         <div className={styles.caption}>{t('onlineProduct.imagesStoreHas', { count: decodeImages(store.images).length })}</div>
                     )}
