@@ -253,3 +253,28 @@ test('creating needs an E-Commerce grid at Edit or up: a View-only one is not en
     $everyGrid(newListingUser([...$base, ['work_grids', 'edit_work_status']], grid: false));
     expect($this->getJson('/catalog/online-products/new/options')->json('shops.*.id'))->toBe([$this->shop->id]);
 });
+
+test('ฉบับร่างสินค้า: the listing search page lists the drafts the user may open, with the platform category / brand', function () {
+    $user = newListingUser();
+    $draft = MarketplaceNewListingDraft::create([
+        'sales_platform_shop_id' => $this->shop->id, 'platform' => 'shopee', 'product_id' => $this->product->id,
+        'category_id' => $this->category->id, 'brand_id' => $this->brand->id, 'platform_category_id' => '990001', 'platform_brand_id' => '880001',
+        'values' => ['name' => 'สว่านไร้สาย'], 'created_by' => $user->id, 'updated_by' => $user->id,
+    ]);
+    // on a shop the user may not push to: not listed
+    MarketplaceNewListingDraft::create([
+        'sales_platform_shop_id' => $this->lazadaShop->id, 'platform' => 'lazada', 'product_id' => $this->product->id, 'platform_category_id' => '1', 'values' => [],
+    ]);
+
+    $props = fn (array $query) => inertiaPropsWithDeferred($this->get('/catalog/marketplace/listing-search?'.http_build_query($query)));
+    $drafts = $props(['view' => 'drafts']);
+
+    expect($drafts['list'])->toBeNull()
+        ->and($drafts['drafts'])->toHaveCount(1)
+        ->and($drafts['drafts'][0])->toMatchArray([
+            'id' => $draft->id, 'sku' => $this->product->sku, 'name' => 'สว่านไร้สาย', 'shop' => $this->shop->name,
+            'platform_brand' => 'Pumpkin', 'category' => 'สว่าน', 'brand' => 'PUMPKIN',
+        ])
+        ->and($drafts['drafts'][0]['platform_category'])->toContain('Power Tools')
+        ->and($props([])['drafts'])->toBeNull();
+});

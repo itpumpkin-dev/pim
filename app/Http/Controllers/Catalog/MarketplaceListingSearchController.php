@@ -43,6 +43,8 @@ class MarketplaceListingSearchController extends Controller
     public function index(Request $request): Response
     {
         $search = trim((string) $request->input('q', ''));
+        // ฉบับร่างสินค้า: the new products drafted in the E-Commerce work grid, not sent yet
+        $drafts = $search === '' && $request->input('view') === 'drafts';
         $shops = $this->accessibleShops($request);
 
         $shopIds = $shops->pluck('id')->all();
@@ -55,7 +57,8 @@ class MarketplaceListingSearchController extends Controller
             // null: nothing searched (the list shows)
             'results' => $search === '' ? null : $this->results($search, $shopIds),
             // the list (รายการผูกข้อมูลสินค้า), when nothing is searched
-            'list' => $search === '' ? $this->listPage($table, $shopIds, $perPage) : null,
+            'list' => $search === '' && ! $drafts ? $this->listPage($table, $shopIds, $perPage) : null,
+            'drafts' => $drafts ? app(OnlineProductCreateController::class)->draftRows($request->user()) : null,
             'shops' => $shops->map(fn ($shop) => ['value' => (string) $shop->id, 'label' => $shop->name])->values(),
             'filters' => ['per_page' => $perPage, ...$table->props()],
         ]);

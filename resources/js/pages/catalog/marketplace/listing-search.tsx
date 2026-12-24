@@ -6,11 +6,13 @@ import { useClientTable } from '@/components/list-report/use-client-table';
 import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import { ProductAvatar } from '@/components/product-avatar';
 import AppLayout from '@/layouts/app-layout';
+import { formatDateTime } from '@/lib/format';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/action-settings.js';
 import '@ui5/webcomponents-icons/dist/alert.js';
 import '@ui5/webcomponents-icons/dist/document-text.js';
+import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/nav-back.js';
 import '@ui5/webcomponents-icons/dist/question-mark.js';
 import '@ui5/webcomponents-icons/dist/search.js';
@@ -19,7 +21,6 @@ import { Bar, Button, Dialog, Input, Label, ObjectStatus } from '@ui5/webcompone
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { NewDraftsDialog } from '../work-grids/create-listing';
 import { ListingMappingDialog } from './listing-mapping-dialog';
 import { PlatformBadge, type Platform } from './listing-sync-ui';
 import { Body, Caption } from './marketplace-ui';
@@ -63,7 +64,30 @@ interface Props {
     list: { data: Row[]; current_page: number; last_page: number; total: number } | null;
     shops: { value: string; label: string }[];
     filters: ServerTableFilters & { per_page: number };
+    /** ฉบับร่างสินค้า (?view=drafts): the new products drafted in the E-Commerce work grid, not sent yet */
+    drafts: DraftRow[] | null;
 }
+
+interface DraftRow {
+    id: number;
+    sku: string | null;
+    name: string | null;
+    platform: Platform | null;
+    platform_label: string | null;
+    shop: string | null;
+    /** the platform's category / brand it goes up with, and the PIM ones they came from */
+    platform_category: string | null;
+    platform_brand: string | null;
+    category: string | null;
+    brand: string | null;
+    created_by: string | null;
+    created_at: string | null;
+    updated_by: string | null;
+    updated_at: string | null;
+}
+
+const DRAFTS_TITLE = 'ฉบับร่างสินค้า';
+const DRAFT_EDIT_URL = (id: number) => `/catalog/online-products/new/${id}/edit`;
 
 const PAGE_URL = '/catalog/marketplace/listing-search';
 const LIST_TITLE = 'รายการผูกข้อมูลสินค้า';
@@ -86,14 +110,13 @@ const NOT_FETCHED = 'ยังไม่ได้ดึงรายละเอ�
  * products drafted in the E-Commerce work grid. From the stored listing sync, not the platforms'
  * APIs. See MarketplaceListingSearchController.
  */
-export default function ListingSearch({ q, hasShops, results, list, shops, filters }: Props) {
+export default function ListingSearch({ q, hasShops, results, list, shops, filters, drafts }: Props) {
     const { t: tNav } = useTranslation('nav');
     // the same name as its menu item
     const pageTitle = tNav('marketplaceListingSearch');
     const [search, setSearch] = useState(q);
     const [loading, setLoading] = useState(false);
     const [searchOpen, setSearchOpen] = useState(false);
-    const [draftsOpen, setDraftsOpen] = useState(false);
     // the row whose "จัดการ" dialog is open
     const [managing, setManaging] = useState<Row | null>(null);
     const savedInDialog = useRef(false);
@@ -123,6 +146,127 @@ export default function ListingSearch({ q, hasShops, results, list, shops, filte
     const perPage = filters.per_page;
     const listTable = useServerTable(PAGE_URL, filters, { search: undefined, per_page: perPage }, { onBusy: setLoading });
     const searching = results !== null;
+    const showDrafts = drafts !== null;
+    const openDrafts = () => router.get(PAGE_URL, { view: 'drafts' }, { onStart: () => setLoading(true), onFinish: () => setLoading(false) });
+
+    // ฉบับร่างสินค้า: all in the browser, column header sort and filters there
+    const draftRows = drafts ?? [];
+    const draftTable = useClientTable(draftRows, {
+        sku: { type: 'text' },
+        name: { type: 'text' },
+        platform: { type: 'option' },
+        shop: { type: 'text' },
+        platform_category: { type: 'text', value: (d) => [d.platform_category, d.category] },
+        platform_brand: { type: 'text', value: (d) => [d.platform_brand, d.brand] },
+        created_at: { type: 'date' },
+        updated_at: { type: 'date' },
+    });
+    const draftHeader = (key: string, options?: { value: string; label: string }[]) => ({
+        sort: draftTable.sortFor(key),
+        filter: draftTable.filterFor(key, options),
+    });
+    const draftPlatformOptions = [
+        ...new Map(draftRows.filter((d) => d.platform).map((d) => [d.platform as string, d.platform_label ?? String(d.platform)])),
+    ].map(([value, label]) => ({ value, label }));
+    const nameWithPim = (platformValue: string | null, pimValue: string | null) =>
+        platformValue || pimValue ? (
+            <div className={pm.cellStack}>
+                <Body>{platformValue ?? '—'}</Body>
+                {pimValue && <Caption>PIM: {pimValue}</Caption>}
+            </div>
+        ) : (
+            <Body>—</Body>
+        );
+    const whoWhen = (by: string | null, at: string | null) => (
+        <div className={pm.cellStack}>
+            <Body>{at ? formatDateTime(at) : '—'}</Body>
+            {by && <Caption>{by}</Caption>}
+        </div>
+    );
+    const draftColumns: SmartTableColumn<DraftRow>[] = [
+        {
+            key: 'sku',
+            header: 'รหัสสินค้า',
+            ...draftHeader('sku'),
+            priority: 'always',
+            minWidth: 130,
+            render: (d) => <Caption mono>{d.sku ?? '—'}</Caption>,
+        },
+        {
+            key: 'name',
+            header: 'ชื่อสินค้า',
+            ...draftHeader('name'),
+            priority: 'always',
+            minWidth: 260,
+            render: (d) => <Body style={{ fontWeight: 600 }}>{d.name || '—'}</Body>,
+        },
+        {
+            key: 'platform',
+            header: 'แพลตฟอร์ม',
+            ...draftHeader('platform', draftPlatformOptions),
+            priority: 'high',
+            minWidth: 110,
+            render: (d) => <PlatformBadge platform={d.platform} label={d.platform_label} />,
+        },
+        {
+            key: 'shop',
+            header: 'ร้านค้า',
+            ...draftHeader('shop'),
+            priority: 'high',
+            minWidth: 150,
+            render: (d) => <Body>{d.shop ?? '—'}</Body>,
+        },
+        {
+            key: 'platform_category',
+            header: 'หมวดหมู่',
+            ...draftHeader('platform_category'),
+            priority: 'medium',
+            minWidth: 200,
+            render: (d) => nameWithPim(d.platform_category, d.category),
+        },
+        {
+            key: 'platform_brand',
+            header: 'แบรนด์',
+            ...draftHeader('platform_brand'),
+            priority: 'medium',
+            minWidth: 140,
+            render: (d) => nameWithPim(d.platform_brand, d.brand),
+        },
+        {
+            key: 'created_at',
+            header: 'สร้างเมื่อ',
+            ...draftHeader('created_at'),
+            priority: 'low',
+            minWidth: 150,
+            render: (d) => whoWhen(d.created_by, d.created_at),
+        },
+        {
+            key: 'updated_at',
+            header: 'แก้ไขล่าสุด',
+            ...draftHeader('updated_at'),
+            priority: 'medium',
+            minWidth: 150,
+            render: (d) => whoWhen(d.updated_by, d.updated_at),
+        },
+        {
+            key: 'manage',
+            header: 'จัดการ',
+            priority: 'always',
+            minWidth: 100,
+            render: (d) => (
+                <Button
+                    design="Transparent"
+                    icon="edit"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        router.visit(DRAFT_EDIT_URL(d.id));
+                    }}
+                >
+                    แก้ไข
+                </Button>
+            ),
+        },
+    ];
 
     // the found rows: column header sort and filters in the browser
     const foundRows = results?.rows ?? [];
@@ -367,7 +511,7 @@ export default function ListingSearch({ q, hasShops, results, list, shops, filte
     const notFetched = rows.filter((row) => !row.detail).length;
     const toolbarButtons = (
         <>
-            {searching && (
+            {(searching || showDrafts) && (
                 <Button design="Transparent" icon="nav-back" onClick={backToList}>
                     {LIST_TITLE}
                 </Button>
@@ -375,9 +519,11 @@ export default function ListingSearch({ q, hasShops, results, list, shops, filte
             <Button design="Transparent" icon="search" onClick={() => setSearchOpen(true)}>
                 ค้นหารายการสินค้า
             </Button>
-            <Button design="Transparent" icon="document-text" onClick={() => setDraftsOpen(true)}>
-                ฉบับร่างสินค้า
-            </Button>
+            {!showDrafts && (
+                <Button design="Transparent" icon="document-text" onClick={openDrafts}>
+                    {DRAFTS_TITLE}
+                </Button>
+            )}
         </>
     );
 
@@ -386,10 +532,27 @@ export default function ListingSearch({ q, hasShops, results, list, shops, filte
             <Head title={pageTitle} />
             <ListReportPage
                 title={pageTitle}
-                description="รายการสินค้าของทุกร้านในทุกมาร์เกตเพลสที่คุณมีสิทธิ์ พร้อมสิ่งที่ผูกกับ PIM (รหัสสินค้า หมวดหมู่ แบรนด์) — กด จัดการ เพื่อดูหรือแก้การผูก จากข้อมูลที่ซิงค์ไว้ล่าสุด"
+                description={
+                    showDrafts
+                        ? 'ร่างสินค้าใหม่ที่สร้างจากตารางงานแผนก E-Commerce และยังไม่ได้ส่งขึ้นหน้าร้าน — กด แก้ไข เพื่อเปิดร่างนั้น'
+                        : 'รายการสินค้าของทุกร้านในทุกมาร์เกตเพลสที่คุณมีสิทธิ์ พร้อมสิ่งที่ผูกกับ PIM (รหัสสินค้า หมวดหมู่ แบรนด์) — กด จัดการ เพื่อดูหรือแก้การผูก จากข้อมูลที่ซิงค์ไว้ล่าสุด'
+                }
             >
                 {!hasShops ? (
                     <FioriMessageStrip severity="information">ไม่มีร้านที่คุณมีสิทธิ์เข้าถึง</FioriMessageStrip>
+                ) : showDrafts ? (
+                    <SmartTable<DraftRow>
+                        tableId="marketplace-new-listing-drafts"
+                        title={DRAFTS_TITLE}
+                        count={draftTable.rows.length}
+                        columns={draftColumns}
+                        rows={draftTable.rows}
+                        getRowKey={(d) => d.id}
+                        rowHeight={56}
+                        loading={loading}
+                        emptyMessage="ไม่มีร่างสินค้าใหม่ที่ยังไม่ส่งขึ้นหน้าร้าน (หรือคุณไม่มีสิทธิ์สร้างสินค้าบนร้านเหล่านั้น)"
+                        actions={toolbarButtons}
+                    />
                 ) : (
                     <>
                         {results?.truncated && (
@@ -470,7 +633,6 @@ export default function ListingSearch({ q, hasShops, results, list, shops, filte
                     />
                 </div>
             </Dialog>
-            <NewDraftsDialog open={draftsOpen} onClose={() => setDraftsOpen(false)} />
             <ListingMappingDialog
                 listing={managing}
                 onSaved={() => (savedInDialog.current = true)}

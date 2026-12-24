@@ -47,12 +47,6 @@ class OnlineProductCreateController extends Controller
     {
         $user = $request->user();
         $shops = $this->shops($user);
-        $drafts = MarketplaceNewListingDraft::with(['shop:id,name', 'product:id,sku', 'updater:id,username,first_name,last_name'])
-            ->whereIn('sales_platform_shop_id', $shops->pluck('id'))
-            ->latest('updated_at')
-            ->limit(200)
-            ->get();
-        $names = ProductNameLookup::names($drafts->pluck('product_id'));
 
         return response()->json([
             'shops' => $shops->map(fn (SalesPlatformShop $s) => [
@@ -61,17 +55,53 @@ class OnlineProductCreateController extends Controller
                 'platform' => NewOnlineProduct::platformOf($s),
                 'platform_label' => self::PLATFORM_LABEL[NewOnlineProduct::platformOf($s)] ?? '',
             ])->values(),
-            'drafts' => $drafts->map(fn (MarketplaceNewListingDraft $d) => [
-                'id' => $d->id,
-                'sku' => $d->product?->sku,
-                'name' => $d->values['name'] ?? $names[$d->product_id] ?? null,
-                'platform' => $d->platform,
-                'platform_label' => self::PLATFORM_LABEL[$d->platform] ?? $d->platform,
-                'shop' => $d->shop?->name,
-                'updated_by' => $d->updater?->name,
-                'updated_at' => $d->updated_at?->toIso8601String(),
-            ])->values(),
+            'drafts' => $this->draftRows($user, 200, $shops, detailed: false),
         ]);
+    }
+
+    /**
+     * The new products' drafts not sent yet, on the shops the user may create on (and so open),
+     * newest change first — also the ฉบับร่างสินค้า table of ค้นหารายการสินค้ามาร์เกตเพลส.
+     *
+     * @param  Collection<int, SalesPlatformShop>|null  $shops  shops() of the user, when already known
+     * @param  bool  $detailed  also the platform's category / brand names (a query each)
+     * @return list<array<string, mixed>>
+     */
+    public function draftRows(User $user, ?int $limit = null, ?Collection $shops = null, bool $detailed = true): array
+    {
+        $shops ??= $this->shops($user);
+        $drafts = MarketplaceNewListingDraft::with(['shop:id,name', 'product:id,sku', 'category', 'brand', 'creator:id,username,first_name,last_name', 'updater:id,username,first_name,last_name'])
+            ->whereIn('sales_platform_shop_id', $shops->pluck('id'))
+            ->latest('updated_at')
+            ->when($limit, fn ($q) => $q->limit($limit))
+            ->get();
+        $names = ProductNameLookup::names($drafts->pluck('product_id'));
+        // drafts share categories / brands: each name looked up once
+        $categoryNames = $brandNames = [];
+        $categoryName = function (string $platform, string $id) use (&$categoryNames) {
+            return $categoryNames["{$platform}:{$id}"] ??= $this->new->platformCategoryName($platform, $id) ?? $id;
+        };
+        $brandName = function (string $platform, string $id) use (&$brandNames) {
+            return $brandNames["{$platform}:{$id}"] ??= $this->new->platformBrandName($platform, $id) ?? $id;
+        };
+
+        return $drafts->map(fn (MarketplaceNewListingDraft $d) => [
+            'id' => $d->id,
+            'sku' => $d->product?->sku,
+            'name' => $d->values['name'] ?? $names[$d->product_id] ?? null,
+            'platform' => $d->platform,
+            'platform_label' => self::PLATFORM_LABEL[$d->platform] ?? $d->platform,
+            'shop' => $d->shop?->name,
+            // the platform's category / brand the product goes up with, and the PIM ones they came from
+            'platform_category' => $detailed && $d->platform_category_id ? $categoryName($d->platform, (string) $d->platform_category_id) : null,
+            'platform_brand' => $detailed && $d->platform_brand_id ? $brandName($d->platform, (string) $d->platform_brand_id) : null,
+            'category' => $d->category?->name,
+            'brand' => $d->brand?->name,
+            'created_by' => $d->creator?->name,
+            'created_at' => $d->created_at?->toIso8601String(),
+            'updated_by' => $d->updater?->name,
+            'updated_at' => $d->updated_at?->toIso8601String(),
+        ])->values()->all();
     }
 
     /** the pickers of the create dialog: PIM products, and the categories / brands bound to the shop's platform */
