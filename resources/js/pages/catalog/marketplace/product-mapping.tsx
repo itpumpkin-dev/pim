@@ -1,19 +1,18 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/chain-link.js';
 import { Button, FilterGroupItem, Link, Option, OptionGroup, Select } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { formatNumber, type Platform, PlatformBadge, PRODUCT_MATCHING_URL } from './listing-sync-ui';
+import { formatNumber, PlatformBadge, PRODUCT_MATCHING_URL, type Platform } from './listing-sync-ui';
 import { Body, Caption, HStack } from './marketplace-ui';
 import { MatchedListingCell, type ProductMatching } from './matched-listing-cell';
 import pm from './product-matching.module.css';
@@ -34,7 +33,7 @@ interface MappingRow {
     matching: ProductMatching;
 }
 
-interface Filters {
+interface Filters extends ServerTableFilters {
     platform: Platform | '';
     shop_id: number | null;
     search: string;
@@ -69,8 +68,16 @@ export default function ProductMapping({ rows, shops, platforms, filters }: Prop
     // "จับคู่หมวดหมู่สินค้า" — the same name as its menu item
     const pageTitle = tNav('productCategoryMapping');
 
-    const [search, setSearch] = useState(filters.search ?? '');
-    const firstRender = useRef(true);
+    // search, the column header filters and sort; the FilterBar filters, page size and picked ids ride along
+    const barParams = (next: Filters) => ({
+        platform: next.platform || undefined,
+        shop_id: next.shop_id ?? undefined,
+        mapping: next.mapping !== 'all' ? next.mapping : undefined,
+        matching: next.matching !== 'all' ? next.matching : undefined,
+        per_page: next.per_page,
+        ids: next.ids.length > 0 ? next.ids.join(',') : undefined,
+    });
+    const table = useServerTable(PAGE_URL, filters, barParams(filters));
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Catalog', href: '#' },
@@ -79,42 +86,24 @@ export default function ProductMapping({ rows, shops, platforms, filters }: Prop
         { title: pageTitle, href: PAGE_URL },
     ];
 
-    const visit = (overrides: Partial<Filters> & { page?: number }, options: { replace?: boolean } = {}) => {
-        const next = { ...filters, search, ...overrides };
-        router.get(
-            PAGE_URL,
-            {
-                platform: next.platform || undefined,
-                shop_id: next.shop_id ?? undefined,
-                search: next.search || undefined,
-                mapping: next.mapping !== 'all' ? next.mapping : undefined,
-                matching: next.matching !== 'all' ? next.matching : undefined,
-                per_page: next.per_page,
-                ids: next.ids.length > 0 ? next.ids.join(',') : undefined,
-                page: overrides.page,
-            },
-            { preserveState: true, preserveScroll: true, replace: options.replace },
-        );
-    };
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
+    const visit = (overrides: Partial<Omit<Filters, keyof ServerTableFilters | 'search'>> & { page?: number }) => {
+        if (overrides.page && Object.keys(overrides).length === 1) {
+            table.goToPage(overrides.page);
             return;
         }
-        const timeout = setTimeout(() => visit({ search, page: 1 }, { replace: true }), 300);
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
+        table.reload(barParams({ ...filters, ...overrides }));
+    };
 
     const shopsOfPlatform = filters.platform ? shops.filter((s) => s.platform === filters.platform) : shops;
     const activeCount =
         (filters.platform ? 1 : 0) + (filters.shop_id ? 1 : 0) + (filters.mapping !== 'all' ? 1 : 0) + (filters.matching !== 'all' ? 1 : 0);
 
-    const columns: FioriResponsiveColumn<MappingRow>[] = [
+    const columns: SmartTableColumn<MappingRow>[] = [
         {
             key: 'product',
             header: 'สินค้า',
+            sort: table.sortFor('product'),
+            filter: { ...table.filterFor('product', 'text'), presence: false },
             priority: 'always',
             minWidth: 260,
             render: (row) => (
@@ -139,6 +128,8 @@ export default function ProductMapping({ rows, shops, platforms, filters }: Prop
         {
             key: 'platform',
             header: 'แพลตฟอร์ม',
+            sort: table.sortFor('platform'),
+            filter: { ...table.filterFor('platform', 'option', platforms), presence: false },
             priority: 'high',
             minWidth: 110,
             render: (row) => <PlatformBadge platform={row.platform} label={row.platform_label} />,
@@ -146,6 +137,14 @@ export default function ProductMapping({ rows, shops, platforms, filters }: Prop
         {
             key: 'shop',
             header: 'ร้าน',
+            filter: {
+                ...table.filterFor(
+                    'shop',
+                    'option',
+                    shops.map((shop) => ({ value: String(shop.id), label: `${shop.name} (${shop.platform_label})` })),
+                ),
+                presence: false,
+            },
             priority: 'high',
             minWidth: 160,
             render: (row) =>
@@ -162,6 +161,13 @@ export default function ProductMapping({ rows, shops, platforms, filters }: Prop
         {
             key: 'matching',
             header: 'Matching',
+            filter: {
+                ...table.filterFor('matching', 'option', [
+                    { value: 'matched', label: 'จับคู่แล้ว' },
+                    { value: 'unmatched', label: 'ยังไม่ได้จับคู่' },
+                ]),
+                presence: false,
+            },
             popinText: 'Matching',
             priority: 'medium',
             align: 'center',
@@ -184,6 +190,7 @@ export default function ProductMapping({ rows, shops, platforms, filters }: Prop
         {
             key: 'platform_category',
             header: 'Category บนแพลตฟอร์ม',
+            filter: table.filterFor('platform_category', 'presence'),
             priority: 'high',
             minWidth: 240,
             render: (row) =>
@@ -225,8 +232,8 @@ export default function ProductMapping({ rows, shops, platforms, filters }: Prop
                 filterBar={
                     <SearchFilterBar
                         id="product-mapping"
-                        search={search}
-                        onSearchChange={setSearch}
+                        search={table.search}
+                        onSearchChange={table.setSearch}
                         searchPlaceholder="ค้นหา SKU หรือชื่อสินค้า..."
                         activeCount={activeCount}
                         onClear={() => visit({ platform: '', shop_id: null, mapping: 'all', matching: 'all', page: 1 })}

@@ -1,14 +1,14 @@
 import { SalesChannelSectionTabs } from '@/components/catalog/sales-channel-section-tabs';
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { type FilterValue, type GridColumn } from '@/components/grid-filter-drawer';
 import { GridFilterBar } from '@/components/list-report/grid-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import { Label, Text } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { MasterListPage, MasterPagination, RowActions, StrongText } from '../master-crud';
@@ -31,7 +31,7 @@ interface PaginatedData<T> {
 
 interface Props {
     channels: PaginatedData<ChannelItem>;
-    filters: { search?: string; filters?: Record<string, FilterValue> };
+    filters: ServerTableFilters & { filters?: Record<string, FilterValue> };
     filterColumns: Record<string, GridColumn>;
 }
 
@@ -51,60 +51,45 @@ export default function ChannelIndex({ channels, filters, filterColumns }: Props
     const canEdit = permissions.includes('channels.edit_channels');
     const canDelete = permissions.includes('channels.delete_channels');
 
-    const [search, setSearch] = useState(filters.search ?? '');
     const [deleteChannelId, setDeleteChannelId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [activeFilters, setActiveFilters] = useState<Record<string, FilterValue>>(filters.filters ?? {});
-    const firstRender = useRef(true);
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-
-        const timeout = setTimeout(() => {
-            router.get('/catalog/channels', { search, filters: activeFilters }, { preserveState: true, replace: true });
-        }, 300);
-
-        return () => clearTimeout(timeout);
-    }, [search]);
-
-    const handlePageChange = (page: number) => {
-        router.get('/catalog/channels', { search, page, filters: activeFilters }, { preserveState: true });
-    };
+    const table = useServerTable('/catalog/channels', filters, { filters: activeFilters });
 
     const applyFilters = (next: Record<string, FilterValue>) => {
         setActiveFilters(next);
-        router.get('/catalog/channels', { search, filters: next }, { preserveState: true });
+        table.reload({ filters: next });
     };
+
+    // the header menu: sort and filter, on the server over every row (TableQuery)
+    const sortHeader = (field: string, label: string) => ({ header: label, sort: table.sortFor(field), filter: table.filterFor(field, 'text') });
 
     // ลำดับการซ่อน/แสดงคอลัมน์เมื่อจอเล็กลง (ตามสไตล์ SAP Fiori responsive table):
     // ชื่อช่องทาง (name) กับปุ่ม action ของแถวจะยังโชว์อยู่แม้จอมือถือแคบๆ
     // รองลงมาคือ code แล้วก็ root category ที่ลิงก์ไว้
     // ส่วน id จะถูกซ่อนก่อนเพื่อนเพราะมีประโยชน์น้อยสุดตอนดูเร็วๆ
-    const columns: FioriResponsiveColumn<ChannelItem>[] = [
+    const columns: SmartTableColumn<ChannelItem>[] = [
         {
             key: 'id',
-            header: 'ID',
+            ...sortHeader('id', 'ID'),
             priority: 'low',
             render: (row) => <Text>{row.id}</Text>,
         },
         {
             key: 'code',
-            header: t('code'),
+            ...sortHeader('code', t('code')),
             priority: 'high',
             render: (row) => <Text>{row.code}</Text>,
         },
         {
             key: 'name',
-            header: t('name'),
+            ...sortHeader('name', t('name')),
             priority: 'always',
             render: (row) => <StrongText>{row.name || '-'}</StrongText>,
         },
         {
             key: 'rootCategory',
-            header: t('rootCategoryOptional'),
+            ...sortHeader('rootCategory', t('rootCategoryOptional')),
             priority: 'medium',
             render: (row) =>
                 row.rootCategory ? (
@@ -146,8 +131,8 @@ export default function ChannelIndex({ channels, filters, filterColumns }: Props
                         columns={filterColumns}
                         value={activeFilters}
                         onApply={applyFilters}
-                        search={search}
-                        onSearchChange={setSearch}
+                        search={table.search}
+                        onSearchChange={table.setSearch}
                         searchPlaceholder={t('searchChannels')}
                         t={t}
                     />
@@ -167,7 +152,7 @@ export default function ChannelIndex({ channels, filters, filterColumns }: Props
                                 currentPage={channels.current_page}
                                 lastPage={channels.last_page}
                                 label={tGrid('pageOf', { lastPage: channels.last_page })}
-                                onPageChange={handlePageChange}
+                                onPageChange={table.goToPage}
                             />
                         )
                     }

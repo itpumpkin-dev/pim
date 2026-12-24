@@ -19,7 +19,8 @@ import { FioriResponsiveTable, type FioriResponsiveColumn } from '@/components/f
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import AppLayout from '@/layouts/app-layout';
 import { xsrfToken } from '@/lib/csrf';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -78,7 +79,7 @@ interface Props {
     categories: PaginatedData<WoocommerceRow>;
     stats: { total: number; leaf: number; parent: number; mapped: number };
     lastSyncedAt: string | null;
-    filters: { filter: WoocommerceFilter; search: string; per_page: number };
+    filters: ServerTableFilters & { filter: WoocommerceFilter; search: string; per_page: number };
     /** every WooCommerce site has its own categories / brands / mappings — this page shows `current` */
     wooSites: WooSites;
 }
@@ -111,6 +112,8 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
     const [search, setSearch] = useState(filters.search ?? '');
     const [filter, setFilter] = useState<WoocommerceFilter>(filters.filter ?? 'leaf');
     const [perPage, setPerPage] = useState<number>(categories.per_page ?? 25);
+    // the column header filters and sort; the page keeps its own search box and filter
+    const table = useServerTable('/catalog/categories/woocommerce-mapping', filters, { search, filter, per_page: perPage, ...site });
     const [pending, setPending] = useState<Record<number, PendingAssignment | null>>({});
     const [assigningFor, setAssigningFor] = useState<number | null>(null);
     const [saving, setSaving] = useState(false);
@@ -259,7 +262,7 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
         const timeout = setTimeout(() => {
             router.get(
                 '/catalog/categories/woocommerce-mapping',
-                { search, filter, per_page: perPage, ...site },
+                { ...table.params, search, filter, per_page: perPage, ...site },
                 { preserveState: true, replace: true },
             );
         }, 300);
@@ -270,7 +273,11 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
 
     const applyFilter = (value: WoocommerceFilter) => {
         setFilter(value);
-        router.get('/catalog/categories/woocommerce-mapping', { search, filter: value, per_page: perPage, ...site }, { preserveState: true });
+        router.get(
+            '/catalog/categories/woocommerce-mapping',
+            { ...table.params, search, filter: value, per_page: perPage, ...site },
+            { preserveState: true },
+        );
     };
 
     // search + filter at once (Clear) — one visit instead of the debounced search's plus the filter's
@@ -280,18 +287,22 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
         setFilter(nextFilter);
         router.get(
             '/catalog/categories/woocommerce-mapping',
-            { search: nextSearch, filter: nextFilter, per_page: perPage, ...site },
+            { ...table.params, search: nextSearch, filter: nextFilter, per_page: perPage, ...site },
             { preserveState: true },
         );
     };
 
     const handlePerPageChange = (value: number) => {
         setPerPage(value);
-        router.get('/catalog/categories/woocommerce-mapping', { search, filter, per_page: value, ...site }, { preserveState: true });
+        router.get('/catalog/categories/woocommerce-mapping', { ...table.params, search, filter, per_page: value, ...site }, { preserveState: true });
     };
 
     const goToPage = (page: number) => {
-        router.get('/catalog/categories/woocommerce-mapping', { search, filter, per_page: perPage, page, ...site }, { preserveState: true });
+        router.get(
+            '/catalog/categories/woocommerce-mapping',
+            { ...table.params, search, filter, per_page: perPage, page, ...site },
+            { preserveState: true },
+        );
     };
 
     const currentPage = categories.current_page ?? 1;
@@ -339,9 +350,11 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
     const rowHasPendingChange = (row: WoocommerceRow) =>
         row.mapped_categories.some((pc) => pc.id in pending) || Object.values(pending).some((assignment) => assignment?.woocommerceId === row.id);
 
-    const columns: FioriResponsiveColumn<WoocommerceRow>[] = [
+    const columns: SmartTableColumn<WoocommerceRow>[] = [
         {
             key: 'id',
+            sort: table.sortFor('id'),
+            filter: table.filterFor('id', 'text'),
             header: t('idColumn'),
             priority: 'high',
             align: 'right',
@@ -350,6 +363,8 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
         },
         {
             key: 'name',
+            sort: table.sortFor('name'),
+            filter: table.filterFor('name', 'text'),
             header: t('nameColumn'),
             priority: 'always',
             minWidth: 220,
@@ -364,12 +379,15 @@ export default function WoocommerceCategoryMapping({ categories, stats, lastSync
         },
         {
             key: 'status',
+            sort: table.sortFor('status'),
+            filter: table.filterFor('status', 'boolean'),
             header: t('status'),
             priority: 'medium',
             render: (row) => <LeafStatusTag leaf={row.leaf} label={row.leaf ? t('leafLabel') : t('parentLabel')} />,
         },
         {
             key: 'mapping',
+            filter: table.filterFor('mapping', 'text'),
             header: t('mappingColumn'),
             priority: 'high',
             minWidth: 320,

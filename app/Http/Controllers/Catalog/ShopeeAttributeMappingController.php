@@ -23,6 +23,7 @@ use App\Services\Catalog\ShopeeAttributeFamilyGenerator;
 use App\Services\Catalog\ShopeeMappedAttributeCreator;
 use App\Services\Catalog\ShopeeMappingTimelineBuilder;
 use App\Services\Marketplace\Listings\ProductMatchStatus;
+use App\Services\Marketplace\PlatformProductsTable;
 use App\Services\Marketplace\ResolvesProductAttributeValues;
 use App\Services\Shopee\ShopeeAccountResolver;
 use App\Services\Shopee\ShopeeClient;
@@ -300,6 +301,9 @@ class ShopeeAttributeMappingController extends Controller
             ProductMatchStatus::applyMatchingFilter($query, 'shopee', $request->user(), $matching === 'matched');
         }
 
+        // the column header filters and sort (PlatformProductsTable), newest first by default
+        $table = PlatformProductsTable::make($request, 'shopee');
+        $table->apply($query);
         $paginated = $query->orderBy('id', 'desc')->paginate($perPage)->withQueryString();
 
         $pageProductIds = $paginated->getCollection()->pluck('id');
@@ -440,6 +444,7 @@ class ShopeeAttributeMappingController extends Controller
                 'per_page' => $perPage,
                 'matching' => $matching,
                 'ids' => $ids,
+                ...$table->props(),
             ],
             'shopeeShops' => $shopeeShops,
         ]);

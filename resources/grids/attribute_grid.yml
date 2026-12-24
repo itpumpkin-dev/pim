@@ -13,6 +13,8 @@ datagrid:
         label: fields.name
         type: string
         sortable: true
+        # the header filter also matches the translated labels (GridManager::headerColumns())
+        translated: true
         filterable: true
       type:
         label: fields.type

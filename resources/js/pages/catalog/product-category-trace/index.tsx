@@ -4,6 +4,7 @@ import { FioriMessageBox } from '@/components/fiori-message-box';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
 import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useClientTable } from '@/components/list-report/use-client-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
@@ -120,10 +121,34 @@ export default function ProductCategoryTrace({ sku, trace }: Props) {
 
     const levelLabel = (depth: number) => t(`productCategoryTrace.level.${LEVEL_KEYS[Math.min(depth, 2)]}`);
 
+    // the column header sort and filters (the grid view); unsorted, the links keep their tree order
+    const sourceOf = (row: LinkRow) => (row.stale ? 'stale' : row.matched_by ? 'matched' : 'chosen');
+    const table = useClientTable(trace?.links ?? [], {
+        updated: { type: 'date', value: (row) => row.updated_at },
+        level: {
+            type: 'option',
+            value: (row) => Math.min(row.depth, 2),
+            options: LEVEL_KEYS.map((_, depth) => ({ value: String(depth), label: levelLabel(depth) })),
+        },
+        category: { type: 'text', value: (row) => [row.code, row.name] },
+        source: {
+            type: 'option',
+            value: sourceOf,
+            options: [
+                { value: 'stale', label: t('productCategoryTrace.sourceStale') },
+                { value: 'matched', label: t('productCategoryTrace.sourceMatched', { attribute: '' }).trim() },
+                { value: 'chosen', label: t('productCategoryTrace.sourceUnderChosen') },
+            ],
+        },
+        families: { type: 'text', value: (row) => row.families.flatMap((f) => [f.code, f.name]) },
+    });
+    const header = (key: string) => ({ sort: table.sortFor(key), filter: table.filterFor(key) });
+
     const linkColumns: SmartTableColumn<LinkRow>[] = [
         {
             key: 'updated',
             header: t('productCategoryTrace.colUpdated'),
+            ...header('updated'),
             width: 230,
             renderGrid: (row) => <Text>{row.updated_at ? formatDate(row.updated_at) : t('productCategoryTrace.noDate')}</Text>,
             render: (row) => (
@@ -150,18 +175,21 @@ export default function ProductCategoryTrace({ sku, trace }: Props) {
         {
             key: 'level',
             header: t('productCategoryTrace.colLevel'),
+            ...header('level'),
             width: 140,
             render: (row) => <Tag colorScheme={row.depth >= 2 ? '6' : '10'}>{levelLabel(row.depth)}</Tag>,
         },
         {
             key: 'category',
             header: t('productCategoryTrace.colCategory'),
+            ...header('category'),
             required: true,
             render: (row) => <div style={{ fontWeight: row.depth >= 2 ? 600 : 400 }}>{label(row)}</div>,
         },
         {
             key: 'source',
             header: t('productCategoryTrace.colSource'),
+            ...header('source'),
             render: (row) =>
                 row.stale ? (
                     <Tag design="Critical" wrappingType="Normal">
@@ -180,6 +208,7 @@ export default function ProductCategoryTrace({ sku, trace }: Props) {
         {
             key: 'families',
             header: t('productCategoryTrace.colFamilies'),
+            ...header('families'),
             render: (row) =>
                 row.families.length === 0 ? (
                     <Text style={{ color: 'var(--sapContent_LabelColor)' }}>—</Text>
@@ -358,14 +387,14 @@ export default function ProductCategoryTrace({ sku, trace }: Props) {
                         <SmartTable
                             tableId="product-category-trace-links"
                             title={t('productCategoryTrace.linksTitle')}
-                            count={trace.links.length}
+                            count={table.rows.length}
                             header={
                                 <Text style={{ display: 'block', padding: '0.75rem 1rem 0', color: 'var(--sapContent_LabelColor)' }}>
                                     {t('productCategoryTrace.linksDescription')}
                                 </Text>
                             }
                             columns={linkColumns}
-                            rows={trace.links}
+                            rows={table.rows}
                             getRowKey={(row) => row.id}
                             rowHighlight={(row) => (row.stale ? 'Critical' : row.matched_by ? 'Positive' : 'None')}
                             emptyMessage={t('productCategoryTrace.noLinks')}

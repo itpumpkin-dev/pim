@@ -9,9 +9,12 @@ use App\Models\MarketplaceListing;
 use App\Models\MarketplaceListingDetail;
 use App\Models\MarketplaceListingSyncRun;
 use App\Models\Product;
+use App\Services\Catalog\ProductNameColumn;
 use App\Services\Catalog\ProductNameLookup;
 use App\Services\Marketplace\Listings\ListingMatchSuggester;
 use App\Services\Marketplace\Listings\ListingScoreSuggester;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -100,6 +103,10 @@ class ProductMatchingController extends Controller
             'ids' => $this->onlyIds ?? [],
         ];
 
+        // the column header filters and sort of the tab's table (TableQuery) — the tab counts stay unfiltered
+        $table = $tab === 'not_listed' ? $this->notListedTable($request) : $this->listingTable($request, $shopRows);
+        $filters += $table->props();
+
         $summary = ['matched' => 0, 'unmatched' => 0, 'suggested' => 0, 'ignored' => 0, 'not_listed' => 0];
         $rows = null;
 
@@ -123,8 +130,8 @@ class ProductMatchingController extends Controller
             ];
 
             $rows = $tab === 'not_listed'
-                ? $this->notListedRows($shopIds, $search, $perPage)
-                : $this->listingRows($shopIds, $shopsById, $tab, $activeOnly, $search, $perPage, $suggestions);
+                ? $this->notListedRows($shopIds, $search, $perPage, $table)
+                : $this->listingRows($shopIds, $shopsById, $tab, $activeOnly, $search, $perPage, $suggestions, $table);
         }
 
         return Inertia::render('catalog/marketplace/product-matching', [
@@ -175,12 +182,42 @@ class ProductMatchingController extends Controller
             });
     }
 
+    /** the listing tabs' column header filters and sort: a listing's platform is its shop's */
+    private function listingTable(Request $request, Collection $shopRows): TableQuery
+    {
+        $l = 'marketplace_listings';
+
+        return TableQuery::make($request, [
+            'platform' => TableColumn::option()
+                ->filterUsing(fn (Builder $q, string $value) => $q->whereIn("{$l}.sales_platform_shop_id", $shopRows->where('platform', $value)->pluck('id')->all() ?: [0]))
+                ->sortBy(false),
+            'shop' => TableColumn::option("{$l}.sales_platform_shop_id")
+                ->sortBy(DB::raw("(select s.name from sales_platform_shops s where s.id = {$l}.sales_platform_shop_id)")),
+            'listing' => TableColumn::text(DB::raw("concat_ws(' ', {$l}.seller_sku, {$l}.name, {$l}.item_id)"))->sortBy("{$l}.seller_sku"),
+            'product' => TableColumn::text(DB::raw("(select p.sku from products p where p.id = {$l}.product_id)")),
+            'match' => TableColumn::option("{$l}.match_method"),
+            'reason' => TableColumn::text("{$l}.ignore_reason"),
+            'status' => TableColumn::text("{$l}.status"),
+            'price' => TableColumn::text("{$l}.price"),
+            'quantity' => TableColumn::text("{$l}.quantity"),
+        ]);
+    }
+
+    /** the "not listed" tab's column header filters and sort */
+    private function notListedTable(Request $request): TableQuery
+    {
+        return TableQuery::make($request, [
+            'sku' => TableColumn::text('products.sku'),
+            'name' => ProductNameColumn::make('products.id'),
+        ]);
+    }
+
     /**
      * @param  list<int>  $shopIds
      * @param  Collection<int, array<string, mixed>>  $shopsById  shop rows (shopRows()) by id
      * @param  array<int, list<array<string, mixed>>>  $suggestions  listing id => suggestions (unmatched queue only)
      */
-    private function listingRows(array $shopIds, Collection $shopsById, string $tab, bool $activeOnly, string $search, int $perPage, array $suggestions)
+    private function listingRows(array $shopIds, Collection $shopsById, string $tab, bool $activeOnly, string $search, int $perPage, array $suggestions, TableQuery $table)
     {
         $query = $this->listingQuery($shopIds, $activeOnly, $search)
             ->with(['product:id,sku,parent_id', 'product.parent:id,sku', 'components.product:id,sku', 'ignoredBy:id,name'])
@@ -188,6 +225,7 @@ class ProductMatchingController extends Controller
             ->when($tab === 'unmatched', fn ($q) => $q->unlinked())
             ->when($tab === 'suggested', fn ($q) => $q->unlinked()->whereIn('marketplace_listings.id', array_keys($suggestions) ?: [0]))
             ->when($tab === 'ignored', fn ($q) => $q->whereNotNull('marketplace_listings.ignored_at'))
+            ->tap(fn ($q) => $table->apply($q))
             ->orderBy('marketplace_listings.seller_sku')
             ->orderBy('marketplace_listings.sales_platform_shop_id')
             ->orderBy('marketplace_listings.id');
@@ -333,9 +371,10 @@ class ProductMatchingController extends Controller
     /**
      * @param  list<int>  $shopIds
      */
-    private function notListedRows(array $shopIds, string $search, int $perPage)
+    private function notListedRows(array $shopIds, string $search, int $perPage, TableQuery $table)
     {
         $paginator = $this->notListedQuery($shopIds, $search)
+            ->tap(fn ($q) => $table->apply($q))
             ->orderBy('products.sku')
             ->paginate($perPage, ['products.id', 'products.sku'])
             ->withQueryString();

@@ -1,8 +1,10 @@
 import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type SmartTableColumnFilter } from '@/components/list-report/column-header-filter';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SmartFilterBar } from '@/components/list-report/smart-filter-bar';
 import { SmartTable } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus, type FioriTone } from '@/lib/fiori-style';
 import { type BreadcrumbItem } from '@/types';
@@ -32,7 +34,7 @@ interface UserOption {
     name: string;
 }
 
-interface ActivityLogFilters {
+interface ActivityLogFilters extends ServerTableFilters {
     event: string | null;
     user_id: number | null;
     date_from: string | null;
@@ -66,38 +68,47 @@ export default function ActivityLogIndex({
         { title: tNav('activityLogs'), href: '/system/activity-logs' },
     ];
 
-    const applyFilters = (partial: Partial<ActivityLogFilters>) => {
-        router.get(
-            '/system/activity-logs',
-            {
-                event: partial.event !== undefined ? partial.event : filters.event,
-                user_id: partial.user_id !== undefined ? partial.user_id : filters.user_id,
-                date_from: partial.date_from !== undefined ? partial.date_from : filters.date_from,
-                date_to: partial.date_to !== undefined ? partial.date_to : filters.date_to,
-            },
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
+    // the FilterBar filters ride along with the column header filters and sort
+    const barFilters = {
+        event: filters.event ?? null,
+        user_id: filters.user_id ?? null,
+        date_from: filters.date_from ?? null,
+        date_to: filters.date_to ?? null,
     };
+    const table = useServerTable('/system/activity-logs', filters, barFilters);
+
+    const applyFilters = (partial: Partial<typeof barFilters>) => table.reload({ ...barFilters, ...partial });
 
     const clearFilters = () => router.get('/system/activity-logs', {}, { preserveState: true, preserveScroll: true, replace: true });
 
     const hasActiveFilters = Boolean(filters.event || filters.user_id || filters.date_from || filters.date_to);
 
-    const goToPage = (page: number) => {
-        router.get('/system/activity-logs', { ...filters, page }, { preserveState: true, preserveScroll: true, replace: true });
-    };
+    const sortHeader = (
+        field: string,
+        label: string,
+        filter: SmartTableColumnFilter['type'] = 'text',
+        options?: SmartTableColumnFilter['options'],
+    ) => ({
+        key: field,
+        header: label,
+        sort: table.sortFor(field),
+        filter: table.filterFor(field, filter, options),
+    });
 
     const columns: FioriResponsiveColumn<Activity>[] = [
-        { key: 'id', header: t('id'), priority: 'high', render: (activity: Activity) => <Text>#{activity.id}</Text> },
+        { ...sortHeader('id', t('id')), priority: 'high', render: (activity: Activity) => <Text>#{activity.id}</Text> },
         {
-            key: 'user',
-            header: t('user'),
+            ...sortHeader('user', t('user')),
             priority: 'always',
             render: (activity: Activity) => <Text style={{ fontWeight: 600 }}>{activity.user}</Text>,
         },
         {
-            key: 'event',
-            header: t('event'),
+            ...sortHeader(
+                'event',
+                t('event'),
+                'option',
+                events.map((event) => ({ value: event, label: t(event, { defaultValue: event.toUpperCase() }).toUpperCase() })),
+            ),
             priority: 'always',
             render: (activity: Activity) => (
                 <FioriStatus
@@ -107,20 +118,17 @@ export default function ActivityLogIndex({
             ),
         },
         {
-            key: 'auditable_type',
-            header: t('targetResource'),
+            ...sortHeader('auditable_type', t('targetResource')),
             priority: 'medium',
             render: (activity: Activity) => <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{activity.auditable_type || '-'}</Text>,
         },
         {
-            key: 'auditable_id',
-            header: t('targetId'),
+            ...sortHeader('auditable_id', t('targetId')),
             priority: 'low',
             render: (activity: Activity) => <Text>{activity.auditable_id || '-'}</Text>,
         },
         {
-            key: 'created_at',
-            header: t('time'),
+            ...sortHeader('created_at', t('time'), 'date'),
             priority: 'high',
             render: (activity: Activity) => (
                 <Text style={{ color: 'var(--sapContent_LabelColor)' }}>{new Date(activity.created_at).toLocaleString()}</Text>
@@ -200,7 +208,7 @@ export default function ActivityLogIndex({
                     rows={activities.data}
                     getRowKey={(activity) => activity.id}
                     emptyMessage={t('noActivities')}
-                    toolbarEnd={<ListPager currentPage={activities.current_page} lastPage={activities.last_page} onPageChange={goToPage} />}
+                    toolbarEnd={<ListPager currentPage={activities.current_page} lastPage={activities.last_page} onPageChange={table.goToPage} />}
                 />
             </ListReportPage>
         </AppLayout>

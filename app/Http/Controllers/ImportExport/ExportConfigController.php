@@ -10,6 +10,8 @@ use App\Models\JobTracker;
 use App\Services\CodeGenerator;
 use App\Services\CodeRenameGuard;
 use App\Services\ImportExport\ImportExportRegistry;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,15 +24,23 @@ class ExportConfigController extends Controller
     {
         $search = $request->input('search');
 
+        // the column header filters and sort (TableQuery)
+        $table = TableQuery::make($request, [
+            'id' => TableColumn::text('id'),
+            'code' => TableColumn::text('code'),
+            'type' => TableColumn::option('type'),
+        ]);
+
         $configs = ExportConfig::query()
             ->when($search, fn ($q, $search) => $q->where('code', 'ilike', "%{$search}%"))
-            ->orderBy('id', 'desc')
+            ->tap(fn ($q) => $table->apply($q, fn ($q) => $q->orderBy('id', 'desc')))
             ->paginate(15)
             ->withQueryString();
 
         return Inertia::render('import-export/exports/index', [
             'configs' => $configs,
-            'filters' => $request->only(['search']),
+            'types' => ImportExportRegistry::TYPES,
+            'filters' => [...$request->only(['search']), ...$table->props()],
         ]);
     }
 

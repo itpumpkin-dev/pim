@@ -1,14 +1,14 @@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, StrongText } from '../master-crud';
 
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn, type SmartTableColumnFilter } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import { FioriStatus } from '@/lib/fiori-style';
 import { formatDateRange } from '@/lib/format';
 
@@ -32,7 +32,7 @@ interface PaginatedData<T> {
 
 interface Props {
     points: PaginatedData<PointItem>;
-    filters: { search?: string; sort?: string; dir?: string };
+    filters: ServerTableFilters;
 }
 
 const fmt = (v: string | number) => Number(v).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -51,42 +51,26 @@ export default function PointIndex({ points, filters }: Props) {
         { title: tNav('points'), href: '/catalog/points' },
     ];
 
-    const [search, setSearch] = useState(filters.search ?? '');
-    const [sortField, setSortField] = useState(filters.sort ?? 'point_type');
-    const [sortDir, setSortDir] = useState<'asc' | 'desc'>(filters.dir === 'desc' ? 'desc' : 'asc');
+    const table = useServerTable('/catalog/points', filters);
     const [deleteId, setDeleteId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
-    const firstRender = useRef(true);
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-        const timeout = setTimeout(() => {
-            router.get('/catalog/points', { search, sort: sortField, dir: sortDir }, { preserveState: true, replace: true });
-        }, 300);
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
 
     const currentPage = points.current_page ?? 1;
     const lastPage = points.last_page ?? 1;
-    const goToPage = (page: number) => router.get('/catalog/points', { search, page, sort: sortField, dir: sortDir }, { preserveState: true });
 
-    const handleSort = (field: string) => {
-        const nextDir: 'asc' | 'desc' = sortField === field && sortDir === 'asc' ? 'desc' : 'asc';
-        setSortField(field);
-        setSortDir(nextDir);
-        router.get('/catalog/points', { search, sort: field, dir: nextDir }, { preserveState: true });
-    };
-
-    const sortHeader = (field: string, label: string) => ({
+    // the header menu: sort and filter, on the server over every row (TableQuery)
+    const sortHeader = (
+        field: string,
+        label: string,
+        filter: SmartTableColumnFilter['type'] | null = 'text',
+        options?: SmartTableColumnFilter['options'],
+    ) => ({
         header: label,
-        sort: { active: sortField === field, direction: sortDir, onSort: () => handleSort(field) },
+        sort: table.sortFor(field),
+        filter: filter ? table.filterFor(field, filter, options) : undefined,
     });
 
-    const columns: FioriResponsiveColumn<PointItem>[] = [
+    const columns: SmartTableColumn<PointItem>[] = [
         {
             key: 'point_type',
             ...sortHeader('point_type', t('pointType')),
@@ -104,7 +88,7 @@ export default function PointIndex({ points, filters }: Props) {
         },
         {
             key: 'period',
-            header: t('pointPeriod'),
+            ...sortHeader('period', t('pointPeriod'), 'date'),
             priority: 'medium',
             render: (row) => {
                 const period = formatDateRange(row.start_date, row.end_date);
@@ -113,13 +97,13 @@ export default function PointIndex({ points, filters }: Props) {
         },
         {
             key: 'is_active',
-            header: t('status'),
+            ...sortHeader('is_active', t('status'), 'boolean'),
             priority: 'high',
             render: (row) => <FioriStatus label={row.is_active ? t('active') : t('nonActive')} tone={row.is_active ? 'success' : 'neutral'} />,
         },
         {
             key: 'remark',
-            header: t('remark'),
+            ...sortHeader('remark', t('remark')),
             priority: 'medium',
             render: (row) => <SecondaryText value={row.remark} maxWidth={320} />,
         },
@@ -146,7 +130,7 @@ export default function PointIndex({ points, filters }: Props) {
                 title={tNav('points')}
                 addLabel={t('createPoint')}
                 onAdd={canEdit ? () => router.visit('/catalog/points/create') : undefined}
-                filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('searchPoints')} />}
+                filterBar={<MasterListToolbar search={table.search} onSearchChange={table.setSearch} searchPlaceholder={t('searchPoints')} />}
             >
                 <SmartTable
                     tableId="points"
@@ -161,7 +145,7 @@ export default function PointIndex({ points, filters }: Props) {
                             currentPage={currentPage}
                             lastPage={lastPage}
                             label={tGrid('pageOf', { lastPage })}
-                            onPageChange={goToPage}
+                            onPageChange={table.goToPage}
                         />
                     }
                 />

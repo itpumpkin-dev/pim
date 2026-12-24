@@ -17,6 +17,8 @@ use App\Services\Catalog\ProductGroupFamilyBinder;
 use App\Services\CodeGenerator;
 use App\Services\CodeRenameGuard;
 use App\Services\WooCommerce\WooCommerceSiteContext;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use App\Support\TranslationTracking;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -47,6 +49,16 @@ class ProductGroupController extends Controller
             $perPage = 15;
         }
 
+        // the column header filters and sort (TableQuery)
+        $table = TableQuery::make($request, [
+            'code' => TableColumn::text('categories.code'),
+            'name' => TableColumn::text('categories.name')->orTranslation(),
+            'category' => TableColumn::text('root.name'),
+            'subcategory' => TableColumn::text('sub.name'),
+            'products_count' => TableColumn::sortOnly(),
+            'status' => TableColumn::boolean('categories.is_active'),
+        ]);
+
         // The joins to `sub` then `root` (a real root — parent_id null)
         // constrain rows to exactly depth 3, and give us the columns to sort
         // by category → subcategory → name.
@@ -66,9 +78,7 @@ class ProductGroupController extends Controller
             })
             ->when($request->integer('category') ?: null, fn ($q, $id) => $q->where('root.id', $id))
             ->when($request->integer('subcategory') ?: null, fn ($q, $id) => $q->where('sub.id', $id))
-            ->orderBy('root.name')
-            ->orderBy('sub.name')
-            ->orderBy('categories.name');
+            ->tap(fn ($q) => $table->apply($q, fn ($q) => $q->orderBy('root.name')->orderBy('sub.name')->orderBy('categories.name')));
 
         // Marketplace-mapping filter (moved here from the Categories page —
         // mapping is done per product group now). Values: a platform name,
@@ -122,6 +132,7 @@ class ProductGroupController extends Controller
                 'category' => $request->integer('category') ?: '',
                 'subcategory' => $request->integer('subcategory') ?: '',
                 'platform' => $platform ?? '',
+                ...$table->props(),
             ],
         ]);
     }

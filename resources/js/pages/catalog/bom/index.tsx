@@ -1,14 +1,14 @@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { MasterListPage, MasterListToolbar, MasterPagination, masterStyles, RowActions, StrongText } from '../master-crud';
 
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn, type SmartTableColumnFilter } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 
 interface BomItem {
     id: number;
@@ -28,7 +28,7 @@ interface PaginatedData<T> {
 
 interface Props {
     boms: PaginatedData<BomItem>;
-    filters: { search?: string };
+    filters: ServerTableFilters;
 }
 
 export default function BomIndex({ boms, filters }: Props) {
@@ -46,43 +46,36 @@ export default function BomIndex({ boms, filters }: Props) {
         { title: tNav('bom'), href: '#' },
     ];
 
-    const [search, setSearch] = useState(filters.search ?? '');
+    const table = useServerTable('/catalog/bom', filters);
     const [deleteId, setDeleteId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
-    const firstRender = useRef(true);
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-        const timeout = setTimeout(() => {
-            router.get('/catalog/bom', { search }, { preserveState: true, replace: true });
-        }, 300);
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
 
     const currentPage = boms.current_page ?? 1;
     const lastPage = boms.last_page ?? 1;
-    const goToPage = (page: number) => router.get('/catalog/bom', { search, page }, { preserveState: true });
 
-    const columns: FioriResponsiveColumn<BomItem>[] = [
+    // the header menu: sort and filter, on the server over every row (TableQuery)
+    const sortHeader = (field: string, label: string, filter: SmartTableColumnFilter['type'] | null = 'text') => ({
+        header: label,
+        sort: table.sortFor(field),
+        filter: filter ? table.filterFor(field, filter) : undefined,
+    });
+
+    const columns: SmartTableColumn<BomItem>[] = [
         {
             key: 'sku',
-            header: 'SKU',
+            ...sortHeader('sku', 'SKU'),
             priority: 'always',
             render: (row) => <StrongText>{row.sku}</StrongText>,
         },
         {
             key: 'name',
-            header: t('rawMaterialNameColumn'),
+            ...sortHeader('name', t('rawMaterialNameColumn')),
             priority: 'always',
             render: (row) => <span className={masterStyles.secondary}>{row.name}</span>,
         },
         {
             key: 'components_count',
-            header: t('bomComponentsCount'),
+            ...sortHeader('components_count', t('bomComponentsCount'), null),
             priority: 'medium',
             align: 'right',
             render: (row) => (row.components_count ? row.components_count : <span className={masterStyles.dash}>0</span>),
@@ -109,7 +102,9 @@ export default function BomIndex({ boms, filters }: Props) {
                 title={tNav('bom')}
                 addLabel={t('createBom')}
                 onAdd={canEdit ? () => router.visit('/catalog/bom/create') : undefined}
-                filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('rawMaterialSearchPlaceholder')} />}
+                filterBar={
+                    <MasterListToolbar search={table.search} onSearchChange={table.setSearch} searchPlaceholder={t('rawMaterialSearchPlaceholder')} />
+                }
             >
                 <SmartTable
                     tableId="bom"
@@ -124,7 +119,7 @@ export default function BomIndex({ boms, filters }: Props) {
                             currentPage={currentPage}
                             lastPage={lastPage}
                             label={tGrid('pageOf', { lastPage })}
-                            onPageChange={goToPage}
+                            onPageChange={table.goToPage}
                         />
                     }
                 />

@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Attribute;
 use App\Models\AuditLog;
 use App\Models\CommissionGroup;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -32,9 +34,16 @@ class CommissionGroupController extends Controller
     {
         $search = trim((string) $request->input('search', ''));
 
-        $sortable = ['code', 'p_group_name', 'divisor_start', 'divisor_secondary', 'is_active'];
-        $sort = in_array($request->input('sort'), $sortable, true) ? $request->input('sort') : 'code';
-        $dir = strtolower((string) $request->input('dir')) === 'desc' ? 'desc' : 'asc';
+        // the column header filters and sort (TableQuery)
+        $table = TableQuery::make($request, [
+            'code' => TableColumn::text(),
+            'p_group_name' => TableColumn::text(),
+            'divisor_start' => TableColumn::text(),
+            'divisor_secondary' => TableColumn::text(),
+            'period' => TableColumn::period('start_date', 'end_date'),
+            'is_active' => TableColumn::boolean(),
+            'remark' => TableColumn::text(),
+        ]);
 
         $perPage = (int) $request->input('per_page', 15);
         if (! in_array($perPage, [10, 15, 25, 50], true)) {
@@ -43,9 +52,9 @@ class CommissionGroupController extends Controller
 
         $groups = CommissionGroup::query()
             ->when($search !== '', function ($q) use ($search) {
-                $q->where('code', 'ilike', "%{$search}%")->orWhere('p_group_name', 'ilike', "%{$search}%");
+                $q->where(fn ($w) => $w->where('code', 'ilike', "%{$search}%")->orWhere('p_group_name', 'ilike', "%{$search}%"));
             })
-            ->orderBy($sort, $dir)
+            ->tap(fn ($q) => $table->apply($q, fn ($q) => $q->orderBy('code')))
             ->paginate($perPage)
             ->withQueryString();
 
@@ -53,8 +62,7 @@ class CommissionGroupController extends Controller
             'commissionGroups' => $groups,
             'filters' => [
                 'search' => $search,
-                'sort' => $sort,
-                'dir' => $dir,
+                ...$table->props(),
             ],
         ]);
     }

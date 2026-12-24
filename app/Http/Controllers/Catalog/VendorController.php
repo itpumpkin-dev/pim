@@ -12,10 +12,13 @@ use App\Models\Vendor;
 use App\Models\VendorBusinessType;
 use App\Models\VendorPaymentType;
 use App\Models\VendorTranslation;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use App\Support\TranslationTracking;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -58,9 +61,19 @@ class VendorController extends Controller
     {
         $search = trim((string) $request->input('search', ''));
 
-        $sortable = ['code', 'name', 'vendor_group', 'is_active'];
-        $sort = in_array($request->input('sort'), $sortable, true) ? $request->input('sort') : 'name';
-        $dir = strtolower((string) $request->input('dir')) === 'desc' ? 'desc' : 'asc';
+        // the column header filters and sort (TableQuery)
+        $table = TableQuery::make($request, [
+            'code' => TableColumn::text(),
+            'name' => TableColumn::text()->orTranslation(),
+            'vendor_group' => TableColumn::option(),
+            'currency' => TableColumn::text()
+                ->filterUsing(fn ($q, string $value) => $value === TableColumn::EMPTY ? $q->whereNull('currency_id')
+                    : ($value === TableColumn::FILLED ? $q->whereNotNull('currency_id')
+                        : $q->whereHas('currency', fn ($c) => $c->where('code', 'ilike', '%'.TableQuery::escapeLike($value).'%'))))
+                ->sortBy(DB::raw('(select c.code from currencies as c where c.id = vendors.currency_id)')),
+            'default_price_term' => TableColumn::text(),
+            'is_active' => TableColumn::boolean(),
+        ]);
 
         $perPage = (int) $request->input('per_page', 15);
         if (! in_array($perPage, [10, 15, 25, 50], true)) {
@@ -70,12 +83,12 @@ class VendorController extends Controller
         $vendors = Vendor::query()
             ->with('currency:id,code')
             ->when($search !== '', function ($q) use ($search) {
-                $q->where('code', 'ilike', "%{$search}%")
+                $q->where(fn ($w) => $w->where('code', 'ilike', "%{$search}%")
                     ->orWhere('name', 'ilike', "%{$search}%")
                     ->orWhere('short_name', 'ilike', "%{$search}%")
-                    ->orWhereHas('translations', fn ($tq) => $tq->where('label', 'ilike', "%{$search}%"));
+                    ->orWhereHas('translations', fn ($tq) => $tq->where('label', 'ilike', "%{$search}%")));
             })
-            ->orderBy($sort, $dir)
+            ->tap(fn ($q) => $table->apply($q, fn ($q) => $q->orderBy('name')))
             ->paginate($perPage)
             ->withQueryString();
 
@@ -105,8 +118,7 @@ class VendorController extends Controller
             'vendors' => $vendors,
             'filters' => [
                 'search' => $search,
-                'sort' => $sort,
-                'dir' => $dir,
+                ...$table->props(),
             ],
         ]);
     }

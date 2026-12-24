@@ -1,11 +1,11 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn, type SmartTableColumnFilter } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, StrongText } from '../master-crud';
@@ -28,7 +28,7 @@ interface PaginatedData<T> {
 
 interface Props {
     productTypes: PaginatedData<ProductTypeItem>;
-    filters: { search?: string; sort?: string; dir?: string };
+    filters: ServerTableFilters;
 }
 
 export default function ProductTypeIndex({ productTypes, filters }: Props) {
@@ -45,42 +45,26 @@ export default function ProductTypeIndex({ productTypes, filters }: Props) {
         { title: tNav('productTypes'), href: '/catalog/product-types' },
     ];
 
-    const [search, setSearch] = useState(filters.search ?? '');
-    const [sortField, setSortField] = useState(filters.sort ?? 'name');
-    const [sortDir, setSortDir] = useState<'asc' | 'desc'>(filters.dir === 'desc' ? 'desc' : 'asc');
+    const table = useServerTable('/catalog/product-types', filters);
     const [deleteId, setDeleteId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
-    const firstRender = useRef(true);
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-        const timeout = setTimeout(() => {
-            router.get('/catalog/product-types', { search, sort: sortField, dir: sortDir }, { preserveState: true, replace: true });
-        }, 300);
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
 
     const currentPage = productTypes.current_page ?? 1;
     const lastPage = productTypes.last_page ?? 1;
-    const goToPage = (page: number) => router.get('/catalog/product-types', { search, page, sort: sortField, dir: sortDir }, { preserveState: true });
 
-    const handleSort = (field: string) => {
-        const nextDir: 'asc' | 'desc' = sortField === field && sortDir === 'asc' ? 'desc' : 'asc';
-        setSortField(field);
-        setSortDir(nextDir);
-        router.get('/catalog/product-types', { search, sort: field, dir: nextDir }, { preserveState: true });
-    };
-
-    const sortHeader = (field: string, label: string) => ({
+    // the header menu: sort and filter, on the server over every row (TableQuery)
+    const sortHeader = (
+        field: string,
+        label: string,
+        filter: SmartTableColumnFilter['type'] | null = 'text',
+        options?: SmartTableColumnFilter['options'],
+    ) => ({
         header: label,
-        sort: { active: sortField === field, direction: sortDir, onSort: () => handleSort(field) },
+        sort: table.sortFor(field),
+        filter: filter ? table.filterFor(field, filter, options) : undefined,
     });
 
-    const columns: FioriResponsiveColumn<ProductTypeItem>[] = [
+    const columns: SmartTableColumn<ProductTypeItem>[] = [
         {
             key: 'code',
             ...sortHeader('code', t('productTypeCode')),
@@ -97,13 +81,13 @@ export default function ProductTypeIndex({ productTypes, filters }: Props) {
         },
         {
             key: 'description',
-            header: t('description'),
+            ...sortHeader('description', t('description')),
             priority: 'medium',
             render: (row) => <SecondaryText value={row.description} maxWidth={420} />,
         },
         {
             key: 'is_active',
-            ...sortHeader('is_active', t('status')),
+            ...sortHeader('is_active', t('status'), 'boolean'),
             popinText: t('status'),
             priority: 'high',
             render: (row) => <FioriStatus label={row.is_active ? t('active') : t('nonActive')} tone={row.is_active ? 'success' : 'neutral'} />,
@@ -131,7 +115,7 @@ export default function ProductTypeIndex({ productTypes, filters }: Props) {
                 title={tNav('productTypes')}
                 addLabel={t('createProductType')}
                 onAdd={canEdit ? () => router.visit('/catalog/product-types/create') : undefined}
-                filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('searchProductTypes')} />}
+                filterBar={<MasterListToolbar search={table.search} onSearchChange={table.setSearch} searchPlaceholder={t('searchProductTypes')} />}
             >
                 <SmartTable
                     tableId="product-types"
@@ -146,7 +130,7 @@ export default function ProductTypeIndex({ productTypes, filters }: Props) {
                             currentPage={currentPage}
                             lastPage={lastPage}
                             label={tGrid('pageOf', { lastPage })}
-                            onPageChange={goToPage}
+                            onPageChange={table.goToPage}
                         />
                     }
                 />

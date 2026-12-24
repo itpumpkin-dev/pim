@@ -1,18 +1,19 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type SmartTableColumnFilter } from '@/components/list-report/column-header-filter';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/chain-link.js';
 import { Button, FilterGroupItem, Option, OptionGroup, Select, Tag } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { formatDateTime, type Platform, PlatformBadge } from './listing-sync-ui';
+import { formatDateTime, PlatformBadge, type Platform } from './listing-sync-ui';
 import { Body, Caption, TONE_TEXT } from './marketplace-ui';
 import pm from './product-matching.module.css';
 
@@ -39,7 +40,7 @@ interface PushRow {
     updated_at: string | null;
 }
 
-interface Filters {
+interface Filters extends ServerTableFilters {
     search: string;
     platform: Platform | '';
     shop_id: number | null;
@@ -96,11 +97,23 @@ export default function PushHistory({ jobs, shops, platforms, filters }: Props) 
     // the same name as its menu item
     const pageTitle = tNav('pushHistory');
 
-    const [search, setSearch] = useState(filters.search ?? '');
-    const firstRender = useRef(true);
     // busy only for the user's own visits (filter / page) — the background polling below must not
     // flash the table's busy state every few seconds
     const [loading, setLoading] = useState(false);
+    // search, the column header filters and sort; the FilterBar filters and page size ride along
+    const table = useServerTable(
+        PAGE_URL,
+        filters,
+        {
+            platform: filters.platform || undefined,
+            shop_id: filters.shop_id ?? undefined,
+            action: filters.action || undefined,
+            status: filters.status || undefined,
+            trigger: filters.trigger || undefined,
+            per_page: filters.per_page,
+        },
+        { onBusy: setLoading },
+    );
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Catalog', href: '#' },
@@ -109,40 +122,35 @@ export default function PushHistory({ jobs, shops, platforms, filters }: Props) 
         { title: pageTitle, href: PAGE_URL },
     ];
 
-    const visit = (overrides: Partial<Filters> & { page?: number }, options: { replace?: boolean } = {}) => {
-        const next = { ...filters, search, ...overrides };
-        router.get(
-            PAGE_URL,
-            {
-                search: next.search || undefined,
-                platform: next.platform || undefined,
-                shop_id: next.shop_id ?? undefined,
-                action: next.action || undefined,
-                status: next.status || undefined,
-                trigger: next.trigger || undefined,
-                per_page: next.per_page,
-                page: overrides.page,
-            },
-            {
-                preserveState: true,
-                preserveScroll: true,
-                replace: options.replace,
-                onStart: () => setLoading(true),
-                onFinish: () => setLoading(false),
-            },
-        );
-    };
-
-    // search as you type (debounced) — not on the first render, which already has the results
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
+    type BarFilters = Pick<Filters, 'platform' | 'shop_id' | 'action' | 'status' | 'trigger' | 'per_page'>;
+    const visit = (overrides: Partial<BarFilters> & { page?: number }) => {
+        if (overrides.page && Object.keys(overrides).length === 1) {
+            table.goToPage(overrides.page);
             return;
         }
-        const timeout = setTimeout(() => visit({ search, page: 1 }, { replace: true }), 300);
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
+        const next = { ...filters, ...overrides };
+        table.reload({
+            platform: next.platform || undefined,
+            shop_id: next.shop_id ?? undefined,
+            action: next.action || undefined,
+            status: next.status || undefined,
+            trigger: next.trigger || undefined,
+            per_page: next.per_page,
+        });
+    };
+
+    const sortHeader = (
+        field: string,
+        label: string,
+        filter: SmartTableColumnFilter['type'] = 'text',
+        options?: SmartTableColumnFilter['options'],
+    ) => ({
+        key: field,
+        header: label,
+        sort: table.sortFor(field),
+        filter: table.filterFor(field, filter, options),
+    });
+    const labelOptions = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
     // a row queued / being sent in the last 30 minutes → reload just the rows every 5s until none is
     const hasPending = jobs.data.some(isRecentlyPending);
@@ -152,10 +160,9 @@ export default function PushHistory({ jobs, shops, platforms, filters }: Props) 
         return () => window.clearInterval(timer);
     }, [hasPending]);
 
-    const columns: FioriResponsiveColumn<PushRow>[] = [
+    const columns: SmartTableColumn<PushRow>[] = [
         {
-            key: 'time',
-            header: 'เวลา',
+            ...sortHeader('time', 'เวลา', 'date'),
             priority: 'always',
             minWidth: 150,
             render: (row) => (
@@ -168,8 +175,8 @@ export default function PushHistory({ jobs, shops, platforms, filters }: Props) 
             ),
         },
         {
-            key: 'product',
-            header: 'สินค้า',
+            ...sortHeader('product', 'สินค้า'),
+            filter: { ...table.filterFor('product', 'text'), presence: false },
             priority: 'always',
             minWidth: 240,
             render: (row) => (
@@ -182,20 +189,24 @@ export default function PushHistory({ jobs, shops, platforms, filters }: Props) 
         {
             key: 'platform',
             header: 'แพลตฟอร์ม',
+            filter: { ...table.filterFor('platform', 'option', platforms), presence: false },
             priority: 'medium',
             minWidth: 110,
             render: (row) => <PlatformBadge platform={row.platform} label={row.platform_label} />,
         },
         {
-            key: 'shop',
-            header: 'ร้าน',
+            ...sortHeader(
+                'shop',
+                'ร้าน',
+                'option',
+                shops.map((shop) => ({ value: String(shop.id), label: shop.name })),
+            ),
             priority: 'high',
             minWidth: 150,
             render: (row) => <Body>{row.shop_name ?? `ร้าน #${row.shop_id}`}</Body>,
         },
         {
-            key: 'action',
-            header: 'การกระทำ',
+            ...sortHeader('action', 'การกระทำ', 'option', labelOptions(ACTION_LABEL)),
             priority: 'high',
             minWidth: 120,
             render: (row) => (
@@ -205,22 +216,19 @@ export default function PushHistory({ jobs, shops, platforms, filters }: Props) 
             ),
         },
         {
-            key: 'status',
-            header: 'สถานะ',
+            ...sortHeader('status', 'สถานะ', 'option', labelOptions(STATUS_LABEL)),
             priority: 'high',
             minWidth: 110,
             render: (row) => <Tag design={STATUS_DESIGN[row.status] ?? 'Information'}>{STATUS_LABEL[row.status] ?? row.status}</Tag>,
         },
         {
-            key: 'user',
-            header: 'ส่งโดย',
+            ...sortHeader('user', 'ส่งโดย'),
             priority: 'medium',
             minWidth: 130,
             render: (row) => (row.user ? <Body>{row.user}</Body> : <Caption>{TRIGGER_LABEL.auto}</Caption>),
         },
         {
-            key: 'message',
-            header: 'ผล',
+            ...sortHeader('message', 'ผล'),
             priority: 'low',
             minWidth: 280,
             render: (row) =>
@@ -247,8 +255,8 @@ export default function PushHistory({ jobs, shops, platforms, filters }: Props) 
                 filterBar={
                     <SearchFilterBar
                         id="marketplace-push-history"
-                        search={search}
-                        onSearchChange={setSearch}
+                        search={table.search}
+                        onSearchChange={table.setSearch}
                         searchPlaceholder="ค้นหา SKU หรือชื่อสินค้า..."
                         activeCount={activeCount}
                         onClear={() => visit({ platform: '', shop_id: null, action: '', status: '', trigger: '', page: 1 })}

@@ -150,11 +150,10 @@ export default function LocaleIndex({ gridData, filters, translationJobs }: Prop
     const canDelete = permissions.includes('locales.delete_locales');
 
     // search / paging / rows per page all go to the server (rows per page used to stay in the page only)
-    const { search, setSearch, goToPage, setPerPage } = useGridQuery({
+    const { search, setSearch, goToPage, setPerPage, sortFor, filterFor } = useGridQuery({
         url: '/system/locales',
         filters,
         perPage: gridData.per_page,
-        sortable: () => false,
     });
     const [deleteLocaleId, setDeleteLocaleId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
@@ -212,24 +211,32 @@ export default function LocaleIndex({ gridData, filters, translationJobs }: Prop
         {
             key: 'id',
             header: t('fields.id'),
+            sort: sortFor('id'),
+            filter: filterFor('id', 'text'),
             priority: 'low',
             render: (row) => row.id,
         },
         {
             key: 'code',
             header: t('fields.code'),
+            sort: sortFor('code'),
+            filter: filterFor('code', 'text'),
             priority: 'always',
             render: (row) => <span style={{ fontWeight: 500 }}>{row.code}</span>,
         },
         {
             key: 'display_name',
             header: t('fields.displayName'),
+            sort: sortFor('display_name'),
+            filter: filterFor('display_name', 'text'),
             priority: 'medium',
             render: (row) => row.display_name || '-',
         },
         {
             key: 'status',
             header: t('fields.status'),
+            sort: sortFor('enabled'),
+            filter: filterFor('enabled', 'boolean'),
             priority: 'medium',
             render: (row) => <FioriStatus label={row.enabled ? t('enabled') : t('disabled')} tone={row.enabled ? 'success' : 'neutral'} />,
         },

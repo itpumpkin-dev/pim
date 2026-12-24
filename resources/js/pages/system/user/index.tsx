@@ -1,9 +1,9 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { gridHeaderFilterType, useGridQuery } from '@/components/list-report/use-grid-query';
 import CreateUserDialog from '@/components/system/create-user-dialog';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
@@ -14,7 +14,7 @@ import '@ui5/webcomponents-icons/dist/delete.js';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/search.js';
 import { Button, FlexBox, Icon } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './index.module.css';
@@ -53,6 +53,7 @@ interface UserIndexProps {
         search?: string;
         sort?: string;
         dir?: string;
+        f?: Record<string, string> | unknown[];
     };
     managerOptions: { id: number; name: string }[];
 }
@@ -72,12 +73,16 @@ export default function UserIndex({ gridConfig, gridData, filters, managerOption
     const canEdit = permissions.includes('users.edit_users');
     const canDelete = permissions.includes('users.delete_users');
 
-    const [search, setSearch] = useState(filters.search || '');
-    const [perPage, setPerPage] = useState<number>(gridData.per_page ?? 10);
+    const perPage = gridData.per_page ?? 10;
+    const { search, setSearch, goToPage, setPerPage, sortFor, filterFor } = useGridQuery({
+        url: '/system/user',
+        filters,
+        perPage,
+        sortable: (key) => Boolean(gridConfig.columns[key]?.sortable),
+    });
     const [createOpen, setCreateOpen] = useState(false);
     const [deleteUserId, setDeleteUserId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
-    const isFirstRender = useRef(true);
 
     const visibleActions = Object.entries(gridConfig.actions ?? {}).filter(([actionKey]) => {
         if (actionKey === 'update') return canEdit;
@@ -85,35 +90,8 @@ export default function UserIndex({ gridConfig, gridData, filters, managerOption
         return true;
     });
 
-    useEffect(() => {
-        if (isFirstRender.current) {
-            isFirstRender.current = false;
-            return;
-        }
-
-        const delayDebounceFn = setTimeout(() => {
-            router.get('/system/user', query({}), { preserveState: true, replace: true });
-        }, 300);
-
-        return () => clearTimeout(delayDebounceFn);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
-
-    // keep search / sort / page size across page changes (server paginates via GridManager)
-    const query = (extra: Record<string, unknown>) => ({
-        search,
-        sort: filters.sort,
-        dir: filters.dir,
-        per_page: perPage,
-        ...extra,
-    });
     const currentPage = gridData.current_page ?? 1;
     const lastPage = gridData.last_page ?? 1;
-    const goToPage = (page: number) => router.get('/system/user', query({ page }), { preserveState: true, preserveScroll: true });
-    const handlePerPageChange = (value: number) => {
-        setPerPage(value);
-        router.get('/system/user', query({ page: 1, per_page: value }), { preserveState: true });
-    };
 
     // Column pop-in priority (SAP Fiori responsive table): columns come from
     // the server-driven gridConfig, so priority falls out of column order —
@@ -121,9 +99,11 @@ export default function UserIndex({ gridConfig, gridData, filters, managerOption
     // columns reflow into the pop-in area first. Row actions stay pinned
     // like the identifying columns.
     type UserRow = UserIndexProps['gridData']['data'][number];
-    const columns: FioriResponsiveColumn<UserRow>[] = Object.entries(gridConfig.columns).map(([key, column], index) => ({
+    const columns: SmartTableColumn<UserRow>[] = Object.entries(gridConfig.columns).map(([key, column], index) => ({
         key,
         header: t(column.label),
+        sort: sortFor(key),
+        filter: filterFor(key, gridHeaderFilterType(column)),
         priority: index === 0 ? 'always' : index === 1 ? 'high' : index === 2 ? 'medium' : 'low',
         render: (row: UserRow) =>
             column.type === 'boolean' ? (
@@ -203,7 +183,7 @@ export default function UserIndex({ gridConfig, gridData, filters, managerOption
                             onPageChange={goToPage}
                             perPage={perPage}
                             perPageOptions={[10, 25, 50]}
-                            onPerPageChange={handlePerPageChange}
+                            onPerPageChange={setPerPage}
                         />
                     }
                 />

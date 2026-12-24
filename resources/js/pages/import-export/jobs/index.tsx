@@ -1,9 +1,11 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
 import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type SmartTableColumnFilter } from '@/components/list-report/column-header-filter';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SmartFilterBar } from '@/components/list-report/smart-filter-bar';
 import { SmartTable } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus, type FioriTone } from '@/lib/fiori-style';
 import { type BreadcrumbItem } from '@/types';
@@ -44,7 +46,8 @@ interface PaginatedData<T> {
 
 interface Props {
     jobs: PaginatedData<JobItem>;
-    filters: { status?: string; job_type?: string };
+    types?: string[];
+    filters: ServerTableFilters & { status?: string; job_type?: string };
 }
 
 // `started_at`/`completed_at` are ISO 8601 with an explicit UTC offset
@@ -63,7 +66,7 @@ const STATUS_TONES: Record<string, FioriTone> = {
     cancelled: 'neutral',
 };
 
-export default function JobTrackerIndex({ jobs, filters }: Props) {
+export default function JobTrackerIndex({ jobs, types = [], filters }: Props) {
     const { t } = useTranslation('import_export');
     const { t: tGrid } = useTranslation('grid');
     const { t: tNav } = useTranslation('nav');
@@ -79,13 +82,10 @@ export default function JobTrackerIndex({ jobs, filters }: Props) {
     const [cancelId, setCancelId] = useState<number | null>(null);
     const [cancelling, setCancelling] = useState(false);
 
-    const applyFilters = (nextStatus: string, nextJobType: string) => {
-        router.get(
-            '/import-export/jobs',
-            { status: nextStatus || undefined, job_type: nextJobType || undefined },
-            { preserveState: true, replace: true },
-        );
-    };
+    // the FilterBar filters ride along with the column header filters and sort
+    const table = useServerTable('/import-export/jobs', filters, { status: filters.status || undefined, job_type: filters.job_type || undefined });
+    const applyFilters = (nextStatus: string, nextJobType: string) =>
+        table.reload({ status: nextStatus || undefined, job_type: nextJobType || undefined });
 
     const hasActiveJobs = jobs.data.some((j) => j.status === 'pending' || j.status === 'processing');
 
@@ -117,9 +117,23 @@ export default function JobTrackerIndex({ jobs, filters }: Props) {
         return translated === key ? type : translated;
     };
 
-    const handlePageChange = (page: number) => {
-        router.get('/import-export/jobs', { status: status || undefined, job_type: jobType || undefined, page }, { preserveState: true });
-    };
+    const sortHeader = (
+        field: string,
+        label: string,
+        filter: SmartTableColumnFilter['type'] = 'text',
+        options?: SmartTableColumnFilter['options'],
+    ) => ({
+        key: field,
+        header: label,
+        sort: table.sortFor(field),
+        filter: table.filterFor(field, filter, options),
+    });
+    const typeOptions = types.map((type) => ({ value: type, label: typeLabel(type) }));
+
+    const statusOptions = Object.keys(STATUS_TONES).map((value) => ({
+        value,
+        label: t('status' + value.charAt(0).toUpperCase() + value.slice(1)),
+    }));
 
     const handleCancelConfirm = () => {
         if (cancelId === null) return;
@@ -143,32 +157,30 @@ export default function JobTrackerIndex({ jobs, filters }: Props) {
     // like the identifying column.
     const columns: FioriResponsiveColumn<JobItem>[] = [
         {
-            key: 'id',
-            header: 'ID',
+            ...sortHeader('id', 'ID'),
             priority: 'low',
             render: (row) => row.id,
         },
         {
-            key: 'job',
-            header: t('job'),
+            ...sortHeader('job', t('job')),
             priority: 'always',
             render: (row) => <span className={styles.mono}>{row.config_code}</span>,
         },
         {
-            key: 'entityType',
-            header: t('typeLabel'),
+            ...sortHeader('entityType', t('typeLabel'), 'option', typeOptions),
             priority: 'medium',
             render: (row) => typeLabel(row.entity_type),
         },
         {
-            key: 'jobType',
-            header: t('jobType'),
+            ...sortHeader('jobType', t('jobType'), 'option', [
+                { value: 'import', label: t('jobTypeImport') },
+                { value: 'export', label: t('jobTypeExport') },
+            ]),
             priority: 'medium',
             render: (row) => (row.job_type === 'import' ? t('jobTypeImport') : t('jobTypeExport')),
         },
         {
-            key: 'status',
-            header: t('statusLabel'),
+            ...sortHeader('status', t('statusLabel'), 'option', statusOptions),
             priority: 'high',
             render: (row) => (
                 <FioriStatus
@@ -178,20 +190,17 @@ export default function JobTrackerIndex({ jobs, filters }: Props) {
             ),
         },
         {
-            key: 'user',
-            header: t('user'),
+            ...sortHeader('user', t('user')),
             priority: 'medium',
             render: (row) => userLabel(row.user),
         },
         {
-            key: 'startedAt',
-            header: t('startedAt'),
+            ...sortHeader('startedAt', t('startedAt'), 'date'),
             priority: 'medium',
             render: (row) => formatLocalDateTime(row.started_at),
         },
         {
-            key: 'completedAt',
-            header: t('completedAt'),
+            ...sortHeader('completedAt', t('completedAt'), 'date'),
             priority: 'low',
             render: (row) => formatLocalDateTime(row.completed_at),
         },
@@ -283,7 +292,7 @@ export default function JobTrackerIndex({ jobs, filters }: Props) {
                     rows={jobs.data}
                     getRowKey={(row) => row.id}
                     emptyMessage={t('noJobsFound')}
-                    toolbarEnd={<ListPager currentPage={jobs.current_page} lastPage={jobs.last_page} onPageChange={handlePageChange} />}
+                    toolbarEnd={<ListPager currentPage={jobs.current_page} lastPage={jobs.last_page} onPageChange={table.goToPage} />}
                 />
             </ListReportPage>
 

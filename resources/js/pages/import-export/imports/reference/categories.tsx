@@ -34,6 +34,12 @@ export default function ImportReferenceCategories({ rows }: { rows: Row[] }) {
                 level(2, t('referenceLevel3'), 'productgroupname'),
             ]}
             searchText={(row) => row.levels.map((l) => `${l.code} ${l.name}`).join(' ')}
+            headerFilters={Object.fromEntries(
+                ['pcatname', 'psubcatname', 'productgroupname'].map((column, index) => [
+                    column,
+                    { type: 'text' as const, value: (row: Row) => (row.levels[index] ? [row.levels[index].name, row.levels[index].code] : null) },
+                ]),
+            )}
             getRowKey={(row) => row.id}
             emptyMessage={t('referenceEmpty')}
         />

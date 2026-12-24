@@ -10,12 +10,16 @@ use App\Models\Channel;
 use App\Models\ChannelTranslation;
 use App\Models\Currency;
 use App\Models\Locale;
+use App\Services\Catalog\LocaleFallback;
 use App\Services\CodeGenerator;
 use App\Services\CodeRenameGuard;
 use App\Services\GridManager;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -33,14 +37,30 @@ class ChannelController extends Controller
             'code' => ['label' => 'Code', 'type' => 'string', 'filterable' => true],
         ];
 
+        // the column header filters and sort (TableQuery); the name lives in channel_translations
+        [$localeOrder, $localeBindings] = LocaleFallback::orderBy(Locale::idForCode(app()->getLocale()), 'ct.locale_id');
+        $named = fn ($q) => $q->whereRaw("btrim(coalesce(name, '')) <> ''");
+        $table = TableQuery::make($request, [
+            'id' => TableColumn::text('channels.id'),
+            'code' => TableColumn::text('channels.code'),
+            'name' => TableColumn::text()
+                ->filterUsing(fn ($q, string $value) => match ($value) {
+                    TableColumn::EMPTY => $q->whereDoesntHave('translations', $named),
+                    TableColumn::FILLED => $q->whereHas('translations', $named),
+                    default => $q->whereHas('translations', fn ($t) => $t->where('name', 'ilike', '%'.TableQuery::escapeLike($value).'%')),
+                })
+                ->sortBy(DB::raw("(select ct.name from channel_translations as ct where ct.channel_id = channels.id order by {$localeOrder} limit 1)"), $localeBindings),
+            'rootCategory' => TableColumn::text(DB::raw('(select c.name from categories as c where c.id = channels.root_category_id)')),
+        ]);
+
         $query = Channel::with(['rootCategory'])
             ->when($search, function ($query, $search) {
-                $query->where('code', 'ilike', "%{$search}%")
+                $query->where(fn ($w) => $w->where('code', 'ilike', "%{$search}%")
                     ->orWhereHas('translations', function ($q) use ($search) {
                         $q->where('name', 'ilike', "%{$search}%");
-                    });
+                    }));
             })
-            ->orderBy('id', 'desc');
+            ->tap(fn ($q) => $table->apply($q, fn ($q) => $q->orderBy('id', 'desc')));
 
         GridManager::applyFilters($query, $filterColumns, (array) $request->input('filters', []));
 
@@ -48,7 +68,7 @@ class ChannelController extends Controller
 
         return Inertia::render('catalog/channels/index', [
             'channels' => $channels,
-            'filters' => $request->only(['search', 'filters']),
+            'filters' => [...$request->only(['search', 'filters']), ...$table->props()],
             'filterColumns' => $filterColumns,
         ]);
     }

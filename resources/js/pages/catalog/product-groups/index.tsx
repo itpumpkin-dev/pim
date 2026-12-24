@@ -4,13 +4,13 @@ import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/picture.js';
 import { FilterGroupItem, Link, Option, Select, Tag } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ClickableThumbnail, ImagePreviewProvider } from '@/components/image-preview';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn, type SmartTableColumnFilter } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import { FioriStatus } from '@/lib/fiori-style';
 
 import { MasterListPage, MasterListToolbar, MasterPagination, masterStyles, RowActions, StrongText } from '../master-crud';
@@ -46,7 +46,7 @@ interface PaginatedData<T> {
 interface Props {
     groups: PaginatedData<GroupItem>;
     categories: { id: number; name: string }[];
-    filters: { search?: string; category?: number | ''; subcategory?: number | ''; platform?: string };
+    filters: ServerTableFilters & { category?: number | ''; subcategory?: number | ''; platform?: string };
 }
 
 export default function ProductGroupIndex({ groups, categories, filters }: Props) {
@@ -65,49 +65,27 @@ export default function ProductGroupIndex({ groups, categories, filters }: Props
         { title: tNav('productGroups'), href: '/catalog/product-groups' },
     ];
 
-    const [search, setSearch] = useState(filters.search ?? '');
     const [category, setCategory] = useState<string>(filters.category ? String(filters.category) : '');
     const [platform, setPlatform] = useState<string>(filters.platform ?? '');
     const [perPage, setPerPage] = useState<number>(groups.per_page ?? 15);
     const [deleteId, setDeleteId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
-    const firstRender = useRef(true);
-
-    const query = (extra: Record<string, unknown>) => ({
-        search,
-        category,
-        platform,
-        per_page: perPage,
-        ...extra,
-    });
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-        const timeout = setTimeout(() => {
-            router.get('/catalog/product-groups', query({}), { preserveState: true, replace: true });
-        }, 300);
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
+    const table = useServerTable('/catalog/product-groups', filters, { category, platform, per_page: perPage });
 
     const currentPage = groups.current_page ?? 1;
     const lastPage = groups.last_page ?? 1;
-    const goToPage = (page: number) => router.get('/catalog/product-groups', query({ page }), { preserveState: true });
 
     const applyCategory = (value: string) => {
         setCategory(value);
-        router.get('/catalog/product-groups', query({ category: value }), { preserveState: true });
+        table.reload({ category: value });
     };
     const applyPlatform = (value: string) => {
         setPlatform(value);
-        router.get('/catalog/product-groups', query({ platform: value }), { preserveState: true });
+        table.reload({ platform: value });
     };
     const handlePerPageChange = (value: number) => {
         setPerPage(value);
-        router.get('/catalog/product-groups', query({ page: 1, per_page: value }), { preserveState: true });
+        table.reload({ per_page: value });
     };
 
     const confirmDelete = () => {
@@ -121,7 +99,14 @@ export default function ProductGroupIndex({ groups, categories, filters }: Props
         });
     };
 
-    const columns: FioriResponsiveColumn<GroupItem>[] = [
+    // the header menu: sort and filter, on the server over every row (TableQuery)
+    const sortHeader = (field: string, label: string, filter: SmartTableColumnFilter['type'] | null = 'text') => ({
+        header: label,
+        sort: table.sortFor(field),
+        filter: filter ? table.filterFor(field, filter) : undefined,
+    });
+
+    const columns: SmartTableColumn<GroupItem>[] = [
         {
             key: 'thumbnail',
             header: t('thumbnail'),
@@ -131,31 +116,31 @@ export default function ProductGroupIndex({ groups, categories, filters }: Props
         },
         {
             key: 'code',
-            header: t('code'),
+            ...sortHeader('code', t('code')),
             priority: 'medium',
             render: (row) => <span className={masterStyles.secondary}>{row.code}</span>,
         },
         {
             key: 'name',
-            header: t('productGroupName'),
+            ...sortHeader('name', t('productGroupName')),
             priority: 'always',
             render: (row) => <StrongText>{row.name}</StrongText>,
         },
         {
             key: 'category',
-            header: t('category'),
+            ...sortHeader('category', t('category')),
             priority: 'high',
             render: (row) => row.category_name || '-',
         },
         {
             key: 'subcategory',
-            header: t('subcategory'),
+            ...sortHeader('subcategory', t('subcategory')),
             priority: 'high',
             render: (row) => row.subcategory_name || '-',
         },
         {
             key: 'products_count',
-            header: t('productsCount'),
+            ...sortHeader('products_count', t('productsCount'), null),
             priority: 'medium',
             align: 'right',
             render: (row) =>
@@ -193,7 +178,7 @@ export default function ProductGroupIndex({ groups, categories, filters }: Props
         },
         {
             key: 'status',
-            header: t('status'),
+            ...sortHeader('status', t('status'), 'boolean'),
             priority: 'high',
             render: (row) => <FioriStatus label={row.is_active ? t('active') : t('nonActive')} tone={row.is_active ? 'success' : 'neutral'} />,
         },
@@ -224,8 +209,8 @@ export default function ProductGroupIndex({ groups, categories, filters }: Props
                     onAdd={canCreate ? () => router.visit('/catalog/product-groups/create') : undefined}
                     filterBar={
                         <MasterListToolbar
-                            search={search}
-                            onSearchChange={setSearch}
+                            search={table.search}
+                            onSearchChange={table.setSearch}
                             searchPlaceholder={t('searchProductGroups')}
                             activeCount={(category ? 1 : 0) + (platform ? 1 : 0)}
                             variantValue={{ category, platform }}
@@ -235,9 +220,7 @@ export default function ProductGroupIndex({ groups, categories, filters }: Props
                                 const nextPlatform = typeof v.platform === 'string' ? v.platform : '';
                                 setCategory(nextCategory);
                                 setPlatform(nextPlatform);
-                                router.get('/catalog/product-groups', query({ category: nextCategory, platform: nextPlatform }), {
-                                    preserveState: true,
-                                });
+                                table.reload({ category: nextCategory, platform: nextPlatform });
                             }}
                             filters={
                                 <>
@@ -289,7 +272,7 @@ export default function ProductGroupIndex({ groups, categories, filters }: Props
                                 currentPage={currentPage}
                                 lastPage={lastPage}
                                 label={tGrid('pageOf', { lastPage })}
-                                onPageChange={goToPage}
+                                onPageChange={table.goToPage}
                             >
                                 <Select
                                     style={{ width: '5rem' }}

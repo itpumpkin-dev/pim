@@ -1,10 +1,9 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
-import { useGridQuery } from '@/components/list-report/use-grid-query';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { gridHeaderFilterType, useGridQuery } from '@/components/list-report/use-grid-query';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -73,7 +72,7 @@ export default function DepartmentIndex({ gridConfig, gridData, filters }: Depar
     const canEdit = permissions.includes('departments.edit_departments');
     const canDelete = permissions.includes('departments.delete_departments');
 
-    const { search, setSearch, goToPage, setPerPage, sortFor } = useGridQuery({
+    const { search, setSearch, goToPage, setPerPage, sortFor, filterFor } = useGridQuery({
         url: '/system/department',
         filters,
         perPage: gridData.per_page,
@@ -96,9 +95,10 @@ export default function DepartmentIndex({ gridConfig, gridData, filters }: Depar
     // stay pinned like the identifying column since they're always reachable
     // in Fiori's pattern too.
     type DepartmentRow = GridRow;
-    const columns: FioriResponsiveColumn<DepartmentRow>[] = Object.entries(gridConfig.columns).map(([key, column], index) => ({
+    const columns: SmartTableColumn<DepartmentRow>[] = Object.entries(gridConfig.columns).map(([key, column], index) => ({
         key,
         sort: sortFor(key),
+        filter: filterFor(key, gridHeaderFilterType(column)),
         header: t(column.label),
         priority: index === 0 ? 'always' : index === 1 ? 'high' : index === 2 ? 'medium' : 'low',
         render: (row: DepartmentRow) =>

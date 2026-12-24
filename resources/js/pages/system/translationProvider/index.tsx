@@ -1,9 +1,8 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
 import { useGridQuery } from '@/components/list-report/use-grid-query';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
@@ -57,44 +56,50 @@ export default function TranslationProviderIndex({ gridData, filters }: Props) {
     const canEdit = permissions.includes('translation_providers.edit_translation_providers');
     const canDelete = permissions.includes('translation_providers.delete_translation_providers');
 
-    const { search, setSearch, goToPage, setPerPage } = useGridQuery({
+    const { search, setSearch, goToPage, setPerPage, sortFor, filterFor } = useGridQuery({
         url: '/system/translationProviders',
         filters,
         perPage: gridData.per_page,
-        sortable: () => false,
     });
     const [deleteId, setDeleteId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [testingId, setTestingId] = useState<number | null>(null);
-
 
     // Column pop-in priority (SAP Fiori responsive table): name identifies
     // the row and always stays; type is important context and follows;
     // status/default reflow first as the least essential at a glance.
     // Actions (test/edit/delete) stay pinned alongside the identifying
     // column since they're directly-actionable controls.
-    const columns: FioriResponsiveColumn<ProviderRow>[] = [
+    const columns: SmartTableColumn<ProviderRow>[] = [
         {
             key: 'name',
             header: tSystem('translationProviderName'),
+            sort: sortFor('name'),
+            filter: filterFor('name', 'text'),
             priority: 'always',
             render: (row) => <span style={{ fontWeight: 600 }}>{row.name}</span>,
         },
         {
             key: 'type',
             header: tSystem('translationProviderType'),
+            sort: sortFor('type'),
+            filter: filterFor('type', 'text'),
             priority: 'high',
             render: (row) => row.type,
         },
         {
             key: 'status',
             header: t('fields.status'),
+            sort: sortFor('enabled'),
+            filter: filterFor('enabled', 'boolean'),
             priority: 'medium',
             render: (row) => <FioriStatus label={row.enabled ? t('enabled') : t('disabled')} tone={row.enabled ? 'success' : 'neutral'} />,
         },
         {
             key: 'isDefault',
             header: tSystem('isDefaultProvider'),
+            sort: sortFor('is_default'),
+            filter: filterFor('is_default', 'boolean'),
             priority: 'low',
             render: (row) => (row.is_default ? <FioriStatus label={tSystem('defaultProvider')} tone="information" /> : null),
         },

@@ -26,6 +26,8 @@ use App\Services\TikTok\TikTokAccountResolver;
 use App\Services\WooCommerce\WooCommerceSiteContext;
 use App\Services\WooCommerce\WooCommerceSiteMappings;
 use App\Services\WooCommerce\WooCommerceTaxonomySync;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use App\Support\TranslationTracking;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -236,16 +238,16 @@ class BrandController extends Controller
             ];
         });
 
-        $sortableColumns = ['code', 'admin_label', 'description', 'slug', 'products_count'];
-        $sortField = $request->input('sort');
-        $sortDir = strtolower((string) $request->input('dir')) === 'desc' ? 'desc' : 'asc';
-
-        if ($sortField && in_array($sortField, $sortableColumns, true)) {
-            $rows = $sortDir === 'desc' ? $rows->sortByDesc($sortField) : $rows->sortBy($sortField);
-        } else {
-            $rows = $rows->sortBy('admin_label');
-        }
-        $rows = $rows->values();
+        // the column header filters and sort (TableQuery), over every brand
+        $table = TableQuery::make($request, [
+            'code' => TableColumn::text(),
+            'name' => TableColumn::text()->valueOf(fn (array $row) => $row['admin_label']),
+            'description' => TableColumn::text(),
+            'slug' => TableColumn::text(),
+            'products_count' => TableColumn::sortOnly(),
+        ]);
+        $rows = $table->filterRows($rows);
+        $rows = $table->sortRows($rows) ?? $rows->sortBy('admin_label')->values();
 
         $page = (int) $request->input('page', 1);
         $paginated = new LengthAwarePaginator(
@@ -261,9 +263,8 @@ class BrandController extends Controller
             'parentOptions' => $this->parentOptionsList(),
             'attributeId' => $attribute->id,
             'filters' => [
+                ...$table->props(),
                 'search' => $search ?? '',
-                'sort' => $sortField ?? '',
-                'dir' => $sortField ? $sortDir : '',
                 'platform' => $platformFilter ?? '',
             ],
         ]);

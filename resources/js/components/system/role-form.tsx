@@ -1,4 +1,5 @@
 import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useClientTable } from '@/components/list-report/use-client-table';
 import { PermissionTreeTable } from '@/components/system/permission-tree-table';
 import AppLayout from '@/layouts/app-layout';
 import { codeHintKey, normalizeCodeInput } from '@/lib/code-field';
@@ -589,9 +590,22 @@ export default function RoleFormPage({
             ),
         );
     }, [users, userSearch]);
-    const userLastPage = Math.max(1, Math.ceil(filteredUsers.length / userPerPage));
+    // the column header sort and filters, before the paging
+    const userTable = useClientTable(
+        filteredUsers,
+        {
+            employeeId: { type: 'text', value: (user) => user.employee_id },
+            username: { type: 'text' },
+            email: { type: 'text' },
+            firstName: { type: 'text', value: (user) => user.first_name },
+            lastName: { type: 'text', value: (user) => user.last_name },
+        },
+        { onChange: () => setUserPage(1) },
+    );
+    const userHeader = (key: string) => ({ sort: userTable.sortFor(key), filter: userTable.filterFor(key) });
+    const userLastPage = Math.max(1, Math.ceil(userTable.rows.length / userPerPage));
     const safeUserPage = Math.min(userPage, userLastPage);
-    const pagedUsers = filteredUsers.slice((safeUserPage - 1) * userPerPage, safeUserPage * userPerPage);
+    const pagedUsers = userTable.rows.slice((safeUserPage - 1) * userPerPage, safeUserPage * userPerPage);
 
     const userColumns: SmartTableColumn<RoleUserOption>[] = [
         {
@@ -603,30 +617,35 @@ export default function RoleFormPage({
         {
             key: 'employeeId',
             header: 'Employee ID',
+            ...userHeader('employeeId'),
             priority: 'low',
             render: (user) => user.employee_id || '-',
         },
         {
             key: 'username',
             header: 'Username',
+            ...userHeader('username'),
             priority: 'high',
             render: (user) => user.username,
         },
         {
             key: 'email',
             header: 'E-mail',
+            ...userHeader('email'),
             priority: 'medium',
             render: (user) => user.email,
         },
         {
             key: 'firstName',
             header: 'First name',
+            ...userHeader('firstName'),
             priority: 'medium',
             render: (user) => user.first_name,
         },
         {
             key: 'lastName',
             header: 'Last name',
+            ...userHeader('lastName'),
             priority: 'low',
             render: (user) => user.last_name,
         },
@@ -644,16 +663,21 @@ export default function RoleFormPage({
     // All three stay 'always'.
     // Factory แทนที่จะเป็น const array ตรงๆ — reuse กับทั้งตาราง "ทั่วไป" และ
     // "Platform" (checkbox หัวตาราง "เลือกทั้งหมด" ต้องอิงจาก list ของตัวเองคนละชุด)
-    const makeAttributeGroupColumns = (groups: AttributeGroup[]): SmartTableColumn<AttributeGroup>[] => [
+    // name / code header sort and filters for the four attribute tables (Read / Edit keep their select-all checkbox header)
+    type NameCodeTable = Pick<ReturnType<typeof useClientTable>, 'sortFor' | 'filterFor'>;
+    const nameCodeHeader = (table: NameCodeTable, key: string) => ({ sort: table.sortFor(key), filter: table.filterFor(key) });
+    const makeAttributeGroupColumns = (groups: AttributeGroup[], table: NameCodeTable): SmartTableColumn<AttributeGroup>[] => [
         {
             key: 'name',
             header: t('roleFormAttributeGroupColumn'),
+            ...nameCodeHeader(table, 'name'),
             priority: 'always',
             render: (group) => group.name,
         },
         {
             key: 'code',
             header: t('roleFormCodeColumn'),
+            ...nameCodeHeader(table, 'code'),
             priority: 'always',
             render: (group) => (
                 <span style={{ fontFamily: 'var(--sapFontFamily_Monospace, monospace)', color: 'var(--sapContent_LabelColor)' }}>{group.code}</span>
@@ -725,16 +749,18 @@ export default function RoleFormPage({
         },
     ];
 
-    const makeAttributeColumns = (attrs: Attribute[]): SmartTableColumn<Attribute>[] => [
+    const makeAttributeColumns = (attrs: Attribute[], table: NameCodeTable): SmartTableColumn<Attribute>[] => [
         {
             key: 'name',
             header: t('roleFormAttributeColumn'),
+            ...nameCodeHeader(table, 'name'),
             priority: 'always',
             render: (attr) => attr.name,
         },
         {
             key: 'code',
             header: t('roleFormCodeColumn'),
+            ...nameCodeHeader(table, 'code'),
             priority: 'always',
             render: (attr) => (
                 <span style={{ fontFamily: 'var(--sapFontFamily_Monospace, monospace)', color: 'var(--sapContent_LabelColor)' }}>{attr.code}</span>
@@ -846,10 +872,15 @@ export default function RoleFormPage({
 
     // "select all" in the header now checks/toggles only the rows the table
     // is currently showing (the filtered list), not every row that exists.
-    const attributeGroupColumns = makeAttributeGroupColumns(filteredAttributeGroups);
-    const attributeColumns = makeAttributeColumns(filteredAttributes);
-    const platformAttributeGroupColumns = makeAttributeGroupColumns(filteredPlatformAttributeGroups);
-    const platformAttributeColumns = makeAttributeColumns(filteredPlatformAttributes);
+    const nameCode = { name: { type: 'text' }, code: { type: 'text' } } as const;
+    const attributeGroupTable = useClientTable(filteredAttributeGroups, nameCode);
+    const attributeTable = useClientTable(filteredAttributes, nameCode);
+    const platformAttributeGroupTable = useClientTable(filteredPlatformAttributeGroups, nameCode);
+    const platformAttributeTable = useClientTable(filteredPlatformAttributes, nameCode);
+    const attributeGroupColumns = makeAttributeGroupColumns(attributeGroupTable.rows, attributeGroupTable);
+    const attributeColumns = makeAttributeColumns(attributeTable.rows, attributeTable);
+    const platformAttributeGroupColumns = makeAttributeGroupColumns(platformAttributeGroupTable.rows, platformAttributeGroupTable);
+    const platformAttributeColumns = makeAttributeColumns(platformAttributeTable.rows, platformAttributeTable);
 
     const changesCount = permissionChanges.added.length + permissionChanges.removed.length;
 
@@ -1066,9 +1097,9 @@ export default function RoleFormPage({
                                                 <SmartTable
                                                     tableId="role-platform-attribute-groups"
                                                     title={t('roleFormPlatformAttributeGroupsTitle')}
-                                                    count={filteredPlatformAttributeGroups.length}
+                                                    count={platformAttributeGroupTable.rows.length}
                                                     columns={platformAttributeGroupColumns}
-                                                    rows={filteredPlatformAttributeGroups}
+                                                    rows={platformAttributeGroupTable.rows}
                                                     getRowKey={(group) => group.id}
                                                     emptyMessage={t('noResultsFound')}
                                                     fill={false}
@@ -1087,9 +1118,9 @@ export default function RoleFormPage({
                                                 <SmartTable
                                                     tableId="role-platform-attributes"
                                                     title={t('roleFormPlatformAttributesTitle')}
-                                                    count={filteredPlatformAttributes.length}
+                                                    count={platformAttributeTable.rows.length}
                                                     columns={platformAttributeColumns}
-                                                    rows={filteredPlatformAttributes}
+                                                    rows={platformAttributeTable.rows}
                                                     getRowKey={(attr) => attr.id}
                                                     emptyMessage={t('noResultsFound')}
                                                     fill={false}
@@ -1110,9 +1141,9 @@ export default function RoleFormPage({
                                                 <SmartTable
                                                     tableId="role-attribute-groups"
                                                     title={t('roleFormAttributeGroupsTitle')}
-                                                    count={filteredAttributeGroups.length}
+                                                    count={attributeGroupTable.rows.length}
                                                     columns={attributeGroupColumns}
-                                                    rows={filteredAttributeGroups}
+                                                    rows={attributeGroupTable.rows}
                                                     getRowKey={(group) => group.id}
                                                     emptyMessage={t('noResultsFound')}
                                                     fill={false}
@@ -1131,9 +1162,9 @@ export default function RoleFormPage({
                                                 <SmartTable
                                                     tableId="role-attributes"
                                                     title={t('roleFormIndividualAttributesTitle')}
-                                                    count={filteredAttributes.length}
+                                                    count={attributeTable.rows.length}
                                                     columns={attributeColumns}
-                                                    rows={filteredAttributes}
+                                                    rows={attributeTable.rows}
                                                     getRowKey={(attr) => attr.id}
                                                     emptyMessage={t('noResultsFound')}
                                                     fill={false}
@@ -1162,7 +1193,7 @@ export default function RoleFormPage({
                             <SmartTable
                                 tableId="role-users"
                                 title={t('roleFormTabUsers')}
-                                count={filteredUsers.length}
+                                count={userTable.rows.length}
                                 columns={userColumns}
                                 rows={pagedUsers}
                                 getRowKey={(user) => user.id}

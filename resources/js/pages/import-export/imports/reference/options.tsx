@@ -85,6 +85,11 @@ export default function ImportReferenceOptions({ groups, category, rows }: { gro
                 },
             ]}
             searchText={(row) => `${row.attribute} ${row.column} ${row.option} ${row.code}`}
+            headerFilters={{
+                attribute: { type: 'text', value: (row) => [row.attribute, row.column] },
+                option: { type: 'text' },
+                code: { type: 'text' },
+            }}
             getRowKey={(row) => `${row.column}:${row.code}`}
             emptyMessage={selected ? t('referenceOptionsNone') : t('referencePickGroupFirst')}
         />

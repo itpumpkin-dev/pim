@@ -1,7 +1,7 @@
 import { FioriField, FioriMessageStrip } from '@/components/fiori-form';
 import { useFioriConfirm } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useClientTable } from '@/components/list-report/use-client-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/react';
@@ -178,9 +178,27 @@ export default function LazadaConnections({ app, tokens, callbackUrl, canManage 
         return <ObjectStatus state="Positive">{t('shopeeTokenStatusActive')}</ObjectStatus>;
     };
 
-    const columns: FioriResponsiveColumn<TokenRow>[] = [
+    // the column header sort and filters
+    const table = useClientTable(tokens, {
+        shop: { type: 'text', value: (row) => [row.shop_name, row.shop_id, row.linked_shop] },
+        status: {
+            type: 'option',
+            options: [
+                { value: 'active', label: t('shopeeTokenStatusActive') },
+                { value: 'refresh_failed', label: t('shopeeTokenStatusRefreshFailed') },
+                { value: 'expired', label: t('shopeeTokenStatusExpired') },
+            ],
+        },
+        access: { type: 'date', value: (row) => row.access_token_expires_at },
+        refreshExp: { type: 'date', value: (row) => row.refresh_token_expires_at },
+        last: { type: 'date', value: (row) => row.last_refreshed_at },
+    });
+    const header = (key: string) => ({ sort: table.sortFor(key), filter: table.filterFor(key) });
+
+    const columns: SmartTableColumn<TokenRow>[] = [
         {
             key: 'shop',
+            ...header('shop'),
             header: t('shopeeTokenShop'),
             render: (row) => (
                 <div className={`${styles.shopCell} ${styles.tableShopCell}`}>
@@ -197,6 +215,7 @@ export default function LazadaConnections({ app, tokens, callbackUrl, canManage 
         },
         {
             key: 'status',
+            ...header('status'),
             header: t('shopeeTokenStatus'),
             render: (row) => (
                 <div className={styles.shopCell}>
@@ -207,17 +226,25 @@ export default function LazadaConnections({ app, tokens, callbackUrl, canManage 
         },
         {
             key: 'access',
+            ...header('access'),
             header: t('shopeeTokenAccessExpires'),
             render: (row) => formatDateTime(row.access_token_expires_at, locale),
             priority: 'medium',
         },
         {
             key: 'refreshExp',
+            ...header('refreshExp'),
             header: t('lazadaTokenAuthExpires'),
             render: (row) => formatDateTime(row.refresh_token_expires_at, locale),
             priority: 'medium',
         },
-        { key: 'last', header: t('shopeeTokenLastRefreshed'), render: (row) => formatDateTime(row.last_refreshed_at, locale), priority: 'low' },
+        {
+            key: 'last',
+            ...header('last'),
+            header: t('shopeeTokenLastRefreshed'),
+            render: (row) => formatDateTime(row.last_refreshed_at, locale),
+            priority: 'low',
+        },
         ...(canManage
             ? [
                   {
@@ -270,7 +297,7 @@ export default function LazadaConnections({ app, tokens, callbackUrl, canManage 
                     tableId="lazada-tokens"
                     title={t('shopeeTokenShops')}
                     columns={columns}
-                    rows={tokens}
+                    rows={table.rows}
                     getRowKey={(row) => row.id}
                     emptyMessage={t('shopeeTokenNoShops')}
                     fill={false}

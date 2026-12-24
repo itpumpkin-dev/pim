@@ -97,3 +97,11 @@ test('filters by search / platform / shop / action / status / trigger', function
         ->and($props['filters']['status'])->toBe('')
         ->and(collect($props['jobs']->items())->pluck('id')->all())->toBe([$deactivate->id, $push->id]);
 });
+
+test('the product header filter takes (not empty) / (empty) as the product link, not as a search', function () {
+    $user = User::factory()->create();
+    $job = mphJob(Product::create(['sku' => 'MPH-F-'.uniqid(), 'type' => 'simple', 'enabled' => true]), mphShop());
+
+    expect(mphIds($user, ['f' => ['product' => '__filled__']]))->toContain($job->id)
+        ->and(mphIds($user, ['f' => ['product' => '__empty__']]))->toBe([]);
+});

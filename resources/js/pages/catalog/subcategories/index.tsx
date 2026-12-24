@@ -2,7 +2,8 @@ import { masterTableExport } from '@/components/catalog/master-export-button';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn, type SmartTableColumnFilter } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import AppLayout from '@/layouts/app-layout';
 import { DEFAULT_MASTER_THUMBNAIL } from '@/lib/default-thumbnail';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -15,10 +16,9 @@ import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
 import { Button, FilterGroupItem, Link, Option, Select } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ClickableThumbnail, ImagePreviewProvider } from '@/components/image-preview';
 import { FioriStatus } from '@/lib/fiori-style';
 
@@ -46,7 +46,7 @@ interface PaginatedData<T> {
 interface Props {
     subcategories: PaginatedData<SubcategoryItem>;
     categories: { id: number; name: string }[];
-    filters: { search?: string; category?: number | '' };
+    filters: ServerTableFilters & { category?: number | '' };
 }
 
 const PER_PAGE_OPTIONS = [10, 15, 25, 50];
@@ -66,39 +66,29 @@ export default function SubcategoryIndex({ subcategories, categories, filters }:
         { title: tNav('subCategories'), href: '/catalog/subcategories' },
     ];
 
-    const [search, setSearch] = useState(filters.search ?? '');
     const [category, setCategory] = useState<string>(filters.category ? String(filters.category) : '');
-    const [perPage, setPerPage] = useState<number>(subcategories.per_page ?? 15);
-    const firstRender = useRef(true);
-
-    const query = (extra: Record<string, unknown>) => ({ search, category, per_page: perPage, ...extra });
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-        const timeout = setTimeout(() => {
-            router.get('/catalog/subcategories', query({}), { preserveState: true, replace: true });
-        }, 300);
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
+    const perPage = subcategories.per_page ?? 15;
+    const table = useServerTable('/catalog/subcategories', filters, { category, per_page: perPage });
 
     const currentPage = subcategories.current_page ?? 1;
     const lastPage = subcategories.last_page ?? 1;
-    const goToPage = (page: number) => router.get('/catalog/subcategories', query({ page }), { preserveState: true });
 
     const applyCategory = (value: string) => {
         setCategory(value);
-        router.get('/catalog/subcategories', query({ category: value }), { preserveState: true });
+        table.reload({ category: value });
     };
     const handlePerPageChange = (value: number) => {
-        setPerPage(value);
-        router.get('/catalog/subcategories', query({ page: 1, per_page: value }), { preserveState: true });
+        table.reload({ per_page: value });
     };
 
-    const columns: FioriResponsiveColumn<SubcategoryItem>[] = [
+    // the header menu: sort and filter, on the server over every row (TableQuery)
+    const sortHeader = (field: string, label: string, filter: SmartTableColumnFilter['type'] | null = 'text', sortable = true) => ({
+        header: label,
+        sort: sortable ? table.sortFor(field) : undefined,
+        filter: filter ? table.filterFor(field, filter) : undefined,
+    });
+
+    const columns: SmartTableColumn<SubcategoryItem>[] = [
         {
             key: 'thumbnail',
             header: t('thumbnail'),
@@ -108,25 +98,25 @@ export default function SubcategoryIndex({ subcategories, categories, filters }:
         },
         {
             key: 'code',
-            header: t('code'),
+            ...sortHeader('code', t('code')),
             priority: 'medium',
             render: (row) => <span className={styles.muted}>{row.code}</span>,
         },
         {
             key: 'name',
-            header: t('subcategoryName'),
+            ...sortHeader('name', t('subcategoryName')),
             priority: 'always',
             render: (row) => <span className={styles.strong}>{row.name}</span>,
         },
         {
             key: 'category',
-            header: t('category'),
+            ...sortHeader('category', t('category')),
             priority: 'high',
             render: (row) => <span>{row.category_name || '-'}</span>,
         },
         {
             key: 'groups_count',
-            header: tNav('productGroups'),
+            ...sortHeader('groups_count', tNav('productGroups'), null),
             priority: 'medium',
             align: 'right',
             render: (row) =>
@@ -147,7 +137,7 @@ export default function SubcategoryIndex({ subcategories, categories, filters }:
         },
         {
             key: 'products_count',
-            header: t('productsCount'),
+            ...sortHeader('products_count', t('productsCount'), null),
             priority: 'medium',
             align: 'right',
             render: (row) =>
@@ -155,7 +145,7 @@ export default function SubcategoryIndex({ subcategories, categories, filters }:
         },
         {
             key: 'status',
-            header: t('status'),
+            ...sortHeader('status', t('status'), 'boolean'),
             priority: 'high',
             render: (row) => <FioriStatus label={row.is_active ? t('active') : t('nonActive')} tone={row.is_active ? 'success' : 'neutral'} />,
         },
@@ -199,8 +189,8 @@ export default function SubcategoryIndex({ subcategories, categories, filters }:
                     }
                     filterBar={
                         <SearchFilterBar
-                            search={search}
-                            onSearchChange={setSearch}
+                            search={table.search}
+                            onSearchChange={table.setSearch}
                             searchPlaceholder={t('searchSubcategories')}
                             activeCount={category ? 1 : 0}
                             variantValue={{ category }}
@@ -238,7 +228,7 @@ export default function SubcategoryIndex({ subcategories, categories, filters }:
                             <ListPager
                                 currentPage={currentPage}
                                 lastPage={lastPage}
-                                onPageChange={goToPage}
+                                onPageChange={table.goToPage}
                                 perPage={perPage}
                                 perPageOptions={PER_PAGE_OPTIONS}
                                 onPerPageChange={handlePerPageChange}

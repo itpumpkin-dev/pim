@@ -1,9 +1,9 @@
 import AppLink from '@/components/app-link';
 import { ShopTokenSourceCell, type ShopTokenSource } from '@/components/catalog/shop-token-source';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SmartFilterBar } from '@/components/list-report/smart-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useClientTable } from '@/components/list-report/use-client-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router } from '@inertiajs/react';
@@ -175,10 +175,44 @@ export default function TokenHealth({ summary, tokens, shops, checkedAt }: Props
 
     const ready = summary.shops > 0 && summary.pim === summary.shops && summary.errors === 0;
 
-    const tokenColumns: FioriResponsiveColumn<TokenRow>[] = [
+    // the column header sort and filters of each table
+    const tokenTable = useClientTable(tokenRows, {
+        shop: { type: 'text', value: (r) => [r.shop_name, r.shop_id, r.region] },
+        health: {
+            type: 'option',
+            value: (r) => HEALTH_ORDER[r.health],
+            options: [
+                { value: String(HEALTH_ORDER.error), label: 'มีปัญหา' },
+                { value: String(HEALTH_ORDER.warning), label: 'ควรดู' },
+                { value: String(HEALTH_ORDER.ok), label: 'ปกติ' },
+            ],
+        },
+        refreshed: { type: 'date', value: (r) => r.last_refreshed_at },
+        access: { type: 'date', value: (r) => r.access_token_expires_at },
+        refresh: { type: 'date', value: (r) => r.refresh_token_expires_at },
+        auth: { type: 'date', value: (r) => r.authorization_expires_at },
+        linked: { type: 'text', value: (r) => r.linked_shops },
+    });
+    const shopTable = useClientTable(shopRows, {
+        shop: { type: 'text', value: (s) => [s.name, s.code] },
+        source: {
+            type: 'option',
+            value: (s) => s.token_source.source ?? 'none',
+            options: [
+                { value: 'pim', label: 'PIM' },
+                { value: 'n8n', label: 'n8n' },
+                { value: 'none', label: 'ไม่มี' },
+            ],
+        },
+    });
+    const tokenHeader = (key: string) => ({ sort: tokenTable.sortFor(key), filter: tokenTable.filterFor(key) });
+    const shopHeader = (key: string) => ({ sort: shopTable.sortFor(key), filter: shopTable.filterFor(key) });
+
+    const tokenColumns: SmartTableColumn<TokenRow>[] = [
         {
             key: 'shop',
             header: 'Token',
+            ...tokenHeader('shop'),
             priority: 'always',
             render: (r) => (
                 <FlexBox direction="Column">
@@ -197,6 +231,7 @@ export default function TokenHealth({ summary, tokens, shops, checkedAt }: Props
         {
             key: 'health',
             header: 'สุขภาพ',
+            ...tokenHeader('health'),
             priority: 'always',
             render: (r) => (
                 <FlexBox direction="Column" style={{ gap: '0.125rem' }}>
@@ -214,22 +249,48 @@ export default function TokenHealth({ summary, tokens, shops, checkedAt }: Props
                 </FlexBox>
             ),
         },
-        { key: 'refreshed', header: 'รีเฟรชล่าสุด', priority: 'high', render: (r) => <DateCell iso={r.last_refreshed_at} /> },
-        { key: 'access', header: 'Access token หมด', priority: 'medium', render: (r) => <DateCell iso={r.access_token_expires_at} warnPast /> },
-        { key: 'refresh', header: 'Refresh token หมด', priority: 'medium', render: (r) => <DateCell iso={r.refresh_token_expires_at} warnPast /> },
-        { key: 'auth', header: 'สิทธิ์ร้านหมด', priority: 'low', render: (r) => <DateCell iso={r.authorization_expires_at} warnPast /> },
+        {
+            key: 'refreshed',
+            header: 'รีเฟรชล่าสุด',
+            ...tokenHeader('refreshed'),
+            priority: 'high',
+            render: (r) => <DateCell iso={r.last_refreshed_at} />,
+        },
+        {
+            key: 'access',
+            header: 'Access token หมด',
+            ...tokenHeader('access'),
+            priority: 'medium',
+            render: (r) => <DateCell iso={r.access_token_expires_at} warnPast />,
+        },
+        {
+            key: 'refresh',
+            header: 'Refresh token หมด',
+            ...tokenHeader('refresh'),
+            priority: 'medium',
+            render: (r) => <DateCell iso={r.refresh_token_expires_at} warnPast />,
+        },
+        {
+            key: 'auth',
+            header: 'สิทธิ์ร้านหมด',
+            ...tokenHeader('auth'),
+            priority: 'low',
+            render: (r) => <DateCell iso={r.authorization_expires_at} warnPast />,
+        },
         {
             key: 'linked',
             header: 'ผูกกับร้านใน PIM',
+            ...tokenHeader('linked'),
             priority: 'low',
             render: (r) => <Text>{r.linked_shops.length ? r.linked_shops.join(', ') : '—'}</Text>,
         },
     ];
 
-    const shopColumns: FioriResponsiveColumn<ShopRow>[] = [
+    const shopColumns: SmartTableColumn<ShopRow>[] = [
         {
             key: 'shop',
             header: 'ร้านค้า',
+            ...shopHeader('shop'),
             priority: 'always',
             render: (s) => (
                 <FlexBox direction="Column">
@@ -244,6 +305,7 @@ export default function TokenHealth({ summary, tokens, shops, checkedAt }: Props
         {
             key: 'source',
             header: 'เรียก API ด้วย',
+            ...shopHeader('source'),
             priority: 'always',
             render: (s) => <ShopTokenSourceCell platformLabel={PLATFORM_LABEL[s.platform]} value={s.token_source} />,
         },
@@ -321,7 +383,7 @@ export default function TokenHealth({ summary, tokens, shops, checkedAt }: Props
                     tableId="token-health-tokens"
                     title="Token ของ PIM"
                     columns={tokenColumns}
-                    rows={tokenRows}
+                    rows={tokenTable.rows}
                     getRowKey={(r) => r.id}
                     rowHeight={72}
                     fill={false}
@@ -334,7 +396,7 @@ export default function TokenHealth({ summary, tokens, shops, checkedAt }: Props
                     tableId="token-health-shops"
                     title="ร้านค้า"
                     columns={shopColumns}
-                    rows={shopRows}
+                    rows={shopTable.rows}
                     getRowKey={(s) => s.id}
                     rowHeight={56}
                     fill={false}

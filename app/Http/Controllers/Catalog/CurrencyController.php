@@ -8,6 +8,8 @@ use App\Models\Attribute;
 use App\Models\Currency;
 use App\Models\CurrencyTranslation;
 use App\Models\Locale;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use App\Support\TranslationTracking;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -47,9 +49,14 @@ class CurrencyController extends Controller
     {
         $search = trim((string) $request->input('search', ''));
 
-        $sortable = ['code', 'name', 'exchange_rate'];
-        $sort = in_array($request->input('sort'), $sortable, true) ? $request->input('sort') : 'code';
-        $dir = strtolower((string) $request->input('dir')) === 'desc' ? 'desc' : 'asc';
+        // the column header filters and sort (TableQuery)
+        $table = TableQuery::make($request, [
+            'code' => TableColumn::text(),
+            'name' => TableColumn::text()->orTranslation(),
+            'exchange_rate' => TableColumn::text(),
+            'channels_count' => TableColumn::sortOnly(),
+            'vendors_count' => TableColumn::sortOnly(),
+        ]);
 
         $perPage = (int) $request->input('per_page', 15);
         if (! in_array($perPage, [10, 15, 25, 50], true)) {
@@ -59,9 +66,9 @@ class CurrencyController extends Controller
         $currencies = Currency::query()
             ->withCount(['channels', 'vendors'])
             ->when($search !== '', function ($q) use ($search) {
-                $q->where('code', 'ilike', "%{$search}%")->orWhere('name', 'ilike', "%{$search}%");
+                $q->where(fn ($w) => $w->where('code', 'ilike', "%{$search}%")->orWhere('name', 'ilike', "%{$search}%"));
             })
-            ->orderBy($sort, $dir)
+            ->tap(fn ($q) => $table->apply($q, fn ($q) => $q->orderBy('code')))
             ->paginate($perPage)
             ->withQueryString();
 
@@ -82,8 +89,7 @@ class CurrencyController extends Controller
             'currencies' => $currencies,
             'filters' => [
                 'search' => $search,
-                'sort' => $sort,
-                'dir' => $dir,
+                ...$table->props(),
             ],
         ]);
     }

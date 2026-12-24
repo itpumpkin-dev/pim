@@ -1,8 +1,8 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useClientTable } from '@/components/list-report/use-client-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
@@ -107,18 +107,38 @@ export default function ListingSync({ shops, platforms }: Props) {
         });
     };
 
-    const columns: FioriResponsiveColumn<ShopRow>[] = [
+    // the column header sort and filters, over the shops the FilterBar keeps
+    const table = useClientTable(visibleShops, {
+        platform: { type: 'option', options: platforms },
+        shop: { type: 'text', value: (row) => row.name },
+        listings: { type: 'text', value: (row) => row.listing_count || null },
+        matched: { type: 'text', value: (row) => (row.listing_count ? row.matched_count / row.listing_count : null) },
+        last_run: { type: 'date', value: (row) => row.last_run?.finished_at ?? row.last_run?.started_at ?? row.last_synced_at },
+        duration: { type: 'text', value: (row) => (row.running ? null : row.last_run?.duration_ms) },
+    });
+    const header = (key: string, filter = true) => ({ sort: table.sortFor(key), filter: filter ? table.filterFor(key) : undefined });
+
+    const columns: SmartTableColumn<ShopRow>[] = [
         {
             key: 'platform',
             header: 'แพลตฟอร์ม',
+            ...header('platform'),
             priority: 'medium',
             minWidth: 110,
             render: (row) => <PlatformBadge platform={row.platform} label={row.platform_label} />,
         },
-        { key: 'shop', header: 'ร้าน', priority: 'always', minWidth: 180, render: (row) => <Body style={{ fontWeight: 600 }}>{row.name}</Body> },
+        {
+            key: 'shop',
+            header: 'ร้าน',
+            ...header('shop'),
+            priority: 'always',
+            minWidth: 180,
+            render: (row) => <Body style={{ fontWeight: 600 }}>{row.name}</Body>,
+        },
         {
             key: 'listings',
             header: 'Listing',
+            ...header('listings', false),
             priority: 'high',
             align: 'right',
             minWidth: 110,
@@ -135,6 +155,7 @@ export default function ListingSync({ shops, platforms }: Props) {
         {
             key: 'matched',
             header: 'ผูกแล้ว',
+            ...header('matched', false),
             priority: 'medium',
             align: 'right',
             minWidth: 100,
@@ -147,6 +168,7 @@ export default function ListingSync({ shops, platforms }: Props) {
         {
             key: 'last_run',
             header: 'ซิงค์ล่าสุด',
+            ...header('last_run'),
             priority: 'high',
             minWidth: 190,
             render: (row) =>
@@ -169,6 +191,7 @@ export default function ListingSync({ shops, platforms }: Props) {
         {
             key: 'duration',
             header: 'ใช้เวลา',
+            ...header('duration', false),
             priority: 'low',
             minWidth: 100,
             render: (row) => <Body>{row.last_run && !row.running ? formatDuration(row.last_run.duration_ms) : '—'}</Body>,
@@ -293,9 +316,9 @@ export default function ListingSync({ shops, platforms }: Props) {
                         <SmartTable<ShopRow>
                             tableId="marketplace-listing-sync"
                             title="ร้าน"
-                            count={visibleShops.length}
+                            count={table.rows.length}
                             columns={columns}
-                            rows={visibleShops}
+                            rows={table.rows}
                             getRowKey={(row) => row.id}
                             rowHeight={64}
                             rowHighlight={(row) => (row.running ? 'Information' : row.last_run?.status === 'failed' ? 'Negative' : 'None')}

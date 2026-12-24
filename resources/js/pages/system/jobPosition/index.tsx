@@ -1,10 +1,9 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
-import { useGridQuery } from '@/components/list-report/use-grid-query';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { gridHeaderFilterType, useGridQuery } from '@/components/list-report/use-grid-query';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -73,7 +72,7 @@ export default function JobPositionIndex({ gridConfig, gridData, filters }: JobP
     const canEdit = permissions.includes('job_positions.edit_job_positions');
     const canDelete = permissions.includes('job_positions.delete_job_positions');
 
-    const { search, setSearch, goToPage, setPerPage, sortFor } = useGridQuery({
+    const { search, setSearch, goToPage, setPerPage, sortFor, filterFor } = useGridQuery({
         url: '/system/jobPosition',
         filters,
         perPage: gridData.per_page,
@@ -96,9 +95,10 @@ export default function JobPositionIndex({ gridConfig, gridData, filters }: JobP
     // stay pinned like the identifying column since they're always reachable
     // in Fiori's pattern too.
     type JobPositionRow = GridRow;
-    const columns: FioriResponsiveColumn<JobPositionRow>[] = Object.entries(gridConfig.columns).map(([key, column], index) => ({
+    const columns: SmartTableColumn<JobPositionRow>[] = Object.entries(gridConfig.columns).map(([key, column], index) => ({
         key,
         sort: sortFor(key),
+        filter: filterFor(key, gridHeaderFilterType(column)),
         header: t(column.label),
         priority: index === 0 ? 'always' : index === 1 ? 'high' : index === 2 ? 'medium' : 'low',
         render: (row: JobPositionRow) =>

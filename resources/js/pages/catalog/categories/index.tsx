@@ -1,12 +1,12 @@
 import { masterTableExport } from '@/components/catalog/master-export-button';
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { type FilterValue, type GridColumn } from '@/components/grid-filter-drawer';
 import { ClickableThumbnail, ImagePreviewProvider } from '@/components/image-preview';
 import { GridFilterBar } from '@/components/list-report/grid-filter-bar';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn, type SmartTableColumnFilter } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import AppLayout from '@/layouts/app-layout';
 import { DEFAULT_MASTER_THUMBNAIL } from '@/lib/default-thumbnail';
 import { FioriStatus } from '@/lib/fiori-style';
@@ -24,7 +24,7 @@ import '@ui5/webcomponents-icons/dist/sort-descending.js';
 import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
 import { Button, Link } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from './category-pages.module.css';
@@ -56,7 +56,7 @@ interface Props {
     categories: PaginatedData<CategoryItem>;
     /** Set when drilling into a root category to list its subcategories. */
     parentCategory: { id: number; name: string } | null;
-    filters: { search?: string; filters?: Record<string, FilterValue>; sort?: string; dir?: string };
+    filters: ServerTableFilters & { filters?: Record<string, FilterValue> };
     filterColumns: Record<string, GridColumn>;
 }
 
@@ -81,76 +81,27 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
     const canEdit = permissions.includes('categories.edit_categories');
     const canDelete = permissions.includes('categories.delete_categories');
 
-    const [search, setSearch] = useState(filters.search ?? '');
-    const [perPage, setPerPage] = useState<number>(categories.per_page ?? 15);
+    const perPage = categories.per_page ?? 15;
     const [deleteCategoryId, setDeleteCategoryId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [activeFilters, setActiveFilters] = useState<Record<string, FilterValue>>(filters.filters ?? {});
-    const [sortField, setSortField] = useState(filters.sort ?? '');
-    const [sortDir, setSortDir] = useState<'asc' | 'desc'>(filters.dir === 'desc' ? 'desc' : 'asc');
-    const firstRender = useRef(true);
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-
-        const timeout = setTimeout(() => {
-            router.get(
-                '/catalog/categories',
-                { search, per_page: perPage, filters: activeFilters, sort: sortField, dir: sortDir, parent: parentId },
-                { preserveState: true, replace: true },
-            );
-        }, 300);
-
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
+    const table = useServerTable('/catalog/categories', filters, { filters: activeFilters, per_page: perPage, parent: parentId ?? undefined });
 
     const currentPage = categories.current_page ?? 1;
     const lastPage = categories.last_page ?? 1;
 
-    const goToPage = (page: number) => {
-        router.get(
-            '/catalog/categories',
-            { search, page, per_page: perPage, filters: activeFilters, sort: sortField, dir: sortDir, parent: parentId },
-            { preserveState: true },
-        );
-    };
-
-    const handlePerPageChange = (value: number) => {
-        setPerPage(value);
-        router.get(
-            '/catalog/categories',
-            { search, page: 1, per_page: value, filters: activeFilters, sort: sortField, dir: sortDir, parent: parentId },
-            { preserveState: true },
-        );
-    };
+    const handlePerPageChange = (value: number) => table.reload({ per_page: value });
 
     const applyFilters = (next: Record<string, FilterValue>) => {
         setActiveFilters(next);
-        router.get(
-            '/catalog/categories',
-            { search, per_page: perPage, filters: next, sort: sortField, dir: sortDir, parent: parentId },
-            { preserveState: true },
-        );
+        table.reload({ filters: next });
     };
 
-    const handleSort = (field: string) => {
-        const nextDir: 'asc' | 'desc' = sortField === field && sortDir === 'asc' ? 'desc' : 'asc';
-        setSortField(field);
-        setSortDir(nextDir);
-        router.get(
-            '/catalog/categories',
-            { search, per_page: perPage, filters: activeFilters, sort: field, dir: nextDir, parent: parentId },
-            { preserveState: true },
-        );
-    };
-
-    const sortHeader = (field: string, label: string) => ({
+    // the header menu: sort and filter, on the server over every row (TableQuery)
+    const sortHeader = (field: string, label: string, filter: SmartTableColumnFilter['type'] | null = 'text') => ({
         header: label,
-        sort: { active: sortField === field, direction: sortDir, onSort: () => handleSort(field) },
+        sort: table.sortFor(field),
+        filter: filter ? table.filterFor(field, filter) : undefined,
     });
 
     // ลำดับความสำคัญคอลัมน์ตอนย่อจอ (SAP Fiori responsive table): ชื่อหมวดหมู่
@@ -159,7 +110,7 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
     // แพลตฟอร์มที่ผูกไว้ ส่วนรูปตัวอย่างที่เป็นแค่ของตกแต่งกับ slug ที่ไม่ค่อยสำคัญ
     // จะถูกซ่อนก่อนเพื่อน (รูปตัวอย่างไม่มีข้อมูลที่คุ้มค่าจะโชว์เป็น label/value เลยตัดออก
     // จากการ pop-in ไปเลย)
-    const columns: FioriResponsiveColumn<CategoryItem>[] = [
+    const columns: SmartTableColumn<CategoryItem>[] = [
         {
             key: 'thumbnail',
             header: t('thumbnail'),
@@ -183,7 +134,7 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
         },
         {
             key: 'parent',
-            header: t('parent'),
+            ...sortHeader('parent', t('parent')),
             priority: 'medium',
             render: (row) =>
                 row.parent ? (
@@ -194,7 +145,7 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
         },
         {
             key: 'subcategories',
-            header: t('subcategoriesColumn'),
+            ...sortHeader('subcategories', t('subcategoriesColumn'), null),
             priority: 'high',
             render: (row) => (
                 <Link
@@ -225,7 +176,7 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
         },
         {
             key: 'products_count',
-            ...sortHeader('products_count', t('productsCount')),
+            ...sortHeader('products_count', t('productsCount'), null),
             popinText: t('productsCount'),
             priority: 'high',
             align: 'right',
@@ -248,7 +199,7 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
         },
         {
             key: 'status',
-            header: t('status'),
+            ...sortHeader('status', t('status'), 'boolean'),
             priority: 'high',
             render: (row) => <FioriStatus label={row.is_active ? t('active') : t('nonActive')} tone={row.is_active ? 'success' : 'neutral'} />,
         },
@@ -321,8 +272,8 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
                             columns={filterColumns}
                             value={activeFilters}
                             onApply={applyFilters}
-                            search={search}
-                            onSearchChange={setSearch}
+                            search={table.search}
+                            onSearchChange={table.setSearch}
                             searchPlaceholder={t('searchCategories')}
                             t={t}
                         />
@@ -341,7 +292,7 @@ export default function CategoryIndex({ categories, parentCategory, filters, fil
                             <ListPager
                                 currentPage={currentPage}
                                 lastPage={lastPage}
-                                onPageChange={goToPage}
+                                onPageChange={table.goToPage}
                                 perPage={perPage}
                                 perPageOptions={PER_PAGE_OPTIONS}
                                 onPerPageChange={handlePerPageChange}

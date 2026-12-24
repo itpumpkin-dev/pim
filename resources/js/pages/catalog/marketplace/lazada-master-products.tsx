@@ -1,9 +1,11 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type SmartTableColumnFilter } from '@/components/list-report/column-header-filter';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
 import { SmartTable } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import { ProductAvatar } from '@/components/product-avatar';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -11,7 +13,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/action.js';
 import '@ui5/webcomponents-icons/dist/synchronize.js';
 import { Button, FilterGroupItem, Option, Select } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 
 import { Body, Caption, HStack, TONE_TEXT } from './marketplace-ui';
 
@@ -46,7 +48,7 @@ interface Paginated<T> {
 interface Props {
     products: Paginated<MasterProductRow>;
     shops: ShopOption[];
-    filters: { search: string; shop_id: number | null; per_page: number };
+    filters: ServerTableFilters & { search: string; shop_id: number | null; per_page: number };
     totalCached: number;
 }
 
@@ -65,11 +67,11 @@ export default function LazadaMasterProducts({ products, shops, filters, totalCa
     // ปุ่มเสมอ แม้ role จะไม่มีสิทธิ์ sync ก็ตาม กดแล้วเจอ 403 เงียบๆ โดยไม่รู้สาเหตุ
     // — ซ่อนปุ่มไปเลยถ้าไม่มีสิทธิ์จริง เหมือนปุ่มเขียนข้อมูลอื่นๆ ในระบบนี้
     const canSync = (auth.permissions || []).includes('marketplace_lazada.sync_master_products_lazada');
-    const [search, setSearch] = useState(filters.search ?? '');
     const [shopId, setShopId] = useState<number | ''>(filters.shop_id ?? '');
     const [perPage, setPerPage] = useState<number>(filters.per_page ?? 25);
     const [syncing, setSyncing] = useState(false);
-    const firstRender = useRef(true);
+    // search, the column header filters and sort; the shop and page size ride along
+    const table = useServerTable('/catalog/marketplace/lazada/master-products', filters, { shop_id: shopId || undefined, per_page: perPage });
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: 'Catalog', href: '#' },
@@ -79,45 +81,27 @@ export default function LazadaMasterProducts({ products, shops, filters, totalCa
         { title: 'Master Product List', href: '#' },
     ];
 
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-
-        const timeout = setTimeout(() => {
-            router.get(
-                '/catalog/marketplace/lazada/master-products',
-                { search, shop_id: shopId || undefined, per_page: perPage },
-                { preserveState: true, replace: true },
-            );
-        }, 300);
-
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
-
     const applyShopFilter = (value: number | '') => {
         setShopId(value);
-        router.get(
-            '/catalog/marketplace/lazada/master-products',
-            { search, shop_id: value || undefined, per_page: perPage },
-            { preserveState: true },
-        );
+        table.reload({ shop_id: value || undefined });
     };
 
     const handlePerPageChange = (value: number) => {
         setPerPage(value);
-        router.get('/catalog/marketplace/lazada/master-products', { search, shop_id: shopId || undefined, per_page: value }, { preserveState: true });
+        table.reload({ per_page: value });
     };
 
-    const goToPage = (page: number) => {
-        router.get(
-            '/catalog/marketplace/lazada/master-products',
-            { search, shop_id: shopId || undefined, per_page: perPage, page },
-            { preserveState: true },
-        );
-    };
+    const sortHeader = (
+        field: string,
+        label: string,
+        filter: SmartTableColumnFilter['type'] = 'text',
+        options?: SmartTableColumnFilter['options'],
+    ) => ({
+        key: field,
+        header: label,
+        sort: table.sortFor(field),
+        filter: table.filterFor(field, filter, options),
+    });
 
     // ไม่มี concept "ลบ/เขียนทับข้อมูลจริงบน Lazada" เลย (อ่านอย่างเดียว) — เลย
     // ไม่ต้องมี confirm dialog เตือนแบบปุ่ม sync attribute family/mapping อื่นๆ
@@ -139,8 +123,7 @@ export default function LazadaMasterProducts({ products, shops, filters, totalCa
 
     const columns: FioriResponsiveColumn<MasterProductRow>[] = [
         {
-            key: 'product',
-            header: 'สินค้า',
+            ...sortHeader('product', 'สินค้า'),
             priority: 'always',
             minWidth: 260,
             render: (row) => (
@@ -154,15 +137,18 @@ export default function LazadaMasterProducts({ products, shops, filters, totalCa
             ),
         },
         {
-            key: 'shop',
-            header: 'ร้าน',
+            ...sortHeader(
+                'shop',
+                'ร้าน',
+                'option',
+                shops.map((shop) => ({ value: String(shop.id), label: shop.name })),
+            ),
             priority: 'high',
             minWidth: 160,
             render: (row) => <Body>{row.shop?.name ?? '—'}</Body>,
         },
         {
-            key: 'status',
-            header: 'สถานะบน Lazada',
+            ...sortHeader('status', 'สถานะบน Lazada'),
             priority: 'high',
             minWidth: 140,
             render: (row) => (
@@ -172,24 +158,21 @@ export default function LazadaMasterProducts({ products, shops, filters, totalCa
             ),
         },
         {
-            key: 'quantity',
-            header: 'คงเหลือ',
+            ...sortHeader('quantity', 'คงเหลือ'),
             priority: 'medium',
             align: 'right',
             minWidth: 90,
             render: (row) => <Body>{row.quantity ?? '—'}</Body>,
         },
         {
-            key: 'price',
-            header: 'ราคา',
+            ...sortHeader('price', 'ราคา'),
             priority: 'medium',
             align: 'right',
             minWidth: 100,
             render: (row) => <Body>{row.price ?? '—'}</Body>,
         },
         {
-            key: 'item_id',
-            header: 'Item ID',
+            ...sortHeader('item_id', 'Item ID'),
             priority: 'low',
             minWidth: 120,
             render: (row) => <Caption mono>{row.item_id}</Caption>,
@@ -229,8 +212,8 @@ export default function LazadaMasterProducts({ products, shops, filters, totalCa
                 }
                 filterBar={
                     <SearchFilterBar
-                        search={search}
-                        onSearchChange={setSearch}
+                        search={table.search}
+                        onSearchChange={table.setSearch}
                         searchPlaceholder="ค้นหาตามชื่อสินค้า หรือ SKU..."
                         activeCount={shopId === '' ? 0 : 1}
                         variantValue={{ shop_id: shopId }}
@@ -278,7 +261,7 @@ export default function LazadaMasterProducts({ products, shops, filters, totalCa
                             <ListPager
                                 currentPage={currentPage}
                                 lastPage={lastPage}
-                                onPageChange={goToPage}
+                                onPageChange={table.goToPage}
                                 perPage={perPage}
                                 perPageOptions={[25, 50, 100]}
                                 onPerPageChange={handlePerPageChange}

@@ -18,6 +18,8 @@ use App\Services\CodeGenerator;
 use App\Services\CodeRenameGuard;
 use App\Services\GridManager;
 use App\Services\ImportExport\SpreadsheetWriter;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use App\Support\TranslationTracking;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -94,7 +96,7 @@ class AttributeController extends Controller
 
     public function index(Request $request): Response
     {
-        $grid = new GridManager('attribute_grid');
+        $grid = $this->attributeGrid();
 
         // `name` เป็นคอลัมน์ fallback ที่ไม่ผูกกับภาษาไหนเป็นพิเศษ (ดู
         // accessor Attribute::name()) — สิ่งที่ grid โชว์จริงๆ คือ label
@@ -142,8 +144,16 @@ class AttributeController extends Controller
                 'sort' => $sort ?? '',
                 'dir' => $request->input('dir', ''),
                 'filters' => $originalFilters,
+                'f' => $grid->headerFilters($request),
             ],
         ]);
+    }
+
+    /** the list's grid; has_master is no table column — its header filter is the SQL that makes it */
+    private function attributeGrid(): GridManager
+    {
+        return (new GridManager('attribute_grid'))
+            ->withHeaderColumns(['has_master' => TableColumn::boolean(DB::raw(self::HAS_MASTER_SQL))->sortBy(false)]);
     }
 
     /**
@@ -195,7 +205,7 @@ class AttributeController extends Controller
             app()->setLocale($validated['locale']);
         }
 
-        $grid = new GridManager('attribute_grid');
+        $grid = $this->attributeGrid();
         $columns = array_keys($grid->getConfig()['columns']);
 
         $search = $request->input('search');
@@ -211,6 +221,8 @@ class AttributeController extends Controller
         $this->applyNameAwareSearch($query, $search, $nameFilter);
         $columnFilters = $this->applyHasMasterFilter($query, $columnFilters);
         GridManager::applyFilters($query, $grid->getConfig()['columns'], $columnFilters);
+        // the list's column header filters (f[key]), like GridManager::filteredQuery()
+        TableQuery::make($request, $grid->headerColumns())->filter($query);
 
         $rows = (function () use ($query, $columns) {
             foreach ($query->orderBy('id')->cursor() as $attribute) {

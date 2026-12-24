@@ -1,8 +1,8 @@
 import { ShopTokenSourceCell, type ShopTokenSource } from '@/components/catalog/shop-token-source';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SmartFilterBar } from '@/components/list-report/smart-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useClientTable } from '@/components/list-report/use-client-table';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { type BreadcrumbItem } from '@/types';
@@ -69,10 +69,24 @@ export default function MarketplaceConnectionSettings({ platforms, platform, sho
     // คอลัมน์เดียวกับตาราง ShopItem ใน salesPlatforms/index.tsx (ชื่อ/โค้ด,
     // บัญชีที่เชื่อมโยง, สถานะเปิดใช้งาน) — ไม่มีคอลัมน์ action เพราะหน้านี้ยัง
     // เป็นแค่ list ดูอย่างเดียว
-    const shopColumns: FioriResponsiveColumn<ShopItem>[] = [
+    // the column header sort and filters, over the shops of the platform filter
+    const table = useClientTable(shops, {
+        shop: { type: 'text', value: (shop) => [shop.name, shop.code] },
+        platform: { type: 'option', options: platforms },
+        // which account the shop's token comes from: PIM / n8n / none
+        linkedAccount: { type: 'option', value: (shop) => shop.token_source?.source ?? null },
+        active: { type: 'boolean', value: (shop) => shop.is_active },
+    });
+    const header = (key: string, options?: { value: string; label: string }[]) => ({
+        sort: table.sortFor(key),
+        filter: table.filterFor(key, options),
+    });
+
+    const shopColumns: SmartTableColumn<ShopItem>[] = [
         {
             key: 'shop',
             header: t('shopsLabel'),
+            ...header('shop'),
             priority: 'always',
             render: (shop) => (
                 <div>
@@ -84,6 +98,7 @@ export default function MarketplaceConnectionSettings({ platforms, platform, sho
         {
             key: 'platform',
             header: 'Platform',
+            ...header('platform'),
             priority: 'high',
             render: (shop) => (
                 <ObjectStatus state={PLATFORM_STATE[shop.platform] ?? 'None'} inverted>
@@ -94,12 +109,17 @@ export default function MarketplaceConnectionSettings({ platforms, platform, sho
         {
             key: 'linkedAccount',
             header: t('linkedPlatformAccount'),
+            ...header('linkedAccount', [
+                { value: 'pim', label: 'PIM' },
+                { value: 'n8n', label: 'n8n' },
+            ]),
             priority: 'high',
             render: (shop) => <ShopTokenSourceCell platformLabel={PLATFORM_LABEL[shop.platform] ?? shop.platform} value={shop.token_source} />,
         },
         {
             key: 'active',
             header: t('shopActive'),
+            ...header('active'),
             priority: 'medium',
             render: (shop) => (shop.is_active ? <FioriStatus label={t('shopActive')} tone="success" /> : <FioriStatus label="-" tone="neutral" />),
         },
@@ -143,7 +163,7 @@ export default function MarketplaceConnectionSettings({ platforms, platform, sho
                     tableId="marketplace-connect-shops"
                     title="ร้านค้า"
                     columns={shopColumns}
-                    rows={shops}
+                    rows={table.rows}
                     getRowKey={(shop) => shop.id}
                     emptyMessage={t('noShopsYet')}
                 />

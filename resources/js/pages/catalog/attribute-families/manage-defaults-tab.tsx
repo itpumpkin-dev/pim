@@ -1,8 +1,7 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListPager } from '@/components/list-report/list-pager';
 import { SmartFilterBar } from '@/components/list-report/smart-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
 import { TwoLineListItem } from '@/components/two-line-list-item';
 import { router } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/broken-link.js';
@@ -136,6 +135,9 @@ export function ManageDefaultsTab({ families, search, familyFilter, canEdit, can
     const [data, setData] = useState<DefaultAssignmentResponse | null>(null);
     const [loading, setLoading] = useState(false);
     const [reloadKey, setReloadKey] = useState(0);
+    // the column header filters and sort, read by the endpoint (TableQuery: f[key] / sort / dir)
+    const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
+    const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null);
 
     const [changeRow, setChangeRow] = useState<DefaultAssignmentRow | null>(null);
     const [changeTarget, setChangeTarget] = useState<FamilyOption | null>(null);
@@ -158,6 +160,11 @@ export function ManageDefaultsTab({ families, search, familyFilter, canEdit, can
         const params = new URLSearchParams({ page: String(page), per_page: String(perPage) });
         if (debouncedSearch) params.set('search', debouncedSearch);
         if (familyFilter) params.set('family_id', String(familyFilter.id));
+        Object.entries(columnFilters).forEach(([key, value]) => params.set(`f[${key}]`, value));
+        if (sort) {
+            params.set('sort', sort.key);
+            params.set('dir', sort.dir);
+        }
 
         setLoading(true);
         fetch(`/catalog/attributeFamilies/default-assignments?${params.toString()}`, {
@@ -174,7 +181,7 @@ export function ManageDefaultsTab({ families, search, familyFilter, canEdit, can
             });
 
         return () => controller.abort();
-    }, [page, perPage, debouncedSearch, familyFilter, reloadKey]);
+    }, [page, perPage, debouncedSearch, familyFilter, reloadKey, columnFilters, sort]);
 
     const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
@@ -198,13 +205,48 @@ export function ManageDefaultsTab({ families, search, familyFilter, canEdit, can
     const currentPage = data?.current_page ?? 1;
     const lastPage = data?.last_page ?? 1;
 
-    const columns: FioriResponsiveColumn<DefaultAssignmentRow>[] = [
-        { key: 'id', header: t('fields.id'), priority: 'low', render: (row) => row.family_id },
-        { key: 'code', header: t('fields.code'), priority: 'always', render: (row) => <span style={{ fontWeight: 500 }}>{row.family_code}</span> },
-        { key: 'name', header: t('fields.name'), priority: 'high', render: (row) => row.family_name || row.family_code },
+    const header = (key: string) => ({
+        sort: {
+            active: sort?.key === key,
+            direction: sort?.key === key ? sort.dir : 'asc',
+            onSort: () => {
+                setSort(sort?.key === key && sort.dir === 'asc' ? { key, dir: 'desc' } : { key, dir: 'asc' });
+                setPage(1);
+            },
+            onSortDirection: (direction: 'asc' | 'desc' | 'clear') => {
+                setSort(direction === 'clear' ? null : { key, dir: direction });
+                setPage(1);
+            },
+        },
+        filter: {
+            type: 'text' as const,
+            value: columnFilters[key] ?? null,
+            onChange: (value: string | null) => {
+                setColumnFilters((current) => {
+                    const next = { ...current };
+                    if (value) next[key] = value;
+                    else delete next[key];
+                    return next;
+                });
+                setPage(1);
+            },
+        },
+    });
+
+    const columns: SmartTableColumn<DefaultAssignmentRow>[] = [
+        { key: 'id', header: t('fields.id'), ...header('id'), priority: 'low', render: (row) => row.family_id },
+        {
+            key: 'code',
+            header: t('fields.code'),
+            ...header('code'),
+            priority: 'always',
+            render: (row) => <span style={{ fontWeight: 500 }}>{row.family_code}</span>,
+        },
+        { key: 'name', header: t('fields.name'), ...header('name'), priority: 'high', render: (row) => row.family_name || row.family_code },
         {
             key: 'group',
             header: tCatalog('manageDefaultsProductGroup'),
+            ...header('group'),
             priority: 'always',
             render: (row) => (
                 <div>

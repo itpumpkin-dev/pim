@@ -37,7 +37,7 @@ class UserController extends Controller
         return Inertia::render('system/user/index', [
             'gridConfig' => $grid->getConfig(),
             'gridData' => $grid->getData($request),
-            'filters' => $request->only(['search', 'sort', 'dir']),
+            'filters' => [...$request->only(['search', 'sort', 'dir']), 'f' => $grid->headerFilters($request)],
             'managerOptions' => User::orderBy('first_name')->orderBy('last_name')
                 ->get(['id', 'first_name', 'last_name', 'username'])
                 ->map(fn (User $u) => ['id' => $u->id, 'name' => trim("{$u->first_name} {$u->last_name}") ?: $u->username]),

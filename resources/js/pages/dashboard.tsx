@@ -1,5 +1,6 @@
 import { FioriHeroBanner } from '@/components/fiori-hero-banner';
 import { SmartTable, type SmartTableExportFormat } from '@/components/list-report/smart-table';
+import { useClientTable } from '@/components/list-report/use-client-table';
 import { AreaTrendChart, DonutChart } from '@/components/lite-charts';
 import { ThumbImage } from '@/components/thumb-image';
 import AppLayout from '@/layouts/app-layout';
@@ -246,6 +247,30 @@ export default function Dashboard({
 
     const hasActiveFilters = Boolean(filters.category_id || filters.date_from || filters.date_to);
 
+    // the column header sort and filters of the two tables
+    const topViewedTable = useClientTable(topViewedProducts, {
+        rank: { type: 'text', value: (product) => topViewedProducts.indexOf(product) + 1 },
+        product: { type: 'text', value: (product) => [product.name, product.sku] },
+        category: { type: 'text' },
+        views: { type: 'text' },
+    });
+    const topViewedHeader = (key: string) => ({ sort: topViewedTable.sortFor(key), filter: topViewedTable.filterFor(key) });
+    const activityTable = useClientTable(recentActivities, {
+        id: { type: 'text' },
+        user: { type: 'text' },
+        event: {
+            type: 'option',
+            options: ['created', 'updated', 'deleted', 'login', 'logout'].map((event) => ({
+                value: event,
+                label: t(event, { defaultValue: event.toUpperCase() }).toUpperCase(),
+            })),
+        },
+        resource: { type: 'text', value: (activity) => activity.auditable_type },
+        targetId: { type: 'text', value: (activity) => activity.auditable_id },
+        time: { type: 'date', value: (activity) => activity.created_at },
+    });
+    const activityHeader = (key: string) => ({ sort: activityTable.sortFor(key), filter: activityTable.filterFor(key) });
+
     // SmartTable Export: the visible columns, in the order the user arranged them
     const handleExportActivity = (_format: SmartTableExportFormat, columnKeys: string[]) => {
         const exportColumns: Record<string, { header: string; value: (activity: RecentActivity) => string | number }> = {
@@ -260,7 +285,7 @@ export default function Dashboard({
         downloadCsv(
             `recent-activity-${filters.date_from ?? 'all'}_${filters.date_to ?? 'all'}.csv`,
             keys.map((key) => exportColumns[key].header),
-            recentActivities.map((activity) => keys.map((key) => exportColumns[key].value(activity))),
+            activityTable.rows.map((activity) => keys.map((key) => exportColumns[key].value(activity))),
         );
     };
 
@@ -474,6 +499,7 @@ export default function Dashboard({
                                 {
                                     key: 'rank',
                                     header: t('rank'),
+                                    sort: topViewedTable.sortFor('rank'),
                                     width: '5rem',
                                     render: (product) => {
                                         const index = topViewedProducts.indexOf(product);
@@ -487,6 +513,7 @@ export default function Dashboard({
                                 {
                                     key: 'product',
                                     header: t('product'),
+                                    ...topViewedHeader('product'),
                                     minWidth: '14rem',
                                     render: (product) => (
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
@@ -514,18 +541,20 @@ export default function Dashboard({
                                 {
                                     key: 'category',
                                     header: t('category'),
+                                    ...topViewedHeader('category'),
                                     priority: 'medium',
                                     render: (product) => <span className={styles.secondary}>{product.category}</span>,
                                 },
                                 {
                                     key: 'views',
                                     header: t('views'),
+                                    sort: topViewedTable.sortFor('views'),
                                     priority: 'high',
                                     align: 'right',
                                     render: (product) => <span style={{ fontWeight: 700 }}>{product.views}</span>,
                                 },
                             ]}
-                            rows={topViewedProducts}
+                            rows={topViewedTable.rows}
                             getRowKey={(product) => product.id}
                             emptyMessage={t('noViewData')}
                         />
@@ -628,15 +657,17 @@ export default function Dashboard({
                                 </Button>
                             }
                             columns={[
-                                { key: 'id', header: t('id'), width: '5rem', render: (activity) => `#${activity.id}` },
+                                { key: 'id', header: t('id'), ...activityHeader('id'), width: '5rem', render: (activity) => `#${activity.id}` },
                                 {
                                     key: 'user',
                                     header: t('user'),
+                                    ...activityHeader('user'),
                                     render: (activity) => <span style={{ fontWeight: 600 }}>{activity.user}</span>,
                                 },
                                 {
                                     key: 'event',
                                     header: t('event'),
+                                    ...activityHeader('event'),
                                     priority: 'high',
                                     render: (activity) => {
                                         const eventTone: FioriTone =
@@ -658,18 +689,26 @@ export default function Dashboard({
                                 {
                                     key: 'resource',
                                     header: t('targetResource'),
+                                    ...activityHeader('resource'),
                                     priority: 'medium',
                                     render: (activity) => <span className={styles.secondary}>{activity.auditable_type || '-'}</span>,
                                 },
-                                { key: 'targetId', header: t('targetId'), priority: 'low', render: (activity) => activity.auditable_id || '-' },
+                                {
+                                    key: 'targetId',
+                                    header: t('targetId'),
+                                    ...activityHeader('targetId'),
+                                    priority: 'low',
+                                    render: (activity) => activity.auditable_id || '-',
+                                },
                                 {
                                     key: 'time',
                                     header: t('time'),
+                                    ...activityHeader('time'),
                                     priority: 'medium',
                                     render: (activity) => <span className={styles.secondary}>{new Date(activity.created_at).toLocaleString()}</span>,
                                 },
                             ]}
-                            rows={recentActivities}
+                            rows={activityTable.rows}
                             getRowKey={(activity) => activity.id}
                             emptyMessage={t('noActivities')}
                         />

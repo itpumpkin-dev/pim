@@ -1,12 +1,12 @@
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn, type SmartTableColumnFilter } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import { FioriStatus } from '@/lib/fiori-style';
 
 import { MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, StrongText } from '../master-crud';
@@ -32,7 +32,7 @@ interface PaginatedData<T> {
 
 interface Props {
     vendors: PaginatedData<VendorItem>;
-    filters: { search?: string; sort?: string; dir?: string };
+    filters: ServerTableFilters;
 }
 
 export default function VendorIndex({ vendors, filters }: Props) {
@@ -49,45 +49,29 @@ export default function VendorIndex({ vendors, filters }: Props) {
         { title: tNav('vendors'), href: '/catalog/vendors' },
     ];
 
-    const [search, setSearch] = useState(filters.search ?? '');
-    const [sortField, setSortField] = useState(filters.sort ?? 'name');
-    const [sortDir, setSortDir] = useState<'asc' | 'desc'>(filters.dir === 'desc' ? 'desc' : 'asc');
+    const table = useServerTable('/catalog/vendors', filters);
     const [deleteId, setDeleteId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
-    const firstRender = useRef(true);
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-        const timeout = setTimeout(() => {
-            router.get('/catalog/vendors', { search, sort: sortField, dir: sortDir }, { preserveState: true, replace: true });
-        }, 300);
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
 
     const currentPage = vendors.current_page ?? 1;
     const lastPage = vendors.last_page ?? 1;
-    const goToPage = (page: number) => router.get('/catalog/vendors', { search, page, sort: sortField, dir: sortDir }, { preserveState: true });
-
-    const handleSort = (field: string) => {
-        const nextDir: 'asc' | 'desc' = sortField === field && sortDir === 'asc' ? 'desc' : 'asc';
-        setSortField(field);
-        setSortDir(nextDir);
-        router.get('/catalog/vendors', { search, sort: field, dir: nextDir }, { preserveState: true });
-    };
 
     const vendorGroupLabel = (group: VendorItem['vendor_group']) =>
         group === 'domestic' ? t('vendorGroupDomestic') : group === 'foreign' ? t('vendorGroupForeign') : null;
 
-    const sortHeader = (field: string, label: string) => ({
+    // the header menu: sort and filter, on the server over every row (TableQuery)
+    const sortHeader = (
+        field: string,
+        label: string,
+        filter: SmartTableColumnFilter['type'] | null = 'text',
+        options?: SmartTableColumnFilter['options'],
+    ) => ({
         header: label,
-        sort: { active: sortField === field, direction: sortDir, onSort: () => handleSort(field) },
+        sort: table.sortFor(field),
+        filter: filter ? table.filterFor(field, filter, options) : undefined,
     });
 
-    const columns: FioriResponsiveColumn<VendorItem>[] = [
+    const columns: SmartTableColumn<VendorItem>[] = [
         {
             key: 'code',
             ...sortHeader('code', t('vendorCode')),
@@ -113,7 +97,10 @@ export default function VendorIndex({ vendors, filters }: Props) {
         },
         {
             key: 'vendor_group',
-            ...sortHeader('vendor_group', t('vendorGroup')),
+            ...sortHeader('vendor_group', t('vendorGroup'), 'option', [
+                { value: 'domestic', label: t('vendorGroupDomestic') },
+                { value: 'foreign', label: t('vendorGroupForeign') },
+            ]),
             popinText: t('vendorGroup'),
             priority: 'medium',
             render: (row) => {
@@ -123,19 +110,19 @@ export default function VendorIndex({ vendors, filters }: Props) {
         },
         {
             key: 'currency',
-            header: t('mainCurrency'),
+            ...sortHeader('currency', t('mainCurrency')),
             priority: 'medium',
             render: (row) => (row.currency_code ? <span>{row.currency_code}</span> : <SecondaryText value={null} />),
         },
         {
             key: 'default_price_term',
-            header: t('defaultPriceTerm'),
+            ...sortHeader('default_price_term', t('defaultPriceTerm')),
             priority: 'low',
             render: (row) => (row.default_price_term ? <span>{row.default_price_term}</span> : <SecondaryText value={null} />),
         },
         {
             key: 'is_active',
-            ...sortHeader('is_active', t('status')),
+            ...sortHeader('is_active', t('status'), 'boolean'),
             popinText: t('status'),
             priority: 'high',
             render: (row) => <FioriStatus label={row.is_active ? t('active') : t('nonActive')} tone={row.is_active ? 'success' : 'neutral'} />,
@@ -163,7 +150,7 @@ export default function VendorIndex({ vendors, filters }: Props) {
                 title={tNav('vendors')}
                 addLabel={t('createVendor')}
                 onAdd={canEdit ? () => router.visit('/catalog/vendors/create') : undefined}
-                filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('searchVendors')} />}
+                filterBar={<MasterListToolbar search={table.search} onSearchChange={table.setSearch} searchPlaceholder={t('searchVendors')} />}
             >
                 <SmartTable
                     tableId="vendors"
@@ -178,7 +165,7 @@ export default function VendorIndex({ vendors, filters }: Props) {
                             currentPage={currentPage}
                             lastPage={lastPage}
                             label={tGrid('pageOf', { lastPage })}
-                            onPageChange={goToPage}
+                            onPageChange={table.goToPage}
                         />
                     }
                 />

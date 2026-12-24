@@ -4,8 +4,8 @@ import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table'
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
-import { useGridQuery } from '@/components/list-report/use-grid-query';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { gridHeaderFilterType, useGridQuery } from '@/components/list-report/use-grid-query';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { formatDateTime } from '@/lib/format';
@@ -73,7 +73,7 @@ export default function UserGroupIndex({ gridConfig, gridData, filters }: UserGr
     const canEdit = permissions.includes('user_groups.edit_user_groups');
     const canDelete = permissions.includes('user_groups.delete_user_groups');
 
-    const { search, setSearch, goToPage, setPerPage, sortFor } = useGridQuery({
+    const { search, setSearch, goToPage, setPerPage, sortFor, filterFor } = useGridQuery({
         url: '/system/userGroup',
         filters,
         perPage: gridData.per_page,
@@ -112,7 +112,7 @@ export default function UserGroupIndex({ gridConfig, gridData, filters }: UserGr
         is_active: 'medium',
     };
     const rowOffset = (gridData.current_page - 1) * gridData.per_page;
-    const columns: FioriResponsiveColumn<GroupRow>[] = [
+    const columns: SmartTableColumn<GroupRow>[] = [
         {
             key: 'rowNumber',
             header: t('fields.rowNumber'),
@@ -121,9 +121,10 @@ export default function UserGroupIndex({ gridConfig, gridData, filters }: UserGr
             render: (row) => rowOffset + gridData.data.indexOf(row) + 1,
         },
         ...Object.entries(gridConfig.columns).map(
-            ([key, column]): FioriResponsiveColumn<GroupRow> => ({
+            ([key, column]): SmartTableColumn<GroupRow> => ({
                 key,
                 sort: sortFor(key),
+                filter: filterFor(key, gridHeaderFilterType(column)),
                 header: t(column.label),
                 priority: columnPriority[key] ?? 'low',
                 render: (row) =>

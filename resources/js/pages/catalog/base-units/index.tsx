@@ -1,12 +1,12 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn, type SmartTableColumnFilter } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CountTag, MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, StrongText } from '../master-crud';
@@ -32,7 +32,7 @@ interface PaginatedData<T> {
 interface Props {
     baseUnits: PaginatedData<BaseUnitItem>;
     attributeId: number;
-    filters: { search?: string; sort?: string; dir?: string };
+    filters: ServerTableFilters;
 }
 
 export default function BaseUnitIndex({ baseUnits, attributeId, filters }: Props) {
@@ -52,53 +52,34 @@ export default function BaseUnitIndex({ baseUnits, attributeId, filters }: Props
         { title: tNav('baseUnits'), href: '/catalog/base-units' },
     ];
 
-    const [search, setSearch] = useState(filters.search ?? '');
-    const [sortField, setSortField] = useState(filters.sort ?? '');
-    const [sortDir, setSortDir] = useState<'asc' | 'desc'>(filters.dir === 'desc' ? 'desc' : 'asc');
+    const table = useServerTable('/catalog/base-units', filters);
     const [deleteId, setDeleteId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
-    const firstRender = useRef(true);
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-        const timeout = setTimeout(() => {
-            router.get('/catalog/base-units', { search, sort: sortField, dir: sortDir }, { preserveState: true, replace: true });
-        }, 300);
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
 
     const currentPage = baseUnits.current_page ?? 1;
     const lastPage = baseUnits.last_page ?? 1;
-
-    const goToPage = (page: number) => {
-        router.get('/catalog/base-units', { search, page, sort: sortField, dir: sortDir }, { preserveState: true });
-    };
-
-    const handleSort = (field: string) => {
-        const nextDir: 'asc' | 'desc' = sortField === field && sortDir === 'asc' ? 'desc' : 'asc';
-        setSortField(field);
-        setSortDir(nextDir);
-        router.get('/catalog/base-units', { search, sort: field, dir: nextDir }, { preserveState: true });
-    };
 
     const goToProducts = (row: BaseUnitItem) => {
         const url = `/catalog/products?attribute_filters[0][attribute_id]=${attributeId}&attribute_filters[0][value]=${encodeURIComponent(row.code)}`;
         router.visit(url);
     };
 
-    const sortHeader = (field: string, label: string) => ({
+    // the header menu: sort and filter, on the server over every row (TableQuery)
+    const sortHeader = (
+        field: string,
+        label: string,
+        filter: SmartTableColumnFilter['type'] | null = 'text',
+        options?: SmartTableColumnFilter['options'],
+    ) => ({
         header: label,
-        sort: { active: sortField === field, direction: sortDir, onSort: () => handleSort(field) },
+        sort: table.sortFor(field),
+        filter: filter ? table.filterFor(field, filter, options) : undefined,
     });
 
-    const columns: FioriResponsiveColumn<BaseUnitItem>[] = [
+    const columns: SmartTableColumn<BaseUnitItem>[] = [
         {
             key: 'name',
-            ...sortHeader('admin_label', t('name')),
+            ...sortHeader('name', t('name')),
             popinText: t('name'),
             priority: 'always',
             render: (row) => <StrongText>{row.admin_label || row.code}</StrongText>,
@@ -119,7 +100,7 @@ export default function BaseUnitIndex({ baseUnits, attributeId, filters }: Props
         },
         {
             key: 'products_count',
-            ...sortHeader('products_count', t('productsCount')),
+            ...sortHeader('products_count', t('productsCount'), null),
             popinText: t('productsCount'),
             priority: 'high',
             align: 'right',
@@ -127,7 +108,7 @@ export default function BaseUnitIndex({ baseUnits, attributeId, filters }: Props
         },
         {
             key: 'is_active',
-            ...sortHeader('is_active', t('status')),
+            ...sortHeader('is_active', t('status'), 'boolean'),
             popinText: t('status'),
             priority: 'high',
             render: (row) => <FioriStatus label={row.is_active ? t('active') : t('nonActive')} tone={row.is_active ? 'success' : 'neutral'} />,
@@ -156,7 +137,7 @@ export default function BaseUnitIndex({ baseUnits, attributeId, filters }: Props
                 intro={t('baseUnitsIntro')}
                 addLabel={t('addNewBaseUnit')}
                 onAdd={canEdit ? () => router.visit('/catalog/base-units/create') : undefined}
-                filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('searchBaseUnits')} />}
+                filterBar={<MasterListToolbar search={table.search} onSearchChange={table.setSearch} searchPlaceholder={t('searchBaseUnits')} />}
             >
                 <SmartTable
                     tableId="base-units"
@@ -171,7 +152,7 @@ export default function BaseUnitIndex({ baseUnits, attributeId, filters }: Props
                             currentPage={currentPage}
                             lastPage={lastPage}
                             label={tGrid('pageOf', { lastPage })}
-                            onPageChange={goToPage}
+                            onPageChange={table.goToPage}
                         />
                     }
                 />

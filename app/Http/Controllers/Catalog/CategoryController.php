@@ -32,8 +32,11 @@ use App\Services\TikTok\TikTokClient;
 use App\Services\WooCommerce\WooCommerceSiteContext;
 use App\Services\WooCommerce\WooCommerceSiteMappings;
 use App\Services\WooCommerce\WooCommerceTaxonomySync;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use App\Support\TranslationTracking;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -161,15 +164,18 @@ class CategoryController extends Controller
         // เรียงตามคอลัมน์ fallback แบบดิบ (ดูคอมเมนต์ `$nameFilter` ด้านบน)
         // ไม่ใช่ label ที่แปลแล้ว เป็นข้อจำกัดเดียวกับที่ช่องค้นหาแบบพิมพ์อิสระของ
         // คอลัมน์นี้ยอมรับอยู่แล้ว จนกว่าจะมีการเรียงตาม locale จริงๆ
-        $sortableColumns = ['code', 'name', 'description', 'slug', 'products_count'];
-        $sortField = $request->input('sort');
-        $sortDir = strtolower((string) $request->input('dir')) === 'desc' ? 'desc' : 'asc';
-
-        if ($sortField && in_array($sortField, $sortableColumns, true)) {
-            $query->orderBy($sortField, $sortDir);
-        } else {
-            $query->orderBy('code', 'asc');
-        }
+        // the column header filters and sort (TableQuery)
+        $table = TableQuery::make($request, [
+            'name' => TableColumn::text('categories.name')->orTranslation(),
+            'code' => TableColumn::text('categories.code'),
+            'parent' => TableColumn::text(DB::raw('(select p.name from categories as p where p.id = categories.parent_id)')),
+            'subcategories' => TableColumn::sortOnly('children_count'),
+            'description' => TableColumn::text('categories.description'),
+            'slug' => TableColumn::text('categories.slug'),
+            'products_count' => TableColumn::sortOnly(),
+            'status' => TableColumn::boolean('categories.is_active'),
+        ]);
+        $table->apply($query, fn ($q) => $q->orderBy('code', 'asc'));
 
         $categories = $query->paginate($perPage)->withQueryString();
 
@@ -187,8 +193,7 @@ class CategoryController extends Controller
             'filters' => [
                 'search' => $request->input('search', ''),
                 'filters' => $originalFilters,
-                'sort' => $sortField && in_array($sortField, $sortableColumns, true) ? $sortField : 'code',
-                'dir' => $sortField && in_array($sortField, $sortableColumns, true) ? $sortDir : 'asc',
+                ...$table->props(),
             ],
             'filterColumns' => $filterColumns,
         ]);
@@ -1320,6 +1325,40 @@ class CategoryController extends Controller
     }
 
     /**
+     * The column header filters and sort of a marketplace category mapping list (Lazada / Shopee /
+     * TikTok / WooCommerce categories): id, name (and its Thai name), leaf or not, and the PIM
+     * categories mapped to a row — $mapByCategoryId: PIM category id => the platform category's id.
+     */
+    private function marketplaceCategoryTable(Request $request, Builder $query, Collection $mapByCategoryId, array $nameColumns, string $idColumn = 'id'): TableQuery
+    {
+        $t = $query->getModel()->getTable();
+        $mappedIds = fn () => $mapByCategoryId->values()->unique()->values()->all() ?: [0];
+        $names = implode(', ', array_map(fn (string $c) => "{$t}.{$c}", $nameColumns));
+
+        return TableQuery::make($request, [
+            'id' => TableColumn::text("{$t}.{$idColumn}"),
+            'name' => TableColumn::text(DB::raw(count($nameColumns) > 1 ? "concat_ws(' ', {$names})" : $names))->sortBy("{$t}.name"),
+            'status' => TableColumn::boolean("{$t}.is_leaf"),
+            'mapping' => TableColumn::text()
+                ->filterUsing(function (Builder $q, string $value) use ($t, $mappedIds, $mapByCategoryId) {
+                    if ($value === TableColumn::EMPTY) {
+                        $q->whereNotIn("{$t}.id", $mappedIds());
+                    } elseif ($value === TableColumn::FILLED) {
+                        $q->whereIn("{$t}.id", $mappedIds());
+                    } else {
+                        // mapped to a PIM category whose name contains the text
+                        $categoryIds = Category::query()->without('translations')
+                            ->whereIn('id', $mapByCategoryId->keys())
+                            ->where('name', 'ilike', '%'.TableQuery::escapeLike($value).'%')
+                            ->pluck('id');
+                        $q->whereIn("{$t}.id", $mapByCategoryId->only($categoryIds)->values()->unique()->values()->all() ?: [0]);
+                    }
+                })
+                ->sortBy(false),
+        ]);
+    }
+
+    /**
      * UI สำหรับ review แบบ bulk เพื่อแมปต้นไม้หมวดหมู่ของ Lazada เข้ากับหมวดหมู่
      * PIM ในระบบ — ใช้รูปแบบตารางและแนวคิดเดียวกับ shopeeMapping() (ดู
      * docblock ของเมธอดนั้น): ทุกแถวคือ node จากต้นไม้ Lazada ที่ mirror ไว้ในระบบ
@@ -1389,6 +1428,14 @@ class CategoryController extends Controller
             });
         }
 
+        // the column header filters and sort (TableQuery), id last as before
+        $table = $this->marketplaceCategoryTable(
+            $request,
+            $query,
+            Category::query()->whereNotNull('lazada_category_id')->pluck('lazada_category_id', 'id'),
+            ['name'],
+        );
+        $table->apply($query);
         $paginated = $query->orderBy('id')->paginate($perPage)->withQueryString();
 
         $pageIds = $paginated->getCollection()->pluck('id');
@@ -1422,7 +1469,7 @@ class CategoryController extends Controller
                 'mapped' => $mappedLazadaIds->count(),
             ],
             'lastSyncedAt' => $toIso(LazadaCategory::max('updated_at')),
-            'filters' => ['filter' => $filter, 'search' => $search, 'per_page' => $perPage],
+            'filters' => ['filter' => $filter, 'search' => $search, 'per_page' => $perPage, ...$table->props()],
         ]);
     }
 
@@ -1502,6 +1549,14 @@ class CategoryController extends Controller
             });
         }
 
+        // the column header filters and sort (TableQuery), id last as before
+        $table = $this->marketplaceCategoryTable(
+            $request,
+            $query,
+            Category::query()->whereNotNull('shopee_category_id')->pluck('shopee_category_id', 'id'),
+            ['name', 'name_th'],
+        );
+        $table->apply($query);
         $paginated = $query->orderBy('id')->paginate($perPage)->withQueryString();
 
         $pageIds = $paginated->getCollection()->pluck('id');
@@ -1547,7 +1602,7 @@ class CategoryController extends Controller
                 'mapped' => $mappedShopeeIds->count(),
             ],
             'lastSyncedAt' => $toIso(ShopeeCategory::max('updated_at')),
-            'filters' => ['filter' => $filter, 'search' => $search, 'per_page' => $perPage],
+            'filters' => ['filter' => $filter, 'search' => $search, 'per_page' => $perPage, ...$table->props()],
         ]);
     }
 
@@ -1621,6 +1676,14 @@ class CategoryController extends Controller
             });
         }
 
+        // the column header filters and sort (TableQuery), id last as before
+        $table = $this->marketplaceCategoryTable(
+            $request,
+            $query,
+            Category::query()->whereNotNull('tiktok_category_id')->pluck('tiktok_category_id', 'id'),
+            ['name', 'name_th'],
+        );
+        $table->apply($query);
         $paginated = $query->orderBy('id')->paginate($perPage)->withQueryString();
 
         $pageIds = $paginated->getCollection()->pluck('id');
@@ -1656,7 +1719,7 @@ class CategoryController extends Controller
                 'mapped' => $mappedTikTokIds->count(),
             ],
             'lastSyncedAt' => $toIso(TikTokCategory::max('updated_at')),
-            'filters' => ['filter' => $filter, 'search' => $search, 'per_page' => $perPage],
+            'filters' => ['filter' => $filter, 'search' => $search, 'per_page' => $perPage, ...$table->props()],
         ]);
     }
 
@@ -1732,6 +1795,9 @@ class CategoryController extends Controller
             });
         }
 
+        // the column header filters and sort (TableQuery), term id last as before; the id shown is the term id
+        $table = $this->marketplaceCategoryTable($request, $query, $categoryMap, ['name'], 'term_id');
+        $table->apply($query);
         $paginated = $query->orderBy('term_id')->paginate($perPage)->withQueryString();
 
         $pageIds = $paginated->getCollection()->pluck('id')->all();
@@ -1766,7 +1832,7 @@ class CategoryController extends Controller
                 'mapped' => $mappedWoocommerceIds->count(),
             ],
             'lastSyncedAt' => $toIso(WooCommerceCategory::max('updated_at')),
-            'filters' => ['filter' => $filter, 'search' => $search, 'per_page' => $perPage],
+            'filters' => ['filter' => $filter, 'search' => $search, 'per_page' => $perPage, ...$table->props()],
             'wooSites' => WooCommerceSiteContext::selectorProps(),
         ]);
     }

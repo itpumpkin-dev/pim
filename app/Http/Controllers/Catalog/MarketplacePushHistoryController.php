@@ -9,6 +9,8 @@ use App\Models\ProductMarketplaceSyncJob;
 use App\Models\SalesPlatformShop;
 use App\Services\Catalog\ProductNameLookup;
 use App\Services\Marketplace\Listings\MarketplaceListingFetcherResolver;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -68,6 +70,29 @@ class MarketplacePushHistoryController extends Controller
             $perPage = 25;
         }
 
+        // the column header filters and sort (TableQuery): the product by SKU or name as the search does,
+        // a job's platform is its shop's, the user as the rows show it (none = sent automatically)
+        $t = 'product_marketplace_sync_jobs';
+        $table = TableQuery::make($request, [
+            'time' => TableColumn::date("{$t}.created_at"),
+            'product' => TableColumn::text()
+                ->filterUsing(fn (Builder $q, string $value) => match ($value) {
+                    TableColumn::EMPTY => $q->whereNull("{$t}.product_id"),
+                    TableColumn::FILLED => $q->whereNotNull("{$t}.product_id"),
+                    default => $this->applySearch($q, $value),
+                })
+                ->sortBy(DB::raw("(select p.sku from products p where p.id = {$t}.product_id)")),
+            'platform' => TableColumn::option()
+                ->filterUsing(fn (Builder $q, string $value) => $q->whereIn("{$t}.sales_platform_shop_id", $shops->where('platform', $value)->pluck('id')->all() ?: [0]))
+                ->sortBy(false),
+            'shop' => TableColumn::option("{$t}.sales_platform_shop_id")
+                ->sortBy(DB::raw("(select s.name from sales_platform_shops s where s.id = {$t}.sales_platform_shop_id)")),
+            'action' => TableColumn::option("{$t}.action"),
+            'status' => TableColumn::option("{$t}.status"),
+            'user' => TableColumn::text(DB::raw("(select coalesce(nullif(trim(concat_ws(' ', u.first_name, u.last_name)), ''), u.username) from users u where u.id = {$t}.user_id)")),
+            'message' => TableColumn::text("{$t}.message"),
+        ]);
+
         $jobs = ProductMarketplaceSyncJob::query()
             ->with(['product:id,sku,parent_id', 'user:id,username,first_name,last_name'])
             ->whereIn('sales_platform_shop_id', $shopId ? [$shopId] : ($scope->pluck('id')->all() ?: [0]))
@@ -76,7 +101,7 @@ class MarketplacePushHistoryController extends Controller
             ->when($trigger === 'manual', fn (Builder $q) => $q->whereNotNull('user_id'))
             ->when($trigger === 'auto', fn (Builder $q) => $q->whereNull('user_id'))
             ->when($search !== '', fn (Builder $q) => $this->applySearch($q, $search))
-            ->orderByDesc('created_at')
+            ->tap(fn (Builder $q) => $table->apply($q, fn ($q) => $q->orderByDesc('created_at')))
             ->orderByDesc('id')
             ->paginate($perPage)
             ->withQueryString();
@@ -124,6 +149,7 @@ class MarketplacePushHistoryController extends Controller
                 'status' => $status,
                 'trigger' => $trigger,
                 'per_page' => $perPage,
+                ...$table->props(),
             ],
         ]);
     }

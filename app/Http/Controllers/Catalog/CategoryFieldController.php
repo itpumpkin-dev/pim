@@ -10,6 +10,8 @@ use App\Models\Locale;
 use App\Services\CodeGenerator;
 use App\Services\CodeRenameGuard;
 use App\Services\GridManager;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use App\Support\TranslationTracking;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -42,13 +44,28 @@ class CategoryFieldController extends Controller
             'status' => ['label' => 'Status', 'type' => 'boolean', 'filterable' => true],
         ];
 
+        // the column header filters and sort (TableQuery); the labels are a JSON object locale id => label
+        $table = TableQuery::make($request, [
+            'id' => TableColumn::text(),
+            'code' => TableColumn::text(),
+            'label' => TableColumn::text()->sortBy(false)->filterUsing(fn ($q, string $value) => match ($value) {
+                TableColumn::EMPTY => $q->whereRaw("not exists (select 1 from jsonb_each_text(coalesce(labels, '{}')::jsonb) as l where btrim(l.value) <> '')"),
+                TableColumn::FILLED => $q->whereRaw("exists (select 1 from jsonb_each_text(coalesce(labels, '{}')::jsonb) as l where btrim(l.value) <> '')"),
+                default => $q->whereRaw('exists (select 1 from jsonb_each_text(coalesce(labels, \'{}\')::jsonb) as l where l.value ilike ?)', ['%'.TableQuery::escapeLike($value).'%']),
+            }),
+            'type' => TableColumn::text(),
+            'required' => TableColumn::boolean('is_required'),
+            'status' => TableColumn::boolean(),
+            'position' => TableColumn::text(),
+        ]);
+
         $query = CategoryField::query()
             ->when($search, function ($query, $search) {
-                $query->where('code', 'ilike', "%{$search}%")
+                $query->where(fn ($w) => $w->where('code', 'ilike', "%{$search}%")
                     ->orWhere('type', 'ilike', "%{$search}%")
-                    ->orWhere('display_section', 'ilike', "%{$search}%");
+                    ->orWhere('display_section', 'ilike', "%{$search}%"));
             })
-            ->orderBy('position')
+            ->tap(fn ($q) => $table->apply($q, fn ($q) => $q->orderBy('position')))
             ->orderBy('id', 'desc');
 
         GridManager::applyFilters($query, $filterColumns, (array) $request->input('filters', []));
@@ -57,7 +74,7 @@ class CategoryFieldController extends Controller
 
         return Inertia::render('catalog/categoryFields/index', [
             'fields' => $fields,
-            'filters' => $request->only(['search', 'filters']),
+            'filters' => [...$request->only(['search', 'filters']), ...$table->props()],
             'filterColumns' => $filterColumns,
         ]);
     }

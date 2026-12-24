@@ -2,13 +2,13 @@ import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import { FilterGroupItem, Link, Option, Select, Tag, Text } from '@ui5/webcomponents-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { downloadFile } from '@/components/file-export-dialog';
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn, type SmartTableColumnFilter } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import { useLocale } from '@/hooks/use-locale';
 import { encodeQueryParams } from '@/lib/query-string';
 
@@ -40,7 +40,7 @@ interface Props {
     families: PaginatedData<FamilyRow>;
     categories: { id: number; name: string }[];
     subcategories: { id: number; name: string; parent_id: number }[];
-    filters: { search?: string; category?: number | ''; subcategory?: number | '' };
+    filters: ServerTableFilters & { category?: number | ''; subcategory?: number | '' };
 }
 
 const URL = '/catalog/product-group-families';
@@ -65,32 +65,18 @@ export default function ProductGroupFamilyIndex({ families, categories, subcateg
         { title: t('productGroupFamilies.title'), href: URL },
     ];
 
-    const [search, setSearch] = useState(filters.search ?? '');
     const [category, setCategory] = useState(filters.category ? String(filters.category) : '');
     const [subcategory, setSubcategory] = useState(filters.subcategory ? String(filters.subcategory) : '');
     const [perPage, setPerPage] = useState<number>(families.per_page ?? 15);
     const [deleteRow, setDeleteRow] = useState<FamilyRow | null>(null);
     const [deleting, setDeleting] = useState(false);
-    const firstRender = useRef(true);
-
-    type Query = { search: string; category: string; subcategory: string; per_page: number; page?: number };
-    const current = (): Query => ({ search, category, subcategory, per_page: perPage });
-    const load = (next: Partial<Query>) => router.get(URL, { ...current(), ...next }, { preserveState: true, replace: true });
+    const table = useServerTable(URL, filters, { category, subcategory, per_page: perPage });
+    const search = table.search;
 
     // every row the search / filters show (all pages), headers in the page's language
     const { locale } = useLocale();
     const exportList = (format: 'xlsx' | 'csv') =>
-        downloadFile(`${URL}/export?${encodeQueryParams({ format, search, category, subcategory, locale }).join('&')}`);
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-        const timeout = setTimeout(() => load({ page: 1 }), 300);
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
+        downloadFile(`${URL}/export?${encodeQueryParams({ format, search, category, subcategory, locale, ...table.params }).join('&')}`);
 
     const subcategoryOptions = useMemo(
         () => (category === '' ? subcategories : subcategories.filter((s) => String(s.parent_id) === category)),
@@ -107,15 +93,15 @@ export default function ProductGroupFamilyIndex({ families, categories, subcateg
         }
         setCategory(nextCategory);
         setSubcategory(nextSubcategory);
-        load({ category: nextCategory, subcategory: nextSubcategory, page: 1 });
+        table.reload({ category: nextCategory, subcategory: nextSubcategory });
     };
 
     const clearAll = () => {
         setCategory('');
         setSubcategory('');
         // a search change reloads by itself (debounced) — avoid a second request
-        if (search) setSearch('');
-        else load({ category: '', subcategory: '', page: 1 });
+        if (search) table.setSearch('');
+        else table.reload({ category: '', subcategory: '' });
     };
 
     const confirmDelete = () => {
@@ -130,22 +116,29 @@ export default function ProductGroupFamilyIndex({ families, categories, subcateg
         });
     };
 
-    const columns: FioriResponsiveColumn<FamilyRow>[] = [
+    // the header menu: sort and filter, on the server over every row (TableQuery)
+    const sortHeader = (field: string, label: string, filter: SmartTableColumnFilter['type'] | null = 'text') => ({
+        header: label,
+        sort: table.sortFor(field),
+        filter: filter ? table.filterFor(field, filter) : undefined,
+    });
+
+    const columns: SmartTableColumn<FamilyRow>[] = [
         {
             key: 'code',
-            header: t('code'),
+            ...sortHeader('code', t('code')),
             priority: 'medium',
             render: (row) => <span className={masterStyles.secondary}>{row.code}</span>,
         },
         {
             key: 'name',
-            header: t('productGroupFamilies.family'),
+            ...sortHeader('name', t('productGroupFamilies.family')),
             priority: 'always',
             render: (row) => <StrongText>{row.name || row.code}</StrongText>,
         },
         {
             key: 'group',
-            header: t('familyBindings.productGroup'),
+            ...sortHeader('group', t('familyBindings.productGroup')),
             priority: 'always',
             render: (row) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.125rem', padding: '0.25rem 0' }}>
@@ -163,7 +156,7 @@ export default function ProductGroupFamilyIndex({ families, categories, subcateg
         },
         {
             key: 'bound',
-            header: t('productGroupFamilies.binding'),
+            ...sortHeader('bound', t('productGroupFamilies.binding'), 'boolean'),
             priority: 'medium',
             render: (row) =>
                 row.bound ? (
@@ -185,7 +178,7 @@ export default function ProductGroupFamilyIndex({ families, categories, subcateg
         },
         {
             key: 'attributes_count',
-            header: t('productGroupFamilies.attributesCount'),
+            ...sortHeader('attributes_count', t('productGroupFamilies.attributesCount'), null),
             priority: 'low',
             align: 'right',
             render: (row) => (row.attributes_count ? <Text>{row.attributes_count}</Text> : <span className={masterStyles.dash}>0</span>),
@@ -218,7 +211,7 @@ export default function ProductGroupFamilyIndex({ families, categories, subcateg
                 filterBar={
                     <MasterListToolbar
                         search={search}
-                        onSearchChange={setSearch}
+                        onSearchChange={table.setSearch}
                         searchPlaceholder={t('productGroupFamilies.search')}
                         activeCount={(category ? 1 : 0) + (subcategory ? 1 : 0)}
                         onClear={clearAll}
@@ -280,7 +273,7 @@ export default function ProductGroupFamilyIndex({ families, categories, subcateg
                             currentPage={families.current_page ?? 1}
                             lastPage={families.last_page ?? 1}
                             label={tGrid('pageOf', { lastPage: families.last_page ?? 1 })}
-                            onPageChange={(page) => load({ page })}
+                            onPageChange={table.goToPage}
                         >
                             <Select
                                 style={{ width: '5rem' }}
@@ -289,7 +282,7 @@ export default function ProductGroupFamilyIndex({ families, categories, subcateg
                                 onChange={(e) => {
                                     const value = Number(e.detail.selectedOption.value);
                                     setPerPage(value);
-                                    load({ page: 1, per_page: value });
+                                    table.reload({ per_page: value });
                                 }}
                             >
                                 {[10, 15, 25, 50].map((n) => (

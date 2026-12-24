@@ -3,6 +3,7 @@ import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
 import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import AppLayout from '@/layouts/app-layout';
 import { percentToneFiori } from '@/lib/fiori-tokens';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -10,7 +11,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/translate.js';
 import { Button, ProgressIndicator, Tag, Title } from '@ui5/webcomponents-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface LocaleOption {
@@ -45,7 +46,7 @@ interface Props {
     missingCount: number;
     /** …and after it */
     filteredCount: number;
-    filters: { search: string; page: number; per_page: number };
+    filters: ServerTableFilters & { search: string; page: number; per_page: number };
     totalProducts: number;
     locales: LocaleOption[];
     attributes: MissingAttribute[];
@@ -62,20 +63,18 @@ export default function MissingTranslations({ rows, missingCount, filteredCount,
     const { auth } = usePage<SharedData>().props;
     const permissions = auth.permissions || [];
     const canEdit = permissions.includes('product_translations.edit_product_translations');
-    const [search, setSearch] = useState(filters.search);
     const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
     const [translatingId, setTranslatingId] = useState<number | null>(null);
     const [bulkTranslating, setBulkTranslating] = useState(false);
 
-    // the report is computed and paged on the server: ask it for another page / search / page size
-    const load = (next: Partial<Props['filters']>) =>
-        router.get(
-            '/catalog/product-translations',
-            { search, page: filters.page, per_page: filters.per_page, ...next },
-            { preserveState: true, preserveScroll: true, replace: true, only: ['rows', 'missingCount', 'filteredCount', 'filters', 'totalProducts', 'attributes'] },
-        );
-    const searchTimer = useRef<number | undefined>(undefined);
-    useEffect(() => () => window.clearTimeout(searchTimer.current), []);
+    // the report is computed, filtered and paged on the server: ask it for another page / search /
+    // page size / column header filter or sort
+    const table = useServerTable(
+        '/catalog/product-translations',
+        filters,
+        { per_page: filters.per_page },
+        { only: ['rows', 'missingCount', 'filteredCount', 'filters', 'totalProducts', 'attributes'] },
+    );
 
     const breadcrumbs: BreadcrumbItem[] = [
         { title: tNav('catalog'), href: '#' },
@@ -121,18 +120,24 @@ export default function MissingTranslations({ rows, missingCount, filteredCount,
         {
             key: 'sku',
             header: t('missingTranslationsColSku'),
+            sort: table.sortFor('sku'),
+            filter: table.filterFor('sku', 'text'),
             priority: 'always',
             render: (row) => <strong>{row.sku}</strong>,
         },
         {
             key: 'family',
             header: t('missingTranslationsColFamily'),
+            sort: table.sortFor('family'),
+            filter: table.filterFor('family', 'text'),
             priority: 'medium',
             render: (row) => row.family ?? '-',
         },
         {
             key: 'status',
             header: t('publishing'),
+            sort: table.sortFor('status'),
+            filter: table.filterFor('status', 'boolean'),
             priority: 'medium',
             render: (row) => (
                 <Tag design={row.enabled ? 'Positive' : 'Neutral'} hideStateIcon>
@@ -143,6 +148,14 @@ export default function MissingTranslations({ rows, missingCount, filteredCount,
         {
             key: 'missing_locales',
             header: t('missingTranslationsColMissingLocales'),
+            filter: {
+                ...table.filterFor(
+                    'missing_locales',
+                    'option',
+                    locales.map((locale) => ({ value: String(locale.id), label: locale.display_name || locale.code })),
+                ),
+                presence: false,
+            },
             priority: 'high',
             render: (row) => (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
@@ -218,15 +231,7 @@ export default function MissingTranslations({ rows, missingCount, filteredCount,
                     ) : undefined
                 }
                 filterBar={
-                    <SearchFilterBar
-                        search={search}
-                        onSearchChange={(value) => {
-                            setSearch(value);
-                            window.clearTimeout(searchTimer.current);
-                            searchTimer.current = window.setTimeout(() => load({ search: value, page: 1 }), 350);
-                        }}
-                        searchPlaceholder={t('missingTranslationsSearch')}
-                    />
+                    <SearchFilterBar search={table.search} onSearchChange={table.setSearch} searchPlaceholder={t('missingTranslationsSearch')} />
                 }
             >
                 {missingCount === 0 ? (
@@ -276,10 +281,10 @@ export default function MissingTranslations({ rows, missingCount, filteredCount,
                             <ListPager
                                 currentPage={currentPage}
                                 lastPage={lastPage}
-                                onPageChange={(next) => load({ page: next })}
+                                onPageChange={table.goToPage}
                                 perPage={filters.per_page}
                                 perPageOptions={ROWS_PER_PAGE_OPTIONS}
-                                onPerPageChange={(next) => load({ per_page: next, page: 1 })}
+                                onPerPageChange={(next) => table.reload({ per_page: next })}
                             />
                         }
                     />

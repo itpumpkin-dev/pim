@@ -1,7 +1,7 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListReportPage } from '@/components/list-report/list-report-page';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useClientTable } from '@/components/list-report/use-client-table';
 import { ProductAvatar } from '@/components/product-avatar';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
@@ -95,10 +95,37 @@ export default function ListingSearch({ q, hasShops, results }: Props) {
         );
     };
 
-    const columns: FioriResponsiveColumn<Row>[] = [
+    // the column header sort and filters, over the found rows
+    const foundRows = results?.rows ?? [];
+    const table = useClientTable(foundRows, {
+        binding: { type: 'option', value: (row) => row.binding.state },
+        name: { type: 'text', value: (row) => [row.name, row.seller_sku] },
+        item_id: { type: 'text' },
+        variant_id: { type: 'text' },
+        platform: { type: 'option' },
+        shop: { type: 'text' },
+        status: { type: 'text' },
+        price: { type: 'text', value: (row) => (row.price === null || row.price === '' ? null : Number(row.price)) },
+        quantity: { type: 'text' },
+        category: { type: 'text', value: (row) => row.detail?.category },
+        brand: { type: 'text', value: (row) => row.detail?.brand },
+    });
+    const header = (key: string, options?: { value: string; label: string }[]) => ({
+        sort: table.sortFor(key),
+        filter: table.filterFor(key, options),
+    });
+    const platformOptions = [
+        ...new Map(foundRows.filter((row) => row.platform).map((row) => [row.platform as string, row.platform_label ?? String(row.platform)])),
+    ].map(([value, label]) => ({ value, label }));
+
+    const columns: SmartTableColumn<Row>[] = [
         {
             key: 'binding',
             header: 'สถานะ',
+            ...header(
+                'binding',
+                Object.entries(BINDING).map(([value, b]) => ({ value, label: b.label })),
+            ),
             priority: 'always',
             minWidth: 64,
             render: (row) => {
@@ -130,6 +157,7 @@ export default function ListingSearch({ q, hasShops, results }: Props) {
         {
             key: 'name',
             header: 'ชื่อสินค้า',
+            ...header('name'),
             priority: 'always',
             minWidth: 260,
             render: (row) => (
@@ -142,6 +170,7 @@ export default function ListingSearch({ q, hasShops, results }: Props) {
         {
             key: 'item_id',
             header: 'itemId',
+            ...header('item_id'),
             priority: 'high',
             minWidth: 130,
             render: (row) => <Caption mono>{row.item_id}</Caption>,
@@ -149,6 +178,7 @@ export default function ListingSearch({ q, hasShops, results }: Props) {
         {
             key: 'variant_id',
             header: 'modelId / skuId',
+            ...header('variant_id'),
             priority: 'high',
             minWidth: 140,
             render: (row) => (row.variant_id ? <Caption mono>{row.variant_id}</Caption> : <Body>—</Body>),
@@ -156,6 +186,7 @@ export default function ListingSearch({ q, hasShops, results }: Props) {
         {
             key: 'platform',
             header: 'แพลตฟอร์ม',
+            ...header('platform', platformOptions),
             priority: 'high',
             minWidth: 110,
             render: (row) => <PlatformBadge platform={row.platform} label={row.platform_label} />,
@@ -163,6 +194,7 @@ export default function ListingSearch({ q, hasShops, results }: Props) {
         {
             key: 'shop',
             header: 'ร้านค้า',
+            ...header('shop'),
             priority: 'high',
             minWidth: 150,
             render: (row) => <Body>{row.shop ?? '—'}</Body>,
@@ -171,6 +203,7 @@ export default function ListingSearch({ q, hasShops, results }: Props) {
             // เปิดขาย = เขียว, ไม่ได้ขาย = แดง; the platform's own status word as the text
             key: 'status',
             header: 'สถานะสินค้า',
+            ...header('status'),
             priority: 'high',
             minWidth: 110,
             render: (row) => (
@@ -182,6 +215,7 @@ export default function ListingSearch({ q, hasShops, results }: Props) {
         {
             key: 'price',
             header: 'ราคา',
+            ...header('price'),
             priority: 'high',
             align: 'right',
             minWidth: 100,
@@ -194,6 +228,7 @@ export default function ListingSearch({ q, hasShops, results }: Props) {
             // หมด = แดง, เหลือน้อย = ส้ม, พอ = เขียว
             key: 'quantity',
             header: 'คลัง / สต๊อก',
+            ...header('quantity'),
             priority: 'high',
             align: 'right',
             minWidth: 100,
@@ -212,6 +247,7 @@ export default function ListingSearch({ q, hasShops, results }: Props) {
         {
             key: 'category',
             header: 'หมวดหมู่',
+            ...header('category'),
             priority: 'medium',
             minWidth: 180,
             render: (row) =>
@@ -227,6 +263,7 @@ export default function ListingSearch({ q, hasShops, results }: Props) {
         {
             key: 'brand',
             header: 'แบรนด์',
+            ...header('brand'),
             priority: 'medium',
             minWidth: 130,
             render: (row) => (row.detail ? <Body>{row.detail.brand ?? '—'}</Body> : <Label title={NOT_FETCHED}>—</Label>),
@@ -298,9 +335,9 @@ export default function ListingSearch({ q, hasShops, results }: Props) {
                         <SmartTable<Row>
                             tableId="marketplace-listing-search"
                             title={`ผลการค้นหา "${q}"`}
-                            count={rows.length}
+                            count={table.rows.length}
                             columns={columns}
-                            rows={rows}
+                            rows={table.rows}
                             getRowKey={(row) => row.id}
                             rowHeight={56}
                             loading={loading}

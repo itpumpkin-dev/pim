@@ -1,7 +1,7 @@
 import { FioriField, FioriMessageStrip } from '@/components/fiori-form';
 import { useFioriConfirm } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useClientTable } from '@/components/list-report/use-client-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm } from '@inertiajs/react';
@@ -243,9 +243,31 @@ export default function WooCommerceConnection({ sites, shops, envFallback, callb
             </span>
         );
 
-    const siteColumns: FioriResponsiveColumn<SiteRow>[] = [
+    // the column header sort and filters of each table
+    const siteTable = useClientTable(sites, {
+        site: { type: 'text', value: (row) => [row.name, row.url] },
+        key: { type: 'text', value: (row) => row.consumer_key_masked },
+        media: { type: 'boolean', value: (row) => Boolean(row.wp_username && row.has_wp_app_password) },
+        test: { type: 'date', value: (row) => row.last_test?.at },
+    });
+    const shopTable = useClientTable(shops, {
+        shop: { type: 'text', value: (row) => [row.name, row.code] },
+        site: {
+            type: 'option',
+            value: (row) => row.woocommerce_site_id,
+            options: sites.map((site) => ({ value: String(site.id), label: `${site.name} — ${site.url}` })),
+        },
+        listings: { type: 'text', value: (row) => row.listings_total },
+        synced: { type: 'date', value: (row) => row.last_synced_at },
+        status: { type: 'boolean', value: (row) => row.is_active },
+    });
+    const siteHeader = (key: string) => ({ sort: siteTable.sortFor(key), filter: siteTable.filterFor(key) });
+    const shopHeader = (key: string, filter = true) => ({ sort: shopTable.sortFor(key), filter: filter ? shopTable.filterFor(key) : undefined });
+
+    const siteColumns: SmartTableColumn<SiteRow>[] = [
         {
             key: 'site',
+            ...siteHeader('site'),
             header: t('wooConnSite'),
             render: (row) => (
                 <div className={`${styles.shopCell} ${styles.tableShopCell}`}>
@@ -266,6 +288,7 @@ export default function WooCommerceConnection({ sites, shops, envFallback, callb
         },
         {
             key: 'key',
+            ...siteHeader('key'),
             header: t('wooConnApiKey'),
             render: (row) => (
                 <div className={styles.shopCell}>
@@ -281,6 +304,7 @@ export default function WooCommerceConnection({ sites, shops, envFallback, callb
         },
         {
             key: 'media',
+            ...siteHeader('media'),
             header: t('wooConnMediaLogin'),
             render: (row) => (
                 <ObjectStatus state={row.wp_username && row.has_wp_app_password ? 'Positive' : 'Critical'}>
@@ -291,6 +315,7 @@ export default function WooCommerceConnection({ sites, shops, envFallback, callb
         },
         {
             key: 'test',
+            ...siteHeader('test'),
             header: t('wooConnLastTest'),
             render: (row) =>
                 row.last_test ? (
@@ -362,9 +387,10 @@ export default function WooCommerceConnection({ sites, shops, envFallback, callb
             : []),
     ];
 
-    const shopColumns: FioriResponsiveColumn<ShopRow>[] = [
+    const shopColumns: SmartTableColumn<ShopRow>[] = [
         {
             key: 'shop',
+            ...shopHeader('shop'),
             header: t('shopeeTokenShop'),
             render: (row) => (
                 <div className={`${styles.shopCell} ${styles.tableShopCell}`}>
@@ -375,6 +401,7 @@ export default function WooCommerceConnection({ sites, shops, envFallback, callb
         },
         {
             key: 'site',
+            ...shopHeader('site'),
             header: t('wooConnSite'),
             render: (row) => {
                 const site = row.woocommerce_site_id ? siteById.get(row.woocommerce_site_id) : undefined;
@@ -407,6 +434,7 @@ export default function WooCommerceConnection({ sites, shops, envFallback, callb
         },
         {
             key: 'listings',
+            ...shopHeader('listings', false),
             header: t('wooConnListings'),
             align: 'right',
             render: (row) => (
@@ -419,6 +447,7 @@ export default function WooCommerceConnection({ sites, shops, envFallback, callb
         },
         {
             key: 'synced',
+            ...shopHeader('synced'),
             header: t('wooConnLastSynced'),
             render: (row) => (row.last_synced_at ? formatDateTime(row.last_synced_at, locale) : t('wooConnNeverSynced')),
             priority: 'medium',
@@ -426,6 +455,7 @@ export default function WooCommerceConnection({ sites, shops, envFallback, callb
         {
             key: 'status',
             header: t('wooConnShopStatus'),
+            ...shopHeader('status'),
             render: (row) => (
                 <ObjectStatus state={row.is_active ? 'Positive' : 'None'}>
                     {row.is_active ? t('wooConnShopActive') : t('wooConnShopInactive')}
@@ -454,7 +484,7 @@ export default function WooCommerceConnection({ sites, shops, envFallback, callb
                     tableId="woocommerce-sites"
                     title={t('wooSitesTitle')}
                     columns={siteColumns}
-                    rows={sites}
+                    rows={siteTable.rows}
                     getRowKey={(row) => row.id}
                     emptyMessage={t('wooSiteNoSites')}
                     fill={false}
@@ -473,7 +503,7 @@ export default function WooCommerceConnection({ sites, shops, envFallback, callb
                     tableId="woocommerce-shops"
                     title={t('wooConnShops')}
                     columns={shopColumns}
-                    rows={shops}
+                    rows={shopTable.rows}
                     getRowKey={(row) => row.id}
                     emptyMessage={t('wooConnNoShops')}
                     fill={false}

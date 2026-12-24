@@ -8,8 +8,11 @@ use App\Jobs\SyncMarketplaceListingsJob;
 use App\Models\MarketplaceListingSyncRun;
 use App\Models\SalesPlatformShop;
 use App\Services\Marketplace\Listings\MarketplaceListingSyncRunner;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -60,11 +63,24 @@ class MarketplaceListingSyncController extends Controller
             $perPage = 25;
         }
 
+        // the column header filters and sort (TableQuery); a run's platform is its shop's
+        $shopName = DB::raw('(select s.name from sales_platform_shops s where s.id = marketplace_listing_sync_runs.sales_platform_shop_id)');
+        $table = TableQuery::make($request, [
+            'started' => TableColumn::date('started_at'),
+            'platform' => TableColumn::option()
+                ->filterUsing(fn ($q, string $value) => $q->whereIn('sales_platform_shop_id', $shopRows->where('platform', $value)->pluck('id')->all()))
+                ->sortBy(false),
+            'shop' => TableColumn::option('sales_platform_shop_id')->sortBy($shopName),
+            'trigger' => TableColumn::option('trigger'),
+            'status' => TableColumn::option('status'),
+            'duration' => TableColumn::sortOnly('duration_ms'),
+        ]);
+
         $runs = MarketplaceListingSyncRun::query()
             ->whereIn('sales_platform_shop_id', $shopId ? [$shopId] : $scope->pluck('id')->all())
             ->when($status !== '', fn ($q) => $q->where('status', $status))
             ->when($trigger !== '', fn ($q) => $q->where('trigger', $trigger))
-            ->orderByDesc('started_at')
+            ->tap(fn ($q) => $table->apply($q, fn ($q) => $q->orderByDesc('started_at')))
             ->orderByDesc('id')
             ->paginate($perPage)
             ->withQueryString()
@@ -90,6 +106,7 @@ class MarketplaceListingSyncController extends Controller
                 'status' => $status,
                 'trigger' => $trigger,
                 'per_page' => $perPage,
+                ...$table->props(),
             ],
         ]);
     }

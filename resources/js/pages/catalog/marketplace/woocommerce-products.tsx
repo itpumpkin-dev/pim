@@ -2,11 +2,11 @@ import { AssignPimCategoryPanel } from '@/components/catalog/assign-pim-category
 import { PimAttributePicker, type PimAttributeOption } from '@/components/catalog/pim-attribute-picker';
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { messageBox, useFioriConfirm } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import { MarketplaceCategoryPicker } from '@/components/marketplace-category-picker';
 import { TimelinePanel } from '@/components/timeline-panel';
 import AppLayout from '@/layouts/app-layout';
@@ -44,7 +44,7 @@ import {
     Toolbar,
     ToolbarButton,
 } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -116,7 +116,7 @@ interface PaginatedData<T> {
 interface Props {
     products: PaginatedData<ProductRow>;
     stats: { total: number; mapped: number; unmapped: number; matched: number; not_matched: number };
-    filters: { filter: ProductFilter; search: string; per_page: number; matching?: MatchingFilter; ids?: number[] };
+    filters: ServerTableFilters & { filter: ProductFilter; search: string; per_page: number; matching?: MatchingFilter; ids?: number[] };
 }
 
 interface WooCommerceAttributeRow {
@@ -192,7 +192,6 @@ export default function WooCommerceProductsMapping({ products, stats, filters }:
 
     const { confirm, confirmElement } = useFioriConfirm();
 
-    const [search, setSearch] = useState(filters.search ?? '');
     const [filter, setFilter] = useState<ProductFilter>(filters.filter ?? 'all');
     const [matching, setMatching] = useState<MatchingFilter>(filters.matching ?? 'all');
     // ?ids= — สินค้าที่เลือกมาจาก Marketplace Product Master: ทุกการโหลดตารางคงตัวกรองนี้ไว้จนกด "แสดงทั้งหมด"
@@ -204,7 +203,14 @@ export default function WooCommerceProductsMapping({ products, stats, filters }:
     const navEvents = { onStart: () => setNavigating(true), onFinish: () => setNavigating(false) };
     const [perPage, setPerPage] = useState<number>(products.per_page ?? 25);
     const [selectedRows, setSelectedRows] = useState<number[]>([]);
-    const firstRender = useRef(true);
+    // search, the column header filters and sort (PlatformProductsTable on the server); the page's own filters ride along
+    const table = useServerTable(
+        '/catalog/marketplace/woocommerce/products',
+        filters,
+        { ids: idsParam, matching, filter, per_page: perPage },
+        { onBusy: setNavigating },
+    );
+    const { search, setSearch } = table;
 
     // Active product being viewed as an Object Page (null = list view)
     const [activeProduct, setActiveProduct] = useState<ProductRow | null>(null);
@@ -264,28 +270,11 @@ export default function WooCommerceProductsMapping({ products, stats, filters }:
         ...(activeProduct ? [{ title: activeProduct.name, href: '#' }] : []),
     ];
 
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-
-        const timeout = setTimeout(() => {
-            router.get(
-                '/catalog/marketplace/woocommerce/products',
-                { search, ids: idsParam, matching, filter, per_page: perPage },
-                { preserveState: true, replace: true, ...navEvents },
-            );
-        }, 300);
-
-        return () => clearTimeout(timeout);
-    }, [search]);
-
     const applyFilter = (value: ProductFilter) => {
         setFilter(value);
         router.get(
             '/catalog/marketplace/woocommerce/products',
-            { search, ids: idsParam, matching, filter: value, per_page: perPage },
+            { ...table.params, search, ids: idsParam, matching, filter: value, per_page: perPage },
             { preserveState: true, ...navEvents },
         );
     };
@@ -294,7 +283,7 @@ export default function WooCommerceProductsMapping({ products, stats, filters }:
         setMatching(value);
         router.get(
             '/catalog/marketplace/woocommerce/products',
-            { search, ids: idsParam, matching: value, filter, per_page: perPage },
+            { ...table.params, search, ids: idsParam, matching: value, filter, per_page: perPage },
             { preserveState: true, ...navEvents },
         );
     };
@@ -305,7 +294,7 @@ export default function WooCommerceProductsMapping({ products, stats, filters }:
         setMatching(nextMatching);
         router.get(
             '/catalog/marketplace/woocommerce/products',
-            { search, ids: idsParam, matching: nextMatching, filter: nextFilter, per_page: perPage },
+            { ...table.params, search, ids: idsParam, matching: nextMatching, filter: nextFilter, per_page: perPage },
             { preserveState: true, ...navEvents },
         );
     };
@@ -314,7 +303,7 @@ export default function WooCommerceProductsMapping({ products, stats, filters }:
         setPerPage(value);
         router.get(
             '/catalog/marketplace/woocommerce/products',
-            { search, ids: idsParam, matching, filter, per_page: value },
+            { ...table.params, search, ids: idsParam, matching, filter, per_page: value },
             { preserveState: true, ...navEvents },
         );
     };
@@ -322,7 +311,7 @@ export default function WooCommerceProductsMapping({ products, stats, filters }:
     const goToPage = (page: number) => {
         router.get(
             '/catalog/marketplace/woocommerce/products',
-            { search, ids: idsParam, matching, filter, per_page: perPage, page },
+            { ...table.params, search, ids: idsParam, matching, filter, per_page: perPage, page },
             { preserveState: true, ...navEvents },
         );
     };
@@ -713,7 +702,7 @@ ${url}`),
         setSelectedRows((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
     };
 
-    const columns: FioriResponsiveColumn<ProductRow>[] = [
+    const columns: SmartTableColumn<ProductRow>[] = [
         {
             key: 'selection',
             header: (
@@ -733,6 +722,8 @@ ${url}`),
         {
             key: 'product',
             header: 'สินค้า',
+            sort: table.sortFor('product'),
+            filter: { ...table.filterFor('product', 'text'), presence: false },
             priority: 'always',
             minWidth: 260,
             render: (row) => (
@@ -761,6 +752,13 @@ ${url}`),
         {
             key: 'matching',
             header: 'Matching',
+            filter: {
+                ...table.filterFor('matching', 'option', [
+                    { value: 'matched', label: 'จับคู่แล้ว' },
+                    { value: 'unmatched', label: 'ยังไม่ได้จับคู่' },
+                ]),
+                presence: false,
+            },
             popinText: 'Matching',
             priority: 'high',
             align: 'center',
@@ -783,6 +781,7 @@ ${url}`),
         {
             key: 'woocommerce_category',
             header: 'WooCommerce Category',
+            filter: table.filterFor('woocommerce_category', 'presence'),
             priority: 'high',
             minWidth: 240,
             render: (row) =>
@@ -1383,7 +1382,7 @@ ${url}`),
                             onClick={() =>
                                 router.get(
                                     '/catalog/marketplace/woocommerce/products',
-                                    { search, matching, filter, per_page: perPage },
+                                    { ...table.params, search, matching, filter, per_page: perPage },
                                     { preserveState: true, ...navEvents },
                                 )
                             }

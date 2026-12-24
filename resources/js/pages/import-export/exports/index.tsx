@@ -1,9 +1,11 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
 import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type SmartTableColumnFilter } from '@/components/list-report/column-header-filter';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
 import { SmartTable } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
@@ -13,7 +15,7 @@ import '@ui5/webcomponents-icons/dist/edit.js';
 import '@ui5/webcomponents-icons/dist/play.js';
 import '@ui5/webcomponents-icons/dist/search.js';
 import { Button } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from '../import-export.module.css';
 
@@ -33,10 +35,11 @@ interface PaginatedData<T> {
 
 interface Props {
     configs: PaginatedData<ExportConfigItem>;
-    filters: { search?: string };
+    types?: string[];
+    filters: ServerTableFilters;
 }
 
-export default function ExportIndex({ configs, filters }: Props) {
+export default function ExportIndex({ configs, types = [], filters }: Props) {
     const { t } = useTranslation('import_export');
     const { t: tGrid } = useTranslation('grid');
     const { t: tNav } = useTranslation('nav');
@@ -53,32 +56,29 @@ export default function ExportIndex({ configs, filters }: Props) {
     const canDelete = permissions.includes('export_configs.delete_export_configs');
     const canRun = permissions.includes('export_configs.edit_export_configs');
 
-    const [search, setSearch] = useState(filters.search ?? '');
+    const table = useServerTable('/import-export/exports', filters);
     const [deleteId, setDeleteId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [runningId, setRunningId] = useState<number | null>(null);
-    const firstRender = useRef(true);
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-        const timeout = setTimeout(() => {
-            router.get('/import-export/exports', { search }, { preserveState: true, replace: true });
-        }, 300);
-        return () => clearTimeout(timeout);
-    }, [search]);
-
-    const handlePageChange = (page: number) => {
-        router.get('/import-export/exports', { search, page }, { preserveState: true });
-    };
 
     const typeLabel = (type: string) => {
         const key = 'type' + type.replace(/(^|_)([a-z])/g, (_m, _p, c) => c.toUpperCase());
         const translated = t(key);
         return translated === key ? type : translated;
     };
+
+    const sortHeader = (
+        field: string,
+        label: string,
+        filter: SmartTableColumnFilter['type'] = 'text',
+        options?: SmartTableColumnFilter['options'],
+    ) => ({
+        key: field,
+        header: label,
+        sort: table.sortFor(field),
+        filter: table.filterFor(field, filter, options),
+    });
+    const typeOptions = types.map((type) => ({ value: type, label: typeLabel(type) }));
 
     // Column pop-in priority (SAP Fiori responsive table): the config code
     // is the identifying column and stays visible at every width; the type
@@ -87,20 +87,17 @@ export default function ExportIndex({ configs, filters }: Props) {
     // like the identifying column.
     const columns: FioriResponsiveColumn<ExportConfigItem>[] = [
         {
-            key: 'id',
-            header: 'ID',
+            ...sortHeader('id', 'ID'),
             priority: 'low',
             render: (row) => row.id,
         },
         {
-            key: 'code',
-            header: 'Code',
+            ...sortHeader('code', 'Code'),
             priority: 'always',
             render: (row) => <span className={styles.mono}>{row.code}</span>,
         },
         {
-            key: 'type',
-            header: t('typeLabel'),
+            ...sortHeader('type', t('typeLabel'), 'option', typeOptions),
             priority: 'medium',
             render: (row) => typeLabel(row.type),
         },
@@ -167,7 +164,7 @@ export default function ExportIndex({ configs, filters }: Props) {
                         </Button>
                     )
                 }
-                filterBar={<SearchFilterBar search={search} onSearchChange={setSearch} searchPlaceholder={t('searchExports')} />}
+                filterBar={<SearchFilterBar search={table.search} onSearchChange={table.setSearch} searchPlaceholder={t('searchExports')} />}
             >
                 <SmartTable
                     tableId="import-export-exports"
@@ -177,7 +174,7 @@ export default function ExportIndex({ configs, filters }: Props) {
                     rows={configs.data}
                     getRowKey={(row) => row.id}
                     emptyMessage={t('noExportsFound')}
-                    toolbarEnd={<ListPager currentPage={configs.current_page} lastPage={configs.last_page} onPageChange={handlePageChange} />}
+                    toolbarEnd={<ListPager currentPage={configs.current_page} lastPage={configs.last_page} onPageChange={table.goToPage} />}
                 />
             </ListReportPage>
 

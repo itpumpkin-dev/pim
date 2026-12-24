@@ -26,6 +26,7 @@ export default function ImportReferenceBrands({ column, brands }: { column: stri
                 },
             ]}
             searchText={(row) => `${row.code} ${row.name}`}
+            headerFilters={{ name: { type: 'text' }, code: { type: 'text' } }}
             getRowKey={(row) => row.code}
             emptyMessage={t('referenceEmpty')}
         />

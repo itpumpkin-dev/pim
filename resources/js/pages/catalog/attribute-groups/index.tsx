@@ -1,10 +1,10 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { type FilterValue } from '@/components/grid-filter-drawer';
 import { GridFilterBar } from '@/components/list-report/grid-filter-bar';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { gridHeaderFilterType, useGridQuery } from '@/components/list-report/use-grid-query';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
@@ -18,7 +18,7 @@ import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
 import { Button, FlexBox, Text } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface GridColumn {
@@ -51,7 +51,7 @@ interface GridData {
 interface Props {
     gridConfig: GridConfig;
     gridData: GridData;
-    filters: { search?: string; sort?: string; dir?: string; filters?: Record<string, FilterValue> };
+    filters: { search?: string; sort?: string; dir?: string; filters?: Record<string, FilterValue>; f?: Record<string, string> | unknown[] };
 }
 
 export default function AttributeGroupIndex({ gridConfig, gridData, filters }: Props) {
@@ -69,27 +69,19 @@ export default function AttributeGroupIndex({ gridConfig, gridData, filters }: P
     const canEdit = permissions.includes('attribute_groups.edit_attribute_groups');
     const canDelete = permissions.includes('attribute_groups.delete_attribute_groups');
 
-    const [search, setSearch] = useState(filters.search ?? '');
-    const [perPage, setPerPage] = useState<number>(gridData.per_page ?? 10);
     const [deleteGroupId, setDeleteGroupId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [deleteUsage, setDeleteUsage] = useState<{ family_count: number; attribute_count: number; product_value_count: number } | null>(null);
     const [deleteUsageLoading, setDeleteUsageLoading] = useState(false);
     const [activeFilters, setActiveFilters] = useState<Record<string, FilterValue>>(filters.filters ?? {});
-    const firstRender = useRef(true);
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-
-        const timeout = setTimeout(() => {
-            router.get('/catalog/attributeGroups', { search, per_page: perPage, filters: activeFilters }, { preserveState: true, replace: true });
-        }, 300);
-
-        return () => clearTimeout(timeout);
-    }, [search]);
+    const perPage = gridData.per_page ?? 10;
+    const { search, setSearch, goToPage, setPerPage, visit, sortFor, filterFor } = useGridQuery({
+        url: '/catalog/attributeGroups',
+        filters,
+        perPage,
+        extra: { filters: activeFilters as Record<string, unknown> },
+        sortable: (key) => Boolean(gridConfig.columns[key]?.sortable),
+    });
 
     // ดึงจำนวนตระกูล/attribute/สินค้าที่กำลังใช้ group นี้อยู่มาโชว์ในไดอะล็อก
     // ยืนยันลบก่อนกดยืนยันจริง — family_attributes.attribute_group_id เป็น
@@ -121,28 +113,42 @@ export default function AttributeGroupIndex({ gridConfig, gridData, filters }: P
     const currentPage = gridData.current_page ?? 1;
     const lastPage = gridData.last_page ?? 1;
 
-    const goToPage = (page: number) => {
-        router.get('/catalog/attributeGroups', { search, page, per_page: perPage, filters: activeFilters }, { preserveState: true });
-    };
-
-    const handlePerPageChange = (value: number) => {
-        setPerPage(value);
-        router.get('/catalog/attributeGroups', { search, page: 1, per_page: value, filters: activeFilters }, { preserveState: true });
-    };
+    const handlePerPageChange = setPerPage;
 
     const applyFilters = (next: Record<string, FilterValue>) => {
         setActiveFilters(next);
-        router.get('/catalog/attributeGroups', { search, per_page: perPage, filters: next }, { preserveState: true });
+        visit({ filters: next as Record<string, unknown>, page: undefined });
     };
 
     // ลำดับความสำคัญของคอลัมน์เวลาจอแคบ (ตาราง responsive แบบ SAP Fiori): id คือสิ่งที่
     // มีประโยชน์น้อยสุดสำหรับคนดูบนจอแคบ เลยโดนซ่อนก่อนเป็นอันดับแรก ส่วน code
     // ใช้ระบุแถวเลยตรึงไว้ตลอด ส่วน name จะโชว์ตามพื้นที่ที่เหลือ
     // คอลัมน์ actions ก็ตรึงไว้เหมือนคอลัมน์ที่ใช้ระบุแถวเช่นกัน
-    const columns: FioriResponsiveColumn<AttributeGroupRow>[] = [
-        { key: 'id', header: t('fields.id'), priority: 'low', render: (row) => row.id },
-        { key: 'code', header: t('fields.code'), priority: 'always', render: (row) => <Text style={{ fontWeight: 500 }}>{row.code}</Text> },
-        { key: 'name', header: t('fields.name'), priority: 'high', render: (row) => row.name || ucfirst(row.code) },
+    const columns: SmartTableColumn<AttributeGroupRow>[] = [
+        {
+            key: 'id',
+            header: t('fields.id'),
+            sort: sortFor('id'),
+            filter: filterFor('id', gridHeaderFilterType(gridConfig.columns.id)),
+            priority: 'low',
+            render: (row) => row.id,
+        },
+        {
+            key: 'code',
+            header: t('fields.code'),
+            sort: sortFor('code'),
+            filter: filterFor('code', gridHeaderFilterType(gridConfig.columns.code)),
+            priority: 'always',
+            render: (row) => <Text style={{ fontWeight: 500 }}>{row.code}</Text>,
+        },
+        {
+            key: 'name',
+            header: t('fields.name'),
+            sort: sortFor('name'),
+            filter: filterFor('name', gridHeaderFilterType(gridConfig.columns.name)),
+            priority: 'high',
+            render: (row) => row.name || ucfirst(row.code),
+        },
         {
             key: 'actions',
             header: t('actionsHeader'),

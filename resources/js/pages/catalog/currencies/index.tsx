@@ -1,11 +1,11 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn, type SmartTableColumnFilter } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, StrongText, masterStyles } from '../master-crud';
@@ -29,7 +29,7 @@ interface PaginatedData<T> {
 
 interface Props {
     currencies: PaginatedData<CurrencyItem>;
-    filters: { search?: string; sort?: string; dir?: string };
+    filters: ServerTableFilters;
 }
 
 export default function CurrencyIndex({ currencies, filters }: Props) {
@@ -46,42 +46,26 @@ export default function CurrencyIndex({ currencies, filters }: Props) {
         { title: tNav('currencies'), href: '/catalog/currencies' },
     ];
 
-    const [search, setSearch] = useState(filters.search ?? '');
-    const [sortField, setSortField] = useState(filters.sort ?? 'code');
-    const [sortDir, setSortDir] = useState<'asc' | 'desc'>(filters.dir === 'desc' ? 'desc' : 'asc');
+    const table = useServerTable('/catalog/currencies', filters);
     const [deleteId, setDeleteId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
-    const firstRender = useRef(true);
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-        const timeout = setTimeout(() => {
-            router.get('/catalog/currencies', { search, sort: sortField, dir: sortDir }, { preserveState: true, replace: true });
-        }, 300);
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
 
     const currentPage = currencies.current_page ?? 1;
     const lastPage = currencies.last_page ?? 1;
-    const goToPage = (page: number) => router.get('/catalog/currencies', { search, page, sort: sortField, dir: sortDir }, { preserveState: true });
 
-    const handleSort = (field: string) => {
-        const nextDir: 'asc' | 'desc' = sortField === field && sortDir === 'asc' ? 'desc' : 'asc';
-        setSortField(field);
-        setSortDir(nextDir);
-        router.get('/catalog/currencies', { search, sort: field, dir: nextDir }, { preserveState: true });
-    };
-
-    const sortHeader = (field: string, label: string) => ({
+    // the header menu: sort and filter, on the server over every row (TableQuery)
+    const sortHeader = (
+        field: string,
+        label: string,
+        filter: SmartTableColumnFilter['type'] | null = 'text',
+        options?: SmartTableColumnFilter['options'],
+    ) => ({
         header: label,
-        sort: { active: sortField === field, direction: sortDir, onSort: () => handleSort(field) },
+        sort: table.sortFor(field),
+        filter: filter ? table.filterFor(field, filter, options) : undefined,
     });
 
-    const columns: FioriResponsiveColumn<CurrencyItem>[] = [
+    const columns: SmartTableColumn<CurrencyItem>[] = [
         {
             key: 'code',
             ...sortHeader('code', t('currencyCode')),
@@ -106,14 +90,14 @@ export default function CurrencyIndex({ currencies, filters }: Props) {
         },
         {
             key: 'channels_count',
-            header: tNav('channels'),
+            ...sortHeader('channels_count', tNav('channels'), null),
             priority: 'medium',
             align: 'right',
             render: (row) => (row.channels_count ? <span>{row.channels_count}</span> : <span className={masterStyles.dash}>0</span>),
         },
         {
             key: 'vendors_count',
-            header: tNav('vendors'),
+            ...sortHeader('vendors_count', tNav('vendors'), null),
             priority: 'medium',
             align: 'right',
             render: (row) => (row.vendors_count ? <span>{row.vendors_count}</span> : <span className={masterStyles.dash}>0</span>),
@@ -141,7 +125,7 @@ export default function CurrencyIndex({ currencies, filters }: Props) {
                 title={tNav('currencies')}
                 addLabel={t('createCurrency')}
                 onAdd={canEdit ? () => router.visit('/catalog/currencies/create') : undefined}
-                filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('searchCurrencies')} />}
+                filterBar={<MasterListToolbar search={table.search} onSearchChange={table.setSearch} searchPlaceholder={t('searchCurrencies')} />}
             >
                 <SmartTable
                     tableId="currencies"
@@ -156,7 +140,7 @@ export default function CurrencyIndex({ currencies, filters }: Props) {
                             currentPage={currentPage}
                             lastPage={lastPage}
                             label={tGrid('pageOf', { lastPage })}
-                            onPageChange={goToPage}
+                            onPageChange={table.goToPage}
                         />
                     }
                 />

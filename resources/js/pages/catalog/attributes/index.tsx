@@ -1,11 +1,11 @@
 import { downloadFile } from '@/components/file-export-dialog';
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { type FilterValue, type GridColumn as FilterableGridColumn } from '@/components/grid-filter-drawer';
 import { GridFilterBar } from '@/components/list-report/grid-filter-bar';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { gridHeaderFilterType, useGridQuery } from '@/components/list-report/use-grid-query';
 import { useLocale } from '@/hooks/use-locale';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
@@ -23,7 +23,7 @@ import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
 import { Button, FlexBox, Tab, TabContainer } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { MasterBindingsTab } from './master-bindings-tab';
@@ -47,7 +47,7 @@ interface GridData {
 interface Props {
     gridConfig: GridConfig;
     gridData: GridData;
-    filters: { search?: string; sort?: string; dir?: string; filters?: Record<string, FilterValue> };
+    filters: { search?: string; sort?: string; dir?: string; filters?: Record<string, FilterValue>; f?: Record<string, string> | unknown[] };
 }
 
 function cellValue(value: unknown, type: string, t: (key: string) => string) {
@@ -74,8 +74,6 @@ export default function AttributeIndex({ gridConfig, gridData, filters }: Props)
     // แท็บ "แอตทริบิวต์ทั้งหมด" / "ผูกกับมาสเตอร์" (MasterBindingsTab)
     const [tab, setTab] = useState<'list' | 'masters'>('list');
 
-    const [search, setSearch] = useState(filters.search ?? '');
-    const [perPage, setPerPage] = useState<number>(gridData.per_page ?? 10);
     const [deleteAttributeId, setDeleteAttributeId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [activeFilters, setActiveFilters] = useState<Record<string, FilterValue>>(filters.filters ?? {});
@@ -85,16 +83,23 @@ export default function AttributeIndex({ gridConfig, gridData, filters }: Props)
     // จะไม่แสดงให้เห็นโดยตั้งใจ ถ้าไม่มีตัวนี้ ตาราง
     // จะไม่มีอะไรบอกผู้ใช้เลยเวลา request ช้า
     const [isFetching, setIsFetching] = useState(false);
-    const visitOptions = { onStart: () => setIsFetching(true), onFinish: () => setIsFetching(false) };
-    const firstRender = useRef(true);
+    const perPage = gridData.per_page ?? 10;
+    const { search, setSearch, goToPage, setPerPage, visit, sortFor, filterFor, params } = useGridQuery({
+        url: '/catalog/attributes',
+        filters,
+        perPage,
+        extra: { filters: activeFilters as Record<string, unknown> },
+        sortable: (key) => Boolean(gridConfig.columns[key]?.sortable),
+        onBusy: setIsFetching,
+    });
 
     const handleExport = (format: 'csv' | 'xlsx') => {
         // ส่ง locale ไปตรงๆ แบบนี้ดีกว่าปล่อยให้ server เดาเอาจาก session/cookie —
         // ถ้าผู้ใช้คนไหนที่โปรไฟล์ไม่มี UI locale บันทึกไว้ และคุกกี้ `locale` ก็ไม่ได้
         // แนบมากับ request นี้พอดี (เจอเคสแบบนี้จริงๆ) มันจะเงียบๆ ตกไปใช้
         // locale เริ่มต้นของแอปแทน ซึ่งไม่ตรงกับที่ผู้ใช้เห็นอยู่บนจอ
-        const params = encodeQueryParams({ format, search, filters: activeFilters, locale });
-        downloadFile(`/catalog/attributes/export?${params.join('&')}`);
+        const query = encodeQueryParams({ format, search, filters: activeFilters, locale, ...params });
+        downloadFile(`/catalog/attributes/export?${query.join('&')}`);
     };
 
     const visibleActions = Object.entries(gridConfig.actions ?? {}).filter(([actionKey]) => {
@@ -110,9 +115,11 @@ export default function AttributeIndex({ gridConfig, gridData, filters }: Props)
     // คอลัมน์ actions ก็ตรึงไว้เหมือนคอลัมน์ที่ใช้ระบุแถว เพราะตามแพทเทิร์นของ Fiori
     // ต้องกดถึงได้เสมอเช่นกัน
     type AttributeRow = GridData['data'][number];
-    const columns: FioriResponsiveColumn<AttributeRow>[] = Object.entries(gridConfig.columns).map(([key, column], index) => ({
+    const columns: SmartTableColumn<AttributeRow>[] = Object.entries(gridConfig.columns).map(([key, column], index) => ({
         key,
         header: t(column.label),
+        sort: sortFor(key),
+        filter: filterFor(key, gridHeaderFilterType(column)),
         priority: index === 0 ? 'always' : index === 1 ? 'high' : index === 2 ? 'medium' : 'low',
         render: (row) => cellValue(row[key], column.type, t),
     }));
@@ -152,39 +159,14 @@ export default function AttributeIndex({ gridConfig, gridData, filters }: Props)
         });
     }
 
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-
-        const timeout = setTimeout(
-            () =>
-                router.get(
-                    '/catalog/attributes',
-                    { search, per_page: perPage, filters: activeFilters },
-                    { preserveState: true, replace: true, ...visitOptions },
-                ),
-            300,
-        );
-        return () => clearTimeout(timeout);
-    }, [search]);
-
     const currentPage = gridData.current_page ?? 1;
     const lastPage = gridData.last_page ?? 1;
 
-    const goToPage = (page: number) => {
-        router.get('/catalog/attributes', { search, page, per_page: perPage, filters: activeFilters }, { preserveState: true, ...visitOptions });
-    };
-
-    const handlePerPageChange = (value: number) => {
-        setPerPage(value);
-        router.get('/catalog/attributes', { search, page: 1, per_page: value, filters: activeFilters }, { preserveState: true, ...visitOptions });
-    };
+    const handlePerPageChange = setPerPage;
 
     const applyFilters = (next: Record<string, FilterValue>) => {
         setActiveFilters(next);
-        router.get('/catalog/attributes', { search, per_page: perPage, filters: next }, { preserveState: true });
+        visit({ filters: next as Record<string, unknown>, page: undefined });
     };
 
     return (

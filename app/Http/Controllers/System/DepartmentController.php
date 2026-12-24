@@ -21,7 +21,7 @@ class DepartmentController extends Controller
         return Inertia::render('system/department/index', [
             'gridConfig' => $grid->getConfig(),
             'gridData' => $grid->getData($request),
-            'filters' => $request->only(['search', 'sort', 'dir']),
+            'filters' => [...$request->only(['search', 'sort', 'dir']), 'f' => $grid->headerFilters($request)],
         ]);
     }
 

@@ -1,12 +1,13 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
+import { type SmartTableColumnFilter } from '@/components/list-report/column-header-filter';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { type ServerTableFilters, useServerTable } from '@/components/list-report/use-server-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
-import { Head, router } from '@inertiajs/react';
+import { Head } from '@inertiajs/react';
 import { FilterGroupItem, Option, OptionGroup, Select } from '@ui5/webcomponents-react';
 
 import {
@@ -33,7 +34,7 @@ interface RunRow extends SyncRun {
     platform_label: string | null;
 }
 
-interface Filters {
+interface Filters extends ServerTableFilters {
     platform: Platform | '';
     shop_id: number | null;
     status: SyncRun['status'] | '';
@@ -64,26 +65,47 @@ export default function ListingSyncHistory({ runs, shops, platforms, filters }: 
         { title: 'ประวัติการซิงค์', href: HISTORY_URL },
     ];
 
-    const visit = (overrides: Partial<Filters> & { page?: number }) => {
+    // the FilterBar filters and page size ride along with the column header filters and sort
+    const barFilters = {
+        platform: filters.platform || undefined,
+        shop_id: filters.shop_id ?? undefined,
+        status: filters.status || undefined,
+        trigger: filters.trigger || undefined,
+        per_page: filters.per_page,
+    };
+    const table = useServerTable(HISTORY_URL, filters, barFilters);
+
+    type BarFilters = Pick<Filters, 'platform' | 'shop_id' | 'status' | 'trigger' | 'per_page'>;
+    const visit = (overrides: Partial<BarFilters> & { page?: number }) => {
+        if (overrides.page && Object.keys(overrides).length === 1) {
+            table.goToPage(overrides.page);
+            return;
+        }
         const next = { ...filters, ...overrides };
-        router.get(
-            HISTORY_URL,
-            {
-                platform: next.platform || undefined,
-                shop_id: next.shop_id ?? undefined,
-                status: next.status || undefined,
-                trigger: next.trigger || undefined,
-                per_page: next.per_page,
-                page: overrides.page,
-            },
-            { preserveState: true, preserveScroll: true },
-        );
+        table.reload({
+            platform: next.platform || undefined,
+            shop_id: next.shop_id ?? undefined,
+            status: next.status || undefined,
+            trigger: next.trigger || undefined,
+            per_page: next.per_page,
+        });
     };
 
-    const columns: FioriResponsiveColumn<RunRow>[] = [
+    const sortHeader = (
+        field: string,
+        label: string,
+        filter: SmartTableColumnFilter['type'] | null = 'text',
+        options?: SmartTableColumnFilter['options'],
+    ) => ({
+        key: field,
+        header: label,
+        sort: table.sortFor(field),
+        filter: filter ? table.filterFor(field, filter, options) : undefined,
+    });
+
+    const columns: SmartTableColumn<RunRow>[] = [
         {
-            key: 'started',
-            header: 'เริ่ม',
+            ...sortHeader('started', 'เริ่ม', 'date'),
             priority: 'always',
             minWidth: 150,
             render: (run) => (
@@ -94,22 +116,52 @@ export default function ListingSyncHistory({ runs, shops, platforms, filters }: 
             ),
         },
         {
-            key: 'platform',
-            header: 'แพลตฟอร์ม',
+            ...sortHeader('platform', 'แพลตฟอร์ม'),
+            sort: undefined,
+            filter: { ...table.filterFor('platform', 'option', platforms), presence: false },
             priority: 'medium',
             minWidth: 110,
             render: (run) => <PlatformBadge platform={run.platform} label={run.platform_label} />,
         },
         {
-            key: 'shop',
-            header: 'ร้าน',
+            ...sortHeader(
+                'shop',
+                'ร้าน',
+                'option',
+                shops.map((shop) => ({ value: String(shop.id), label: shop.name })),
+            ),
             priority: 'high',
             minWidth: 160,
             render: (run) => <Body style={{ fontWeight: 600 }}>{run.shop_name ?? `ร้าน #${run.shop_id}`}</Body>,
         },
-        { key: 'trigger', header: 'ที่มา', priority: 'medium', minWidth: 130, render: (run) => <Body>{TRIGGER_LABEL[run.trigger]}</Body> },
-        { key: 'status', header: 'สถานะ', priority: 'high', minWidth: 110, render: (run) => <RunStatusTag run={run} /> },
-        { key: 'duration', header: 'ใช้เวลา', priority: 'low', minWidth: 110, render: (run) => <Body>{formatDuration(run.duration_ms)}</Body> },
+        {
+            ...sortHeader(
+                'trigger',
+                'ที่มา',
+                'option',
+                Object.entries(TRIGGER_LABEL).map(([value, label]) => ({ value, label })),
+            ),
+            priority: 'medium',
+            minWidth: 130,
+            render: (run) => <Body>{TRIGGER_LABEL[run.trigger]}</Body>,
+        },
+        {
+            ...sortHeader(
+                'status',
+                'สถานะ',
+                'option',
+                Object.entries(RUN_STATUS_LABEL).map(([value, label]) => ({ value, label })),
+            ),
+            priority: 'high',
+            minWidth: 110,
+            render: (run) => <RunStatusTag run={run} />,
+        },
+        {
+            ...sortHeader('duration', 'ใช้เวลา', null),
+            priority: 'low',
+            minWidth: 110,
+            render: (run) => <Body>{formatDuration(run.duration_ms)}</Body>,
+        },
         { key: 'result', header: 'ผล', priority: 'medium', minWidth: 280, render: (run) => <RunResult run={run} /> },
     ];
 

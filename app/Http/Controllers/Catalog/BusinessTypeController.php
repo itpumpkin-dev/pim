@@ -10,6 +10,8 @@ use App\Models\BusinessType;
 use App\Models\BusinessTypeTranslation;
 use App\Models\Locale;
 use App\Services\CodeRenameGuard;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use App\Support\TranslationTracking;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -43,9 +45,13 @@ class BusinessTypeController extends Controller
     {
         $search = trim((string) $request->input('search', ''));
 
-        $sortable = ['code', 'name', 'is_active'];
-        $sort = in_array($request->input('sort'), $sortable, true) ? $request->input('sort') : 'name';
-        $dir = strtolower((string) $request->input('dir')) === 'desc' ? 'desc' : 'asc';
+        // the column header filters and sort (TableQuery)
+        $table = TableQuery::make($request, [
+            'code' => TableColumn::text(),
+            'name' => TableColumn::text()->orTranslation(),
+            'description' => TableColumn::text(),
+            'is_active' => TableColumn::boolean(),
+        ]);
 
         $perPage = (int) $request->input('per_page', 15);
         if (! in_array($perPage, [10, 15, 25, 50], true)) {
@@ -54,9 +60,9 @@ class BusinessTypeController extends Controller
 
         $businessTypes = BusinessType::query()
             ->when($search !== '', function ($q) use ($search) {
-                $q->where('code', 'ilike', "%{$search}%")->orWhere('name', 'ilike', "%{$search}%")->orWhere('description', 'ilike', "%{$search}%");
+                $q->where(fn ($w) => $w->where('code', 'ilike', "%{$search}%")->orWhere('name', 'ilike', "%{$search}%")->orWhere('description', 'ilike', "%{$search}%"));
             })
-            ->orderBy($sort, $dir)
+            ->tap(fn ($q) => $table->apply($q, fn ($q) => $q->orderBy('name')))
             ->paginate($perPage)
             ->withQueryString();
 
@@ -77,8 +83,7 @@ class BusinessTypeController extends Controller
             'businessTypes' => $businessTypes,
             'filters' => [
                 'search' => $search,
-                'sort' => $sort,
-                'dir' => $dir,
+                ...$table->props(),
             ],
         ]);
     }

@@ -14,6 +14,8 @@ use App\Models\TikTokCategory;
 use App\Models\WooCommerceCategory;
 use App\Services\Catalog\ProductNameLookup;
 use App\Services\Marketplace\Listings\ProductMatchStatus;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -70,7 +72,39 @@ class MarketplaceProductMappingController extends Controller
         // ?ids= — PIM products picked on the Marketplace Product Master page: only those
         $ids = collect(explode(',', (string) $request->input('ids', '')))->map(fn ($v) => (int) trim($v))->filter()->unique()->take(500)->values()->all();
 
-        $nameAttrId = $search !== '' ? Attribute::idForCode('pname') : null;
+        // the column header filters and sort: read here, applied to each platform's SELECT below like
+        // the FilterBar's (product = SKU / name, platform_category = mapped / not, shop = matched on it)
+        $table = TableQuery::make($request, [
+            'product' => TableColumn::text(),
+            'platform' => TableColumn::option(),
+            'shop' => TableColumn::option()->sortBy(false),
+            'matching' => TableColumn::option()->sortBy(false),
+            'platform_category' => TableColumn::option()->sortBy(false),
+        ]);
+        $header = $table->filters;
+        $headerShop = isset($header['shop']) ? $shopRows->firstWhere('id', (int) $header['shop']) : null;
+        $headerPlatforms = array_values(array_filter([$header['platform'] ?? null, $headerShop['platform'] ?? null]));
+        // keep a platform only if every header platform (the platform's, the shop's) is it
+        $platforms = array_values(array_filter($platforms, fn (string $p) => array_diff($headerPlatforms, [$p]) === []));
+        // a header filter nothing can match (an unknown shop, two platforms): no rows, still one SELECT
+        $noRows = (isset($header['shop']) && ! $headerShop) || $platforms === [];
+        if ($platforms === []) {
+            $platforms = [self::PLATFORM_ORDER[0]];
+        }
+        $matchingFilters = array_values(array_filter([
+            $matching !== 'all' ? $matching : null,
+            in_array($header['matching'] ?? null, ['matched', 'unmatched'], true) ? $header['matching'] : null,
+        ]));
+
+        $productSearch = trim((string) ($header['product'] ?? ''));
+        // every product has a SKU: "(not empty)" keeps them all, "(empty)" none
+        if ($productSearch === TableColumn::EMPTY) {
+            $noRows = true;
+        }
+        if (in_array($productSearch, [TableColumn::EMPTY, TableColumn::FILLED], true)) {
+            $productSearch = '';
+        }
+        $nameAttrId = $search !== '' || $productSearch !== '' ? Attribute::idForCode('pname') : null;
         $shopIdsByPlatform = $shopRows->groupBy('platform')->map(fn (Collection $shops) => $shops->pluck('id')->all());
 
         // one SELECT per platform (its own category / matching filters), UNION ALL'd, paginated together
@@ -78,9 +112,19 @@ class MarketplaceProductMappingController extends Controller
         foreach ($platforms as $p) {
             $q = Product::query()
                 ->whereNull('products.parent_id')
-                ->select('products.id')
+                ->select('products.id', 'products.sku as sort_sku')
                 ->selectRaw('? as platform, ? as platform_order', [$p, array_search($p, self::PLATFORM_ORDER, true)]);
             $this->applySearch($q, $search, $nameAttrId);
+            $this->applySearch($q, $productSearch, $nameAttrId);
+            if ($noRows) {
+                $q->whereRaw('false');
+            }
+            if ($headerShop) {
+                $q->whereIn('products.id', ProductMatchStatus::matchedParentIdsQuery([$headerShop['id']]));
+            }
+            if (in_array($header['platform_category'] ?? null, [TableColumn::EMPTY, TableColumn::FILLED], true)) {
+                $this->applyMappingFilter($q, self::CATEGORY[$p][0], $header['platform_category'] === TableColumn::FILLED);
+            }
             if ($ids !== []) {
                 $q->whereIn('products.id', $ids);
             }
@@ -90,9 +134,9 @@ class MarketplaceProductMappingController extends Controller
             if ($shop) {
                 $q->whereIn('products.id', ProductMatchStatus::matchedParentIdsQuery([$shop['id']]));
             }
-            if ($matching !== 'all') {
+            foreach ($matchingFilters as $wanted) {
                 $shopIds = $shopIdsByPlatform->get($p, []) ?: [0];
-                $matching === 'matched'
+                $wanted === 'matched'
                     ? $q->whereIn('products.id', ProductMatchStatus::matchedParentIdsQuery($shopIds))
                     : $q->whereNotIn('products.id', ProductMatchStatus::matchedParentIdsQuery($shopIds));
             }
@@ -100,6 +144,8 @@ class MarketplaceProductMappingController extends Controller
         }
 
         $paginated = DB::query()->fromSub($union->toBase(), 'pm')
+            ->when($table->sort === 'product', fn ($q) => $q->orderByRaw('pm.sort_sku '.$table->dir.' nulls last'))
+            ->when($table->sort === 'platform', fn ($q) => $q->orderBy('pm.platform_order', $table->dir))
             ->orderByDesc('pm.id')
             ->orderBy('pm.platform_order')
             ->paginate($perPage)
@@ -188,6 +234,7 @@ class MarketplaceProductMappingController extends Controller
                 'matching' => $matching,
                 'per_page' => $perPage,
                 'ids' => $ids,
+                ...$table->props(),
             ],
         ]);
     }

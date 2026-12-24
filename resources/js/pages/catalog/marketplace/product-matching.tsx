@@ -1,9 +1,11 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { useFioriConfirm } from '@/components/fiori-message-box';
+import { type SmartTableColumnFilter } from '@/components/list-report/column-header-filter';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
 import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import { ProductAvatar } from '@/components/product-avatar';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
@@ -37,7 +39,7 @@ import {
     Tag,
     Title,
 } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { PlatformBadge } from './listing-sync-ui';
 import { Body, Caption, HStack, TONE_TEXT } from './marketplace-ui';
@@ -137,7 +139,7 @@ interface Paginated<T> {
     total: number;
 }
 
-interface Filters {
+interface Filters extends ServerTableFilters {
     /** '' = every platform */
     platform: Platform | '';
     /** null = every shop (of the platform) */
@@ -208,7 +210,6 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
     const canEditProducts = permissions.includes('products.edit_products');
     const canMatch = permissions.includes('products.edit_products');
 
-    const [search, setSearch] = useState(filters.search ?? '');
     const [busyId, setBusyId] = useState<number | null>(null);
     const [selected, setSelected] = useState<string[]>([]);
     const [bulkBusy, setBulkBusy] = useState(false);
@@ -216,7 +217,6 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
     const [detailTarget, setDetailTarget] = useState<ListingRow | null>(null);
     const [ignoreTarget, setIgnoreTarget] = useState<ListingRow | null>(null);
     const [ignoreReason, setIgnoreReason] = useState('');
-    const firstRender = useRef(true);
     const { confirm, confirmElement } = useFioriConfirm();
 
     const shopOptions = filters.platform ? shops.filter((s) => s.platform === filters.platform) : shops;
@@ -233,34 +233,33 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
         setSelected([]);
     }, [filters.platform, filters.shop_id, filters.tab, rows?.current_page]);
 
-    const visit = (overrides: Partial<Filters> & { page?: number }, options: { replace?: boolean } = {}) => {
-        const next = { ...filters, search, ...overrides };
-        router.get(
-            PAGE_URL,
-            {
-                platform: next.platform || undefined,
-                shop_id: next.shop_id ?? undefined,
-                tab: next.tab,
-                search: next.search || undefined,
-                active_only: next.active_only ? 1 : 0,
-                min_score: next.min_score || undefined,
-                per_page: next.per_page,
-                ids: next.ids && next.ids.length > 0 ? next.ids.join(',') : undefined,
-                page: overrides.page,
-            },
-            { preserveState: true, preserveScroll: true, replace: options.replace },
-        );
-    };
+    // search, the column header filters and sort; the FilterBar filters, tab, page size and picked ids ride along
+    const barParams = (next: Filters) => ({
+        platform: next.platform || undefined,
+        shop_id: next.shop_id ?? undefined,
+        tab: next.tab,
+        active_only: next.active_only ? 1 : 0,
+        min_score: next.min_score || undefined,
+        per_page: next.per_page,
+        ids: next.ids && next.ids.length > 0 ? next.ids.join(',') : undefined,
+    });
+    const table = useServerTable(PAGE_URL, filters, barParams(filters));
 
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
+    const visit = (overrides: Partial<Omit<Filters, keyof ServerTableFilters | 'search'>> & { page?: number }) => {
+        if (overrides.page && Object.keys(overrides).length === 1) {
+            table.goToPage(overrides.page);
             return;
         }
-        const timeout = setTimeout(() => visit({ search }, { replace: true }), 300);
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
+        const next = { ...filters, ...overrides };
+        // another tab has other columns: its header filters and sort start over
+        const tabChanged = next.tab !== filters.tab;
+        table.reload({ ...barParams(next), ...(tabChanged ? { f: undefined, sort: undefined, dir: undefined } : {}) });
+    };
+
+    const sortHeader = (field: string, filter: SmartTableColumnFilter['type'] | null = 'text', options?: SmartTableColumnFilter['options']) => ({
+        sort: table.sortFor(field),
+        filter: filter ? table.filterFor(field, filter, options) : undefined,
+    });
 
     const postAction = (row: ListingRow, action: string, data: Record<string, unknown> = {}, onSuccess?: () => void) => {
         setBusyId(row.id);
@@ -682,6 +681,7 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
         {
             key: 'platform',
             header: 'แพลตฟอร์ม',
+            filter: { ...table.filterFor('platform', 'option', platforms), presence: false },
             priority: 'medium',
             minWidth: 110,
             render: (row) => <PlatformBadge platform={row.platform} label={row.platform_label} />,
@@ -689,6 +689,11 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
         {
             key: 'shop',
             header: 'ร้าน',
+            ...sortHeader(
+                'shop',
+                'option',
+                shops.map((shop) => ({ value: String(shop.id), label: `${shop.name} (${shop.platform_label})` })),
+            ),
             priority: 'high',
             minWidth: 150,
             render: (row) => <Body>{row.shop_name ?? '—'}</Body>,
@@ -696,20 +701,59 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
         },
     ];
 
+    const listingColumn: SmartTableColumn<ListingRow> = {
+        key: 'listing',
+        header: 'Listing',
+        ...sortHeader('listing'),
+        priority: 'always',
+        minWidth: 280,
+        render: listingCell,
+        renderGrid: listingGridCell,
+    };
+
     const commonListingColumns: SmartTableColumn<ListingRow>[] = [
-        { key: 'status', header: 'สถานะ', priority: 'low', minWidth: 110, render: statusCell },
-        { key: 'price', header: 'ราคา', priority: 'low', align: 'right', minWidth: 90, render: (row) => <Body>{row.price ?? '—'}</Body> },
-        { key: 'quantity', header: 'คงเหลือ', priority: 'low', align: 'right', minWidth: 80, render: (row) => <Body>{row.quantity ?? '—'}</Body> },
+        { key: 'status', header: 'สถานะ', ...sortHeader('status'), priority: 'low', minWidth: 110, render: statusCell },
+        {
+            key: 'price',
+            header: 'ราคา',
+            ...sortHeader('price'),
+            priority: 'low',
+            align: 'right',
+            minWidth: 90,
+            render: (row) => <Body>{row.price ?? '—'}</Body>,
+        },
+        {
+            key: 'quantity',
+            header: 'คงเหลือ',
+            ...sortHeader('quantity'),
+            priority: 'low',
+            align: 'right',
+            minWidth: 80,
+            render: (row) => <Body>{row.quantity ?? '—'}</Body>,
+        },
         { key: 'open', header: '', popinText: 'รายละเอียด', priority: 'always', align: 'right', minWidth: 96, render: openCell },
     ];
 
     const matchedColumns: SmartTableColumn<ListingRow>[] = [
         ...shopColumns,
-        { key: 'listing', header: 'Listing', priority: 'always', minWidth: 280, render: listingCell, renderGrid: listingGridCell },
-        { key: 'product', header: 'สินค้าใน PIM', priority: 'high', minWidth: 220, render: linkedCell, renderGrid: linkedGridCell },
+        listingColumn,
+        {
+            key: 'product',
+            header: 'สินค้าใน PIM',
+            ...sortHeader('product'),
+            priority: 'high',
+            minWidth: 220,
+            render: linkedCell,
+            renderGrid: linkedGridCell,
+        },
         {
             key: 'match',
             header: 'วิธีจับคู่',
+            ...sortHeader(
+                'match',
+                'option',
+                Object.entries(MATCH_METHOD_LABEL).map(([value, label]) => ({ value, label })),
+            ),
             priority: 'medium',
             minWidth: 130,
             render: (row) => (
@@ -733,7 +777,7 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
 
     const unmatchedColumns: SmartTableColumn<ListingRow>[] = [
         ...shopColumns,
-        { key: 'listing', header: 'Listing', priority: 'always', minWidth: 280, render: listingCell, renderGrid: listingGridCell },
+        listingColumn,
         { key: 'suggestion', header: 'คำแนะนำ', priority: 'high', minWidth: 300, render: suggestionCell, renderGrid: suggestionGridCell },
         { key: 'actions', header: '', popinText: 'จัดการ', priority: 'high', minWidth: 240, render: unmatchedActions },
         ...commonListingColumns,
@@ -741,10 +785,11 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
 
     const ignoredColumns: SmartTableColumn<ListingRow>[] = [
         ...shopColumns,
-        { key: 'listing', header: 'Listing', priority: 'always', minWidth: 280, render: listingCell, renderGrid: listingGridCell },
+        listingColumn,
         {
             key: 'reason',
             header: 'เหตุผลที่ซ่อน',
+            ...sortHeader('reason'),
             priority: 'high',
             minWidth: 200,
             render: (row) => (
@@ -772,6 +817,7 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
         {
             key: 'sku',
             header: 'SKU (PIM)',
+            ...sortHeader('sku'),
             priority: 'always',
             minWidth: 160,
             render: (row) => productLink({ id: row.id, sku: row.sku, name: null }),
@@ -779,6 +825,7 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
         {
             key: 'name',
             header: 'ชื่อสินค้า',
+            ...sortHeader('name'),
             priority: 'high',
             minWidth: 260,
             render: (row) => <Body>{row.name ?? '—'}</Body>,
@@ -812,8 +859,8 @@ export default function ProductMatching({ shops, platforms, totals, filters, sum
                     shops.length > 0 && (
                         <SearchFilterBar
                             id="product-matching"
-                            search={search}
-                            onSearchChange={setSearch}
+                            search={table.search}
+                            onSearchChange={table.setSearch}
                             searchPlaceholder={filters.tab === 'not_listed' ? 'ค้นหา SKU หรือชื่อสินค้า...' : 'ค้นหา SKU, ชื่อ หรือ Item ID...'}
                             activeCount={
                                 (filters.platform ? 1 : 0) + (filters.shop_id ? 1 : 0) + (filters.active_only ? 1 : 0) + (filters.min_score ? 1 : 0)

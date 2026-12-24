@@ -3,14 +3,14 @@ import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import { Button } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { MasterListPage, MasterListToolbar, MasterPagination, masterStyles, RowActions, StrongText } from '../master-crud';
 
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn, type SmartTableColumnFilter } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import { ProductPicker, type ProductOption } from '@/components/product-picker';
 
 interface RawMaterialItem {
@@ -29,7 +29,7 @@ interface PaginatedData<T> {
 
 interface Props {
     products: PaginatedData<RawMaterialItem>;
-    filters: { search?: string };
+    filters: ServerTableFilters;
 }
 
 /**
@@ -53,28 +53,14 @@ export default function RawMaterialIndex({ products, filters }: Props) {
         { title: tNav('rawMaterials'), href: '#' },
     ];
 
-    const [search, setSearch] = useState(filters.search ?? '');
+    const table = useServerTable('/catalog/raw-materials', filters);
     const [removeId, setRemoveId] = useState<number | null>(null);
     const [removing, setRemoving] = useState(false);
     const [picked, setPicked] = useState<ProductOption[]>([]);
     const [adding, setAdding] = useState(false);
-    const firstRender = useRef(true);
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-        const timeout = setTimeout(() => {
-            router.get('/catalog/raw-materials', { search }, { preserveState: true, replace: true });
-        }, 300);
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
 
     const currentPage = products.current_page ?? 1;
     const lastPage = products.last_page ?? 1;
-    const goToPage = (page: number) => router.get('/catalog/raw-materials', { search, page }, { preserveState: true });
 
     const addPicked = () => {
         if (picked.length === 0) return;
@@ -90,16 +76,23 @@ export default function RawMaterialIndex({ products, filters }: Props) {
         );
     };
 
-    const columns: FioriResponsiveColumn<RawMaterialItem>[] = [
+    // the header menu: sort and filter, on the server over every row (TableQuery)
+    const sortHeader = (field: string, label: string, filter: SmartTableColumnFilter['type'] | null = 'text') => ({
+        header: label,
+        sort: table.sortFor(field),
+        filter: filter ? table.filterFor(field, filter) : undefined,
+    });
+
+    const columns: SmartTableColumn<RawMaterialItem>[] = [
         {
             key: 'sku',
-            header: 'SKU',
+            ...sortHeader('sku', 'SKU'),
             priority: 'always',
             render: (row) => <StrongText>{row.sku}</StrongText>,
         },
         {
             key: 'name',
-            header: t('rawMaterialNameColumn'),
+            ...sortHeader('name', t('rawMaterialNameColumn')),
             priority: 'always',
             render: (row) => <span className={masterStyles.secondary}>{row.name}</span>,
         },
@@ -121,7 +114,9 @@ export default function RawMaterialIndex({ products, filters }: Props) {
             <Head title={tNav('rawMaterials')} />
             <MasterListPage
                 title={tNav('rawMaterials')}
-                filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('rawMaterialSearchPlaceholder')} />}
+                filterBar={
+                    <MasterListToolbar search={table.search} onSearchChange={table.setSearch} searchPlaceholder={t('rawMaterialSearchPlaceholder')} />
+                }
             >
                 {canEdit && (
                     <FioriFormGroup title={t('rawMaterialAddTitle')} description={t('rawMaterialAddHelperText')} style={{ marginBottom: '0' }}>
@@ -153,7 +148,7 @@ export default function RawMaterialIndex({ products, filters }: Props) {
                             currentPage={currentPage}
                             lastPage={lastPage}
                             label={tGrid('pageOf', { lastPage })}
-                            onPageChange={goToPage}
+                            onPageChange={table.goToPage}
                         />
                     }
                 />

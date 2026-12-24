@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Catalog;
 use App\Http\Controllers\Controller;
 use App\Models\Vendor;
 use App\Services\CodeRenameGuard;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -48,9 +50,15 @@ abstract class VendorLookupController extends Controller
         $table = (new $model)->getTable();
         $search = trim((string) $request->input('search', ''));
 
-        $sortable = ['sort_order', 'code', 'name', 'is_active', 'vendors_count'];
-        $sort = in_array($request->input('sort'), $sortable, true) ? $request->input('sort') : 'sort_order';
-        $dir = strtolower((string) $request->input('dir')) === 'desc' ? 'desc' : 'asc';
+        // the column header filters and sort (TableQuery)
+        $columns = TableQuery::make($request, [
+            'code' => TableColumn::text(),
+            'name' => TableColumn::text(),
+            'description' => TableColumn::text(),
+            'vendors_count' => TableColumn::sortOnly(),
+            'sort_order' => TableColumn::sortOnly(),
+            'is_active' => TableColumn::boolean(),
+        ]);
 
         $perPage = (int) $request->input('per_page', 15);
         if (! in_array($perPage, [10, 15, 25, 50], true)) {
@@ -67,7 +75,7 @@ abstract class VendorLookupController extends Controller
                 ->where('code', 'ilike', "%{$search}%")
                 ->orWhere('name', 'ilike', "%{$search}%")
                 ->orWhere('description', 'ilike', "%{$search}%")))
-            ->orderBy($sort, $dir)
+            ->tap(fn ($q) => $columns->apply($q, fn ($q) => $q->orderBy('sort_order')))
             ->orderBy('code')
             ->paginate($perPage)
             ->withQueryString();
@@ -75,7 +83,7 @@ abstract class VendorLookupController extends Controller
         return Inertia::render('catalog/vendor-lookups/index', [
             'lookup' => $this->lookupProps(),
             'items' => $items,
-            'filters' => ['search' => $search, 'sort' => $sort, 'dir' => $dir],
+            'filters' => ['search' => $search, ...$columns->props()],
         ]);
     }
 

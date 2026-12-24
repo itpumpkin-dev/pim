@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\AttributeFamily;
 use App\Models\Category;
 use App\Services\ImportExport\SpreadsheetWriter;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -36,7 +38,8 @@ class ProductGroupFamilyController extends Controller
             $perPage = 15;
         }
 
-        $families = $this->listQuery($search, $categoryId, $subcategoryId)
+        $table = $this->tableQuery($request);
+        $families = $this->listQuery($search, $categoryId, $subcategoryId, $table)
             ->paginate($perPage)
             ->withQueryString();
 
@@ -55,6 +58,7 @@ class ProductGroupFamilyController extends Controller
                 'search' => $search,
                 'category' => $categoryId ?? '',
                 'subcategory' => $subcategoryId ?? '',
+                ...$table->props(),
             ],
         ]);
     }
@@ -79,6 +83,7 @@ class ProductGroupFamilyController extends Controller
             trim((string) $request->input('search', '')),
             $request->integer('category') ?: null,
             $request->integer('subcategory') ?: null,
+            $this->tableQuery($request),
         );
         $columns = ['category_name', 'subcategory_name', 'group_code', 'group_name', 'code', 'name', 'attributes_count', 'bound'];
         $headers = [__('Category'), __('Subcategory'), __('Product group code'), __('Product group'), __('Attribute family code'), __('Attribute family'), __('Attribute count'), __('Bound to its product group')];
@@ -101,10 +106,23 @@ class ProductGroupFamilyController extends Controller
             ->deleteFileAfterSend(true);
     }
 
-    /** the families made for a product group, with the list's search / filters, in the list's order */
-    private function listQuery(string $search, ?int $categoryId, ?int $subcategoryId): Builder
+    /** the list's column header filters and sort */
+    private function tableQuery(Request $request): TableQuery
     {
-        return AttributeFamily::query()
+        return TableQuery::make($request, [
+            'code' => TableColumn::text('attribute_families.code'),
+            'name' => TableColumn::text('attribute_families.name')->orTranslation(),
+            'group' => TableColumn::text(DB::raw("concat_ws(' ', grp.name, grp.code)"))->sortBy('grp.name'),
+            'bound' => TableColumn::boolean(DB::raw('exists (select 1 from category_attribute_family as caf'
+                .' where caf.family_id = attribute_families.id and caf.category_id = attribute_families.product_group_id)')),
+            'attributes_count' => TableColumn::sortOnly(DB::raw('(select count(distinct fa.attribute_id) from family_attributes as fa where fa.family_id = attribute_families.id)')),
+        ]);
+    }
+
+    /** the families made for a product group, with the list's search / filters, in the list's order */
+    private function listQuery(string $search, ?int $categoryId, ?int $subcategoryId, TableQuery $table): Builder
+    {
+        $query = AttributeFamily::query()
             ->select('attribute_families.*')
             ->join('categories as grp', 'grp.id', '=', 'attribute_families.product_group_id')
             ->leftJoin('categories as sub', 'sub.id', '=', 'grp.parent_id')
@@ -121,13 +139,17 @@ class ProductGroupFamilyController extends Controller
                     ->orWhere('grp.code', 'ilike', $like)
                     ->orWhere('grp.name', 'ilike', $like));
             })
-            ->with(['productGroup:id,code,name,parent_id', 'productGroup.parent:id,name,parent_id', 'productGroup.parent.parent:id,name'])
-            ->orderBy('root.code')
-            ->orderBy('sub.code')
-            ->orderBy('grp.code')
-            ->orderBy('attribute_families.code')
-            // a stable order for paging / chunking (codes may repeat across groups)
-            ->orderBy('attribute_families.id');
+            ->with(['productGroup:id,code,name,parent_id', 'productGroup.parent:id,name,parent_id', 'productGroup.parent.parent:id,name']);
+        $table->filter($query);
+        if (! $table->sort($query)) {
+            $query->orderBy('root.code')
+                ->orderBy('sub.code')
+                ->orderBy('grp.code')
+                ->orderBy('attribute_families.code');
+        }
+
+        // a stable order for paging / chunking (codes may repeat across groups)
+        return $query->orderBy('attribute_families.id');
     }
 
     /**

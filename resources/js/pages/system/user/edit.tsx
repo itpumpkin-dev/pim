@@ -1,6 +1,7 @@
 import { FioriField, FioriFormErrorSummary, FioriFormGroup, FioriMessageStrip, ui5ValueState, valueStateOf } from '@/components/fiori-form';
 import { useFioriConfirm } from '@/components/fiori-message-box';
 import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useClientTable } from '@/components/list-report/use-client-table';
 import { TimelinePanel } from '@/components/timeline-panel';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import AppLayout from '@/layouts/app-layout';
@@ -288,22 +289,32 @@ export default function UserEdit({
     // "granted via" (a wrapping list of source chips) reflows first since
     // it's the least compact/least essential of the three.
     type PermissionRow = (typeof permissionRows)[number];
+    // the column header sort and filters, over the rows the search keeps
+    const permissionTable = useClientTable(filteredPermissionRows, {
+        resource: { type: 'text', value: (row) => [row.resource, humanize(row.resource)] },
+        action: { type: 'text', value: (row) => [row.action, humanize(row.action)] },
+        grantedVia: { type: 'text', value: (row) => row.sources },
+    });
+    const permissionHeader = (key: string) => ({ sort: permissionTable.sortFor(key), filter: permissionTable.filterFor(key) });
     const permissionColumns: SmartTableColumn<PermissionRow>[] = [
         {
             key: 'resource',
             header: t('resource'),
+            ...permissionHeader('resource'),
             priority: 'always',
             render: (row: PermissionRow) => humanize(row.resource),
         },
         {
             key: 'action',
             header: t('action'),
+            ...permissionHeader('action'),
             priority: 'high',
             render: (row: PermissionRow) => humanize(row.action),
         },
         {
             key: 'grantedVia',
             header: t('grantedVia'),
+            ...permissionHeader('grantedVia'),
             priority: 'medium',
             render: (row: PermissionRow) => (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
@@ -394,11 +405,40 @@ export default function UserEdit({
         );
     };
 
+    // the column header sort and filters of the work grids table
+    const workGridTable = useClientTable(workGrids, {
+        name: { type: 'text' },
+        access: {
+            type: 'option',
+            options: (['manage', 'edit', 'view'] as const).map((access) => ({ value: access, label: t(`workGridAccess_${access}`) })),
+        },
+        source: {
+            type: 'option',
+            options: (['manage_all', 'creator', 'custom', 'role'] as const).map((source) => ({
+                value: source,
+                label: source === 'custom' ? t('workGridSource_custom', { names: '' }).replace(/[:\s]+$/, '') : t(`workGridSource_${source}`),
+            })),
+        },
+        fields: { type: 'text', value: (row) => row.fields_edit },
+        set_status: { type: 'boolean' },
+    });
+    const workGridHeader = (key: string, filter = true) => ({
+        sort: workGridTable.sortFor(key),
+        filter: filter ? workGridTable.filterFor(key) : undefined,
+    });
+
     const workGridColumns: SmartTableColumn<WorkGridSummary>[] = [
-        { key: 'name', header: t('workGridName'), priority: 'always', render: (row) => <Text style={{ fontWeight: 600 }}>{row.name}</Text> },
+        {
+            key: 'name',
+            header: t('workGridName'),
+            ...workGridHeader('name'),
+            priority: 'always',
+            render: (row) => <Text style={{ fontWeight: 600 }}>{row.name}</Text>,
+        },
         {
             key: 'access',
             header: t('workGridAccess'),
+            ...workGridHeader('access'),
             priority: 'high',
             render: (row) => (
                 <Tag design="Set2" hideStateIcon colorScheme={row.access === 'view' ? '10' : '8'}>
@@ -409,6 +449,7 @@ export default function UserEdit({
         {
             key: 'source',
             header: t('workGridSource'),
+            ...workGridHeader('source'),
             priority: 'medium',
             render: (row) => (
                 <Text>{row.source === 'custom' ? t('workGridSource_custom', { names: row.via.join(', ') }) : t(`workGridSource_${row.source}`)}</Text>
@@ -417,10 +458,17 @@ export default function UserEdit({
         {
             key: 'fields',
             header: t('workGridFields'),
+            ...workGridHeader('fields', false),
             priority: 'medium',
             render: (row) => <Text>{t('workGridFieldsValue', { view: row.fields_view, edit: row.fields_edit, total: row.fields_total })}</Text>,
         },
-        { key: 'set_status', header: t('workGridSetStatus'), priority: 'low', render: (row) => <Text>{row.set_status ? '✓' : '—'}</Text> },
+        {
+            key: 'set_status',
+            header: t('workGridSetStatus'),
+            ...workGridHeader('set_status'),
+            priority: 'low',
+            render: (row) => <Text>{row.set_status ? '✓' : '—'}</Text>,
+        },
     ];
 
     const saveAccess = () => {
@@ -846,9 +894,9 @@ export default function UserEdit({
                                 <SmartTable
                                     tableId="user-work-grids"
                                     title={t('workGridsVisible')}
-                                    count={workGrids.length}
+                                    count={workGridTable.rows.length}
                                     columns={workGridColumns}
-                                    rows={workGrids}
+                                    rows={workGridTable.rows}
                                     getRowKey={(row: WorkGridSummary) => row.id}
                                     emptyMessage={t('workGridsNone')}
                                     fill={false}
@@ -866,9 +914,9 @@ export default function UserEdit({
                             <SmartTable
                                 tableId="user-permissions"
                                 title={t('tabPermissions')}
-                                count={filteredPermissionRows.length}
+                                count={permissionTable.rows.length}
                                 columns={permissionColumns}
-                                rows={filteredPermissionRows}
+                                rows={permissionTable.rows}
                                 getRowKey={(row: PermissionRow) => `${row.resource}.${row.action}`}
                                 emptyMessage={t('noPermissionsAssigned')}
                                 fill={false}

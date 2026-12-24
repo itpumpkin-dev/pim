@@ -88,6 +88,7 @@ class AttributeGroupController extends Controller
                 'sort' => $request->input('sort', ''),
                 'dir' => $request->input('dir', ''),
                 'filters' => $originalFilters,
+                'f' => $grid->headerFilters($request),
             ],
         ]);
     }

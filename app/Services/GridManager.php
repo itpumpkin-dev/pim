@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -13,6 +15,9 @@ class GridManager
     protected string $name;
 
     protected array $config;
+
+    /** @var array<string, TableColumn|false> the caller's own header filters (withHeaderColumns()) */
+    protected array $headerOverrides = [];
 
     public function __construct(string $name)
     {
@@ -44,6 +49,70 @@ class GridManager
     public function getConfig(): array
     {
         return $this->config;
+    }
+
+    /**
+     * Header filters the YAML can't express: a column's own TableColumn (e.g. a computed one), or
+     * false for none.
+     *
+     * @param  array<string, TableColumn|false>  $columns
+     */
+    public function withHeaderColumns(array $columns): static
+    {
+        $this->headerOverrides = $columns + $this->headerOverrides;
+
+        return $this;
+    }
+
+    /**
+     * The column header filters (TableQuery, `f[key]=value`) of the YAML's columns: every sortable
+     * column — a real column of the table — by its type (string / number: contains, boolean,
+     * date / datetime: a date range, select: one value); `header_filter: false` turns one off,
+     * `header_filter: text|option|…` picks the widget, `translated: true` also matches the row's
+     * translations (label). The page builds the same filters from gridConfig (use-grid-query.ts).
+     *
+     * @return array<string, TableColumn>
+     */
+    public function headerColumns(): array
+    {
+        $modelClass = $this->config['source']['class'] ?? null;
+        $model = $modelClass ? new $modelClass : null;
+        $columns = [];
+        foreach ($this->config['columns'] as $key => $column) {
+            $type = $column['header_filter'] ?? null;
+            if ($type === false || (! $type && ! ($column['sortable'] ?? false))) {
+                continue;
+            }
+            $type ??= match ($column['type'] ?? 'string') {
+                'boolean' => 'boolean',
+                'date', 'datetime' => 'date',
+                'select' => 'option',
+                default => 'text',
+            };
+            $sql = $model ? $model->qualifyColumn($key) : $key;
+            $tableColumn = match ($type) {
+                'boolean' => TableColumn::boolean($sql),
+                'date' => TableColumn::date($sql),
+                'option' => TableColumn::option($sql),
+                default => TableColumn::text($sql),
+            };
+            $columns[$key] = ($column['translated'] ?? false) ? $tableColumn->orTranslation() : $tableColumn;
+        }
+        foreach ($this->headerOverrides as $key => $column) {
+            if ($column === false) {
+                unset($columns[$key]);
+            } else {
+                $columns[$key] = $column;
+            }
+        }
+
+        return $columns;
+    }
+
+    /** the requested header filters, for the page's `filters` prop (f) */
+    public function headerFilters(Request $request): array
+    {
+        return TableQuery::make($request, $this->headerColumns())->filters;
     }
 
     /**
@@ -127,6 +196,9 @@ class GridManager
         // normalizes both that case and null to [] without changing the
         // already-correct array case.
         self::applyFilters($query, $this->config['columns'], (array) $request->input('filters', []));
+
+        // the column header filters (f[key]=value)
+        TableQuery::make($request, $this->headerColumns())->filter($query);
 
         if ($extra) {
             $extra($query);

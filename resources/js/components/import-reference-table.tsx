@@ -2,6 +2,7 @@ import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
 import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useClientTable, type ClientTableColumn } from '@/components/list-report/use-client-table';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head } from '@inertiajs/react';
@@ -22,6 +23,7 @@ export function ImportReferenceTable<Row>({
     rows,
     columns,
     searchText,
+    headerFilters = {},
     getRowKey,
     filters,
     emptyMessage,
@@ -33,6 +35,8 @@ export function ImportReferenceTable<Row>({
     columns: (pageRows: Row[]) => SmartTableColumn<Row>[];
     /** the text a row is found by */
     searchText: (row: Row) => string;
+    /** the columns with a header sort and filter, by column key (the filter runs before the paging) */
+    headerFilters?: Record<string, ClientTableColumn<Row>>;
     getRowKey: (row: Row) => string | number;
     /** more filters, beside the search box */
     filters?: ReactNode;
@@ -59,9 +63,10 @@ export function ImportReferenceTable<Row>({
         // searchText is a plain mapping of the row, the same on every render
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [rows, search]);
-    const lastPage = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
+    const table = useClientTable(filtered, headerFilters, { onChange: () => setPage(1) });
+    const lastPage = Math.max(1, Math.ceil(table.rows.length / PER_PAGE));
     const current = Math.min(page, lastPage);
-    const pageRows = filtered.slice((current - 1) * PER_PAGE, current * PER_PAGE);
+    const pageRows = table.rows.slice((current - 1) * PER_PAGE, current * PER_PAGE);
 
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
@@ -84,8 +89,10 @@ export function ImportReferenceTable<Row>({
                 <SmartTable
                     tableId={tableId}
                     title={title}
-                    count={filtered.length}
-                    columns={columns(pageRows)}
+                    count={table.rows.length}
+                    columns={columns(pageRows).map((column) =>
+                        headerFilters[column.key] ? { ...column, sort: table.sortFor(column.key), filter: table.filterFor(column.key) } : column,
+                    )}
                     rows={pageRows}
                     getRowKey={getRowKey}
                     emptyMessage={emptyMessage}

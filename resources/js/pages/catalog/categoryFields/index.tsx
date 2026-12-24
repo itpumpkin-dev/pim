@@ -1,10 +1,10 @@
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { type FilterValue, type GridColumn } from '@/components/grid-filter-drawer';
 import { GridFilterBar } from '@/components/list-report/grid-filter-bar';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn, type SmartTableColumnFilter } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import { useLocale } from '@/hooks/use-locale';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
@@ -20,7 +20,7 @@ import '@ui5/webcomponents-icons/dist/slim-arrow-right.js';
 import '@ui5/webcomponents-icons/dist/sys-first-page.js';
 import '@ui5/webcomponents-icons/dist/sys-last-page.js';
 import { Button } from '@ui5/webcomponents-react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import styles from '../categories/category-pages.module.css';
@@ -46,7 +46,7 @@ interface PaginatedData<T> {
 
 interface Props {
     fields: PaginatedData<CategoryFieldItem>;
-    filters: { search?: string; filters?: Record<string, FilterValue> };
+    filters: ServerTableFilters & { filters?: Record<string, FilterValue> };
     filterColumns: Record<string, GridColumn>;
 }
 
@@ -69,42 +69,20 @@ export default function CategoryFieldIndex({ fields, filters, filterColumns }: P
     const canEdit = permissions.includes('category_fields.edit_category_fields');
     const canDelete = permissions.includes('category_fields.delete_category_fields');
 
-    const [search, setSearch] = useState(filters.search ?? '');
-    const [perPage, setPerPage] = useState<number>(fields.per_page ?? 15);
+    const perPage = fields.per_page ?? 15;
     const [deleteFieldId, setDeleteFieldId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [activeFilters, setActiveFilters] = useState<Record<string, FilterValue>>(filters.filters ?? {});
-    const firstRender = useRef(true);
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-
-        const timeout = setTimeout(() => {
-            router.get('/catalog/categoryFields', { search, per_page: perPage, filters: activeFilters }, { preserveState: true, replace: true });
-        }, 300);
-
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
+    const table = useServerTable('/catalog/categoryFields', filters, { filters: activeFilters, per_page: perPage });
 
     const currentPage = fields.current_page ?? 1;
     const lastPage = fields.last_page ?? 1;
 
-    const goToPage = (page: number) => {
-        router.get('/catalog/categoryFields', { search, page, per_page: perPage, filters: activeFilters }, { preserveState: true });
-    };
-
-    const handlePerPageChange = (value: number) => {
-        setPerPage(value);
-        router.get('/catalog/categoryFields', { search, page: 1, per_page: value, filters: activeFilters }, { preserveState: true });
-    };
+    const handlePerPageChange = (value: number) => table.reload({ per_page: value });
 
     const applyFilters = (next: Record<string, FilterValue>) => {
         setActiveFilters(next);
-        router.get('/catalog/categoryFields', { search, per_page: perPage, filters: next }, { preserveState: true });
+        table.reload({ filters: next });
     };
 
     const getFieldLabel = (item: CategoryFieldItem) => {
@@ -120,46 +98,53 @@ export default function CategoryFieldIndex({ fields, filters, filterColumns }: P
     // เป็นตัวบ่งบอกแถวและปุ่ม action ต้องโชว์ตลอดแม้จอมือถือ; Status เป็นสิ่งที่
     // ต้องสแกนดูรองลงมา ตามด้วย code/type ส่วน id/required/position จะถูกซ่อนก่อนเพื่อน
     // เพราะเป็นคอลัมน์ที่มีประโยชน์น้อยสุดตอนดูผ่านๆ
-    const columns: FioriResponsiveColumn<CategoryFieldItem>[] = [
+    // the header menu: sort and filter, on the server over every row (TableQuery)
+    const sortHeader = (field: string, label: string, filter: SmartTableColumnFilter['type'] | null = 'text', sortable = true) => ({
+        header: label,
+        sort: sortable ? table.sortFor(field) : undefined,
+        filter: filter ? table.filterFor(field, filter) : undefined,
+    });
+
+    const columns: SmartTableColumn<CategoryFieldItem>[] = [
         {
             key: 'id',
-            header: 'ID',
+            ...sortHeader('id', 'ID'),
             priority: 'low',
             render: (row) => row.id,
         },
         {
             key: 'code',
-            header: t('code'),
+            ...sortHeader('code', t('code')),
             priority: 'medium',
             render: (row) => row.code,
         },
         {
             key: 'label',
-            header: 'Label',
+            ...sortHeader('label', 'Label', 'text', false),
             priority: 'always',
             render: (row) => <span className={styles.strong}>{getFieldLabel(row)}</span>,
         },
         {
             key: 'type',
-            header: t('type'),
+            ...sortHeader('type', t('type')),
             priority: 'medium',
             render: (row) => <FioriStatus label={row.type} tone="information" />,
         },
         {
             key: 'required',
-            header: 'Required',
+            ...sortHeader('required', 'Required', 'boolean'),
             priority: 'low',
             render: (row) => <FioriStatus label={row.is_required ? 'Yes' : 'No'} tone={row.is_required ? 'information' : 'neutral'} />,
         },
         {
             key: 'status',
-            header: 'Status',
+            ...sortHeader('status', 'Status', 'boolean'),
             priority: 'high',
             render: (row) => <FioriStatus label={row.status ? 'Active' : 'Inactive'} tone={row.status ? 'success' : 'neutral'} />,
         },
         {
             key: 'position',
-            header: 'Position',
+            ...sortHeader('position', 'Position'),
             priority: 'low',
             render: (row) => row.position,
         },
@@ -197,7 +182,6 @@ export default function CategoryFieldIndex({ fields, filters, filterColumns }: P
             : []),
     ];
 
-
     return (
         <AppLayout breadcrumbs={breadcrumbs}>
             <Head title={tNav('categoryFields')} />
@@ -215,8 +199,8 @@ export default function CategoryFieldIndex({ fields, filters, filterColumns }: P
                         columns={filterColumns}
                         value={activeFilters}
                         onApply={applyFilters}
-                        search={search}
-                        onSearchChange={setSearch}
+                        search={table.search}
+                        onSearchChange={table.setSearch}
                         searchPlaceholder="Search fields..."
                         t={t}
                     />
@@ -234,7 +218,7 @@ export default function CategoryFieldIndex({ fields, filters, filterColumns }: P
                         <ListPager
                             currentPage={currentPage}
                             lastPage={lastPage}
-                            onPageChange={goToPage}
+                            onPageChange={table.goToPage}
                             perPage={perPage}
                             perPageOptions={PER_PAGE_OPTIONS}
                             onPerPageChange={handlePerPageChange}

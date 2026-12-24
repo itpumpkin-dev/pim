@@ -19,6 +19,8 @@ use App\Services\ImportExport\ImportExportRegistry;
 use App\Services\ImportExport\ProductImportTemplate;
 use App\Services\ImportExport\SampleTemplateBuilder;
 use App\Services\ImportExport\SpreadsheetWriter;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,9 +39,18 @@ class ImportConfigController extends Controller
     {
         $search = $request->input('search');
 
+        // the column header filters and sort (TableQuery); the file column shows the uploaded name
+        $table = TableQuery::make($request, [
+            'id' => TableColumn::text('id'),
+            'code' => TableColumn::text('code'),
+            'type' => TableColumn::option('type'),
+            'action' => TableColumn::option('action'),
+            'uploadedFile' => TableColumn::text(DB::raw("coalesce(source_file_name, regexp_replace(source_file_path, '^.*/', ''))")),
+        ]);
+
         $configs = ImportConfig::query()
             ->when($search, fn ($q, $search) => $q->where('code', 'ilike', "%{$search}%"))
-            ->orderBy('id', 'desc')
+            ->tap(fn ($q) => $table->apply($q, fn ($q) => $q->orderBy('id', 'desc')))
             ->paginate(15)
             ->withQueryString();
 
@@ -65,7 +76,8 @@ class ImportConfigController extends Controller
 
         return Inertia::render('import-export/imports/index', [
             'configs' => $configs,
-            'filters' => $request->only(['search']),
+            'types' => ImportExportRegistry::TYPES,
+            'filters' => [...$request->only(['search']), ...$table->props()],
         ]);
     }
 

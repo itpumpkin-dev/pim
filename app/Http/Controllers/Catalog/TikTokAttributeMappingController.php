@@ -23,6 +23,7 @@ use App\Services\Catalog\TikTokAttributeFamilyGenerator;
 use App\Services\Catalog\TikTokMappedAttributeCreator;
 use App\Services\Catalog\TikTokMappingTimelineBuilder;
 use App\Services\Marketplace\Listings\ProductMatchStatus;
+use App\Services\Marketplace\PlatformProductsTable;
 use App\Services\Marketplace\ResolvesProductAttributeValues;
 use App\Services\TikTok\TikTokAccountResolver;
 use App\Services\TikTok\TikTokClient;
@@ -645,6 +646,9 @@ class TikTokAttributeMappingController extends Controller
             ProductMatchStatus::applyMatchingFilter($query, 'tiktok', $request->user(), $matching === 'matched');
         }
 
+        // the column header filters and sort (PlatformProductsTable), newest first by default
+        $table = PlatformProductsTable::make($request, 'tiktok');
+        $table->apply($query);
         $paginated = $query->orderBy('id', 'desc')->paginate($perPage)->withQueryString();
 
         $pageProductIds = $paginated->getCollection()->pluck('id');
@@ -779,6 +783,7 @@ class TikTokAttributeMappingController extends Controller
                 'per_page' => $perPage,
                 'matching' => $matching,
                 'ids' => $ids,
+                ...$table->props(),
             ],
             'tiktokShops' => $tiktokShops,
         ]);

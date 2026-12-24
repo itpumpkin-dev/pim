@@ -6,6 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Attribute;
 use App\Models\Product;
 use App\Models\ProductValue;
+use App\Services\Catalog\ProductNameColumn;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -30,6 +33,12 @@ class RawMaterialController extends Controller
     {
         $search = trim((string) $request->input('search', ''));
 
+        // the column header filters and sort (TableQuery)
+        $table = TableQuery::make($request, [
+            'sku' => TableColumn::text('products.sku'),
+            'name' => ProductNameColumn::make('products.id'),
+        ]);
+
         $perPage = (int) $request->input('per_page', 15);
         if (! in_array($perPage, [10, 15, 25, 50], true)) {
             $perPage = 15;
@@ -49,7 +58,7 @@ class RawMaterialController extends Controller
                     }
                 });
             })
-            ->orderBy('sku')
+            ->tap(fn ($q) => $table->apply($q, fn ($q) => $q->orderBy('sku')))
             ->paginate($perPage)
             ->withQueryString();
 
@@ -63,7 +72,7 @@ class RawMaterialController extends Controller
 
         return Inertia::render('catalog/raw-materials/index', [
             'products' => $products,
-            'filters' => ['search' => $search],
+            'filters' => ['search' => $search, ...$table->props()],
         ]);
     }
 

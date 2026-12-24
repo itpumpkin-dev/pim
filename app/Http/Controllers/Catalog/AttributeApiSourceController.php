@@ -33,7 +33,7 @@ class AttributeApiSourceController extends Controller
         return Inertia::render('catalog/attributeApiSources/index', [
             'gridConfig' => $grid->getConfig(),
             'gridData' => $grid->getData($request),
-            'filters' => $request->only(['search', 'sort', 'dir']),
+            'filters' => [...$request->only(['search', 'sort', 'dir']), 'f' => $grid->headerFilters($request)],
         ]);
     }
 

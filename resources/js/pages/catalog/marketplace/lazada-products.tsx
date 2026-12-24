@@ -6,11 +6,11 @@ import {
 import { PimAttributePicker, type PimAttributeOption } from '@/components/catalog/pim-attribute-picker';
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { messageBox, useFioriConfirm } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 import { MarketplaceCategoryPicker } from '@/components/marketplace-category-picker';
 import { TimelinePanel } from '@/components/timeline-panel';
 import AppLayout from '@/layouts/app-layout';
@@ -191,7 +191,7 @@ interface PaginatedData<T> {
 interface Props {
     products: PaginatedData<ProductRow>;
     stats: { total: number; mapped: number; unmapped: number; matched: number; not_matched: number };
-    filters: { filter: ProductFilter; search: string; per_page: number; matching?: MatchingFilter; ids?: number[] };
+    filters: ServerTableFilters & { filter: ProductFilter; search: string; per_page: number; matching?: MatchingFilter; ids?: number[] };
     /** ทุกร้าน Lazada ในระบบ — ใช้เป็นตัวเลือกใน dialog "Push ที่เลือก" (bulk) ด้านล่างตาราง */
     lazadaShops: { id: number; name: string }[];
 }
@@ -273,7 +273,6 @@ export default function LazadaProductsMapping({ products, stats, filters }: Prop
     // ต้อง render ไว้ในต้นไม้ JSX ของหน้านี้ด้วย ไม่งั้น dialog จะไม่โผล่มาเลย
     const { confirm, confirmElement } = useFioriConfirm();
 
-    const [search, setSearch] = useState(filters.search ?? '');
     const [filter, setFilter] = useState<ProductFilter>(filters.filter ?? 'all');
     const [matching, setMatching] = useState<MatchingFilter>(filters.matching ?? 'all');
     // ?ids= — สินค้าที่เลือกมาจาก Marketplace Product Master: ทุกการโหลดตารางคงตัวกรองนี้ไว้จนกด "แสดงทั้งหมด"
@@ -284,7 +283,14 @@ export default function LazadaProductsMapping({ products, stats, filters }: Prop
     const showNavBusy = useFioriBusy(navigating, 150);
     const navEvents = { onStart: () => setNavigating(true), onFinish: () => setNavigating(false) };
     const [perPage, setPerPage] = useState<number>(products.per_page ?? 25);
-    const firstRender = useRef(true);
+    // search, the column header filters and sort (PlatformProductsTable on the server); the page's own filters ride along
+    const table = useServerTable(
+        '/catalog/marketplace/lazada/products',
+        filters,
+        { ids: idsParam, matching, filter, per_page: perPage },
+        { onBusy: setNavigating },
+    );
+    const { search, setSearch } = table;
 
     // Active product being viewed as an Object Page (null = list view)
     const [activeProduct, setActiveProduct] = useState<ProductRow | null>(null);
@@ -412,28 +418,11 @@ export default function LazadaProductsMapping({ products, stats, filters }: Prop
         ...(activeProduct ? [{ title: activeProduct.name, href: '#' }] : []),
     ];
 
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-
-        const timeout = setTimeout(() => {
-            router.get(
-                '/catalog/marketplace/lazada/products',
-                { search, ids: idsParam, matching, filter, per_page: perPage },
-                { preserveState: true, replace: true, ...navEvents },
-            );
-        }, 300);
-
-        return () => clearTimeout(timeout);
-    }, [search]);
-
     const applyFilter = (value: ProductFilter) => {
         setFilter(value);
         router.get(
             '/catalog/marketplace/lazada/products',
-            { search, ids: idsParam, matching, filter: value, per_page: perPage },
+            { ...table.params, search, ids: idsParam, matching, filter: value, per_page: perPage },
             { preserveState: true, ...navEvents },
         );
     };
@@ -442,7 +431,7 @@ export default function LazadaProductsMapping({ products, stats, filters }: Prop
         setMatching(value);
         router.get(
             '/catalog/marketplace/lazada/products',
-            { search, ids: idsParam, matching: value, filter, per_page: perPage },
+            { ...table.params, search, ids: idsParam, matching: value, filter, per_page: perPage },
             { preserveState: true, ...navEvents },
         );
     };
@@ -453,7 +442,7 @@ export default function LazadaProductsMapping({ products, stats, filters }: Prop
         setMatching(nextMatching);
         router.get(
             '/catalog/marketplace/lazada/products',
-            { search, ids: idsParam, matching: nextMatching, filter: nextFilter, per_page: perPage },
+            { ...table.params, search, ids: idsParam, matching: nextMatching, filter: nextFilter, per_page: perPage },
             { preserveState: true, ...navEvents },
         );
     };
@@ -462,7 +451,7 @@ export default function LazadaProductsMapping({ products, stats, filters }: Prop
         setPerPage(value);
         router.get(
             '/catalog/marketplace/lazada/products',
-            { search, ids: idsParam, matching, filter, per_page: value },
+            { ...table.params, search, ids: idsParam, matching, filter, per_page: value },
             { preserveState: true, ...navEvents },
         );
     };
@@ -470,7 +459,7 @@ export default function LazadaProductsMapping({ products, stats, filters }: Prop
     const goToPage = (page: number) => {
         router.get(
             '/catalog/marketplace/lazada/products',
-            { search, ids: idsParam, matching, filter, per_page: perPage, page },
+            { ...table.params, search, ids: idsParam, matching, filter, per_page: perPage, page },
             { preserveState: true, ...navEvents },
         );
     };
@@ -948,10 +937,12 @@ ${url}`),
     // จอแคบ = quick-view panel เต็มจอ (เดิม Drawer width xs:100%)
     const isNarrow = useMediaQuery('(max-width: 599px)');
 
-    const columns: FioriResponsiveColumn<ProductRow>[] = [
+    const columns: SmartTableColumn<ProductRow>[] = [
         {
             key: 'product',
             header: 'สินค้า',
+            sort: table.sortFor('product'),
+            filter: { ...table.filterFor('product', 'text'), presence: false },
             priority: 'always',
             minWidth: 260,
             render: (row) => (
@@ -980,6 +971,13 @@ ${url}`),
         {
             key: 'matching',
             header: 'Matching',
+            filter: {
+                ...table.filterFor('matching', 'option', [
+                    { value: 'matched', label: 'จับคู่แล้ว' },
+                    { value: 'unmatched', label: 'ยังไม่ได้จับคู่' },
+                ]),
+                presence: false,
+            },
             popinText: 'Matching',
             priority: 'high',
             align: 'center',
@@ -1002,6 +1000,7 @@ ${url}`),
         {
             key: 'lazada_category',
             header: 'Lazada Category',
+            filter: table.filterFor('lazada_category', 'presence'),
             priority: 'high',
             minWidth: 240,
             render: (row) =>
@@ -1789,7 +1788,7 @@ ${url}`),
                             onClick={() =>
                                 router.get(
                                     '/catalog/marketplace/lazada/products',
-                                    { search, matching, filter, per_page: perPage },
+                                    { ...table.params, search, matching, filter, per_page: perPage },
                                     { preserveState: true, ...navEvents },
                                 )
                             }

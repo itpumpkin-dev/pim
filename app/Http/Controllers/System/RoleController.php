@@ -50,7 +50,7 @@ class RoleController extends Controller
         return Inertia::render('system/role/index', [
             'gridConfig' => $grid->getConfig(),
             'gridData' => $gridData,
-            'filters' => $request->only(['search', 'sort', 'dir']),
+            'filters' => [...$request->only(['search', 'sort', 'dir']), 'f' => $grid->headerFilters($request)],
         ]);
     }
 

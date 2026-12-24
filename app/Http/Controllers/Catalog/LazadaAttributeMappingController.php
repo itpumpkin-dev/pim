@@ -25,6 +25,7 @@ use App\Services\Catalog\ProductNameLookup;
 use App\Services\Lazada\LazadaAccountResolver;
 use App\Services\Lazada\LazadaClient;
 use App\Services\Marketplace\Listings\ProductMatchStatus;
+use App\Services\Marketplace\PlatformProductsTable;
 use App\Services\Marketplace\ResolvesProductAttributeValues;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -200,6 +201,9 @@ class LazadaAttributeMappingController extends Controller
             ProductMatchStatus::applyMatchingFilter($query, 'lazada', $request->user(), $matching === 'matched');
         }
 
+        // the column header filters and sort (PlatformProductsTable), newest first by default
+        $table = PlatformProductsTable::make($request, 'lazada');
+        $table->apply($query);
         $paginated = $query->orderBy('id', 'desc')->paginate($perPage)->withQueryString();
 
         $pageProductIds = $paginated->getCollection()->pluck('id');
@@ -338,6 +342,7 @@ class LazadaAttributeMappingController extends Controller
                 'per_page' => $perPage,
                 'matching' => $matching,
                 'ids' => $ids,
+                ...$table->props(),
             ],
             'lazadaShops' => $lazadaShops,
         ]);

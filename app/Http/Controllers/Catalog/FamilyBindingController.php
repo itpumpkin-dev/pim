@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\AttributeFamily;
 use App\Models\Category;
 use App\Services\Catalog\ProductGroupFamilyBinder;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -44,7 +46,28 @@ class FamilyBindingController extends Controller
             $status = 'bound';
         }
 
-        // product groups under the category / subcategory / search filters, before the binding status
+        // the column header filters and sort (TableQuery)
+        $boundFamily = fn (string $match) => fn ($q, string $value) => $value === TableColumn::EMPTY || $value === TableColumn::FILLED
+            ? $q->{$value === TableColumn::EMPTY ? 'whereNotExists' : 'whereExists'}(fn ($e) => $e->from('category_attribute_family as cf')
+                ->whereColumn('cf.category_id', 'categories.id'))
+            : $q->whereExists(fn ($e) => $e->from('category_attribute_family as cf')
+                ->join('attribute_families as f', 'f.id', '=', 'cf.family_id')
+                ->whereColumn('cf.category_id', 'categories.id')
+                ->where(fn ($w) => $match === 'code'
+                    ? $w->where('f.code', 'ilike', '%'.TableQuery::escapeLike($value).'%')
+                    : $w->where('f.name', 'ilike', '%'.TableQuery::escapeLike($value).'%')
+                        ->orWhereExists(fn ($t) => $t->from('attribute_family_translations as ft')
+                            ->whereColumn('ft.attribute_family_id', 'f.id')
+                            ->where('ft.label', 'ilike', '%'.TableQuery::escapeLike($value).'%'))));
+        $table = TableQuery::make($request, [
+            'code' => TableColumn::text('categories.code'),
+            'group' => TableColumn::text('categories.name')->orTranslation(),
+            'families' => TableColumn::text()->filterUsing($boundFamily('name'))->sortBy(false),
+            'family_codes' => TableColumn::text()->filterUsing($boundFamily('code'))->sortBy(false),
+            'products_count' => TableColumn::sortOnly(),
+        ]);
+
+        // product groups under the category / subcategory / search / column filters, before the binding status
         $base = $this->productGroupQuery()
             ->when($categoryId, fn ($q, $id) => $q->where('root.id', $id))
             ->when($subcategoryId, fn ($q, $id) => $q->where('sub.id', $id))
@@ -65,6 +88,7 @@ class FamilyBindingController extends Controller
                                     ->where('aft.label', 'ilike', $like))));
                 });
             });
+        $table->filter($base);
 
         $hasBinding = fn ($q) => $q->from('category_attribute_family as caf')
             ->whereColumn('caf.category_id', 'categories.id')
@@ -85,9 +109,7 @@ class FamilyBindingController extends Controller
             ->when($status === 'all' && $familyId, fn ($q) => $q->whereExists($hasBinding))
             ->with(['parent:id,name,parent_id', 'parent.parent:id,name'])
             ->withCount('products')
-            ->orderBy('root.code')
-            ->orderBy('sub.code')
-            ->orderBy('categories.code')
+            ->tap(fn ($q) => $table->sort($q) || $q->orderBy('root.code')->orderBy('sub.code')->orderBy('categories.code'))
             ->paginate($perPage)
             ->withQueryString();
 
@@ -116,6 +138,7 @@ class FamilyBindingController extends Controller
                 'category' => $categoryId ?? '',
                 'subcategory' => $subcategoryId ?? '',
                 'family' => $familyId ?? '',
+                ...$table->props(),
             ],
         ]);
     }

@@ -3,12 +3,13 @@ import AppLayout from '@/layouts/app-layout';
 import { DEFAULT_MASTER_THUMBNAIL } from '@/lib/default-thumbnail';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
-import { SmartTable } from '@/components/list-report/smart-table';
+
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 
 import { CountTag, MasterListPage, MasterListToolbar, MasterPagination, RowActions, SecondaryText, StrongText } from '../master-crud';
 
@@ -42,7 +43,7 @@ interface Props {
     brands: PaginatedData<BrandItem>;
     parentOptions: ParentOption[];
     attributeId: number;
-    filters: { search?: string; sort?: string; dir?: string };
+    filters: ServerTableFilters & { platform?: string };
 }
 
 export default function BrandIndex({ brands, parentOptions, attributeId, filters }: Props) {
@@ -66,38 +67,12 @@ export default function BrandIndex({ brands, parentOptions, attributeId, filters
         { title: tNav('brands'), href: '/catalog/brands' },
     ];
 
-    const [search, setSearch] = useState(filters.search ?? '');
-    const [sortField, setSortField] = useState(filters.sort ?? '');
-    const [sortDir, setSortDir] = useState<'asc' | 'desc'>(filters.dir === 'desc' ? 'desc' : 'asc');
+    const table = useServerTable('/catalog/brands', filters, { platform: filters.platform });
     const [deleteBrandId, setDeleteBrandId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
-    const firstRender = useRef(true);
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-        const timeout = setTimeout(() => {
-            router.get('/catalog/brands', { search, sort: sortField, dir: sortDir }, { preserveState: true, replace: true });
-        }, 300);
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
 
     const currentPage = brands.current_page ?? 1;
     const lastPage = brands.last_page ?? 1;
-
-    const goToPage = (page: number) => {
-        router.get('/catalog/brands', { search, page, sort: sortField, dir: sortDir }, { preserveState: true });
-    };
-
-    const handleSort = (field: string) => {
-        const nextDir: 'asc' | 'desc' = sortField === field && sortDir === 'asc' ? 'desc' : 'asc';
-        setSortField(field);
-        setSortDir(nextDir);
-        router.get('/catalog/brands', { search, sort: field, dir: nextDir }, { preserveState: true });
-    };
 
     const goToProducts = (option: BrandItem) => {
         const url = `/catalog/products?attribute_filters[0][attribute_id]=${attributeId}&attribute_filters[0][value]=${encodeURIComponent(option.code)}`;
@@ -110,12 +85,14 @@ export default function BrandIndex({ brands, parentOptions, attributeId, filters
     // ตามด้วยแพลตฟอร์มที่ map ไว้กับคำอธิบาย ส่วน slug ที่มีประโยชน์น้อยสุดจะโดนซ่อนก่อน —
     // ส่วน thumbnail ที่เป็นแค่รูปประกอบไม่มีข้อมูลอะไรที่คุ้มจะเอาไปโชว์แบบ label/value เลย
     // ตัดออกจาก pop-in ไปเลย
-    const sortHeader = (field: string, label: string) => ({
+    // the header menu: sort and filter, on the server over every brand (BrandController::index)
+    const sortHeader = (field: string, label: string, filter = true) => ({
         header: label,
-        sort: { active: sortField === field, direction: sortDir, onSort: () => handleSort(field) },
+        sort: table.sortFor(field),
+        filter: filter ? table.filterFor(field, 'text') : undefined,
     });
 
-    const columns: FioriResponsiveColumn<BrandItem>[] = [
+    const columns: SmartTableColumn<BrandItem>[] = [
         {
             key: 'thumbnail',
             header: t('imageLabel'),
@@ -134,7 +111,7 @@ export default function BrandIndex({ brands, parentOptions, attributeId, filters
         },
         {
             key: 'name',
-            ...sortHeader('admin_label', t('name')),
+            ...sortHeader('name', t('name')),
             popinText: t('name'),
             priority: 'always',
             render: (row) => <StrongText>{row.admin_label || row.code}</StrongText>,
@@ -155,7 +132,7 @@ export default function BrandIndex({ brands, parentOptions, attributeId, filters
         },
         {
             key: 'products_count',
-            ...sortHeader('products_count', t('productsCount')),
+            ...sortHeader('products_count', t('productsCount'), false),
             popinText: t('productsCount'),
             priority: 'high',
             align: 'right',
@@ -187,7 +164,7 @@ export default function BrandIndex({ brands, parentOptions, attributeId, filters
                     intro={t('brandsIntro')}
                     addLabel={t('addNewBrand')}
                     onAdd={canEdit ? () => router.visit('/catalog/brands/create') : undefined}
-                    filterBar={<MasterListToolbar search={search} onSearchChange={setSearch} searchPlaceholder={t('searchBrands')} />}
+                    filterBar={<MasterListToolbar search={table.search} onSearchChange={table.setSearch} searchPlaceholder={t('searchBrands')} />}
                 >
                     <SmartTable
                         tableId="brands"
@@ -202,7 +179,7 @@ export default function BrandIndex({ brands, parentOptions, attributeId, filters
                                 currentPage={currentPage}
                                 lastPage={lastPage}
                                 label={tGrid('pageOf', { lastPage })}
-                                onPageChange={goToPage}
+                                onPageChange={table.goToPage}
                             />
                         }
                     />

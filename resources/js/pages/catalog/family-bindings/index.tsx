@@ -16,12 +16,12 @@ import {
     Select,
     Tag,
 } from '@ui5/webcomponents-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn, type SmartTableColumnFilter } from '@/components/list-report/smart-table';
+import { useServerTable, type ServerTableFilters } from '@/components/list-report/use-server-table';
 
 import { MasterListPage, MasterListToolbar, MasterPagination, masterStyles, RowActions, StrongText } from '../master-crud';
 
@@ -61,7 +61,7 @@ interface Props {
     categories: { id: number; name: string }[];
     subcategories: { id: number; name: string; parent_id: number }[];
     families: FamilyRef[];
-    filters: { status?: BindingStatus; search?: string; category?: number | ''; subcategory?: number | ''; family?: number | '' };
+    filters: ServerTableFilters & { status?: BindingStatus; category?: number | ''; subcategory?: number | ''; family?: number | '' };
 }
 
 const URL = '/catalog/family-bindings';
@@ -81,28 +81,14 @@ export default function FamilyBindingIndex({ bindings, statusCounts, categories,
     ];
 
     const [status, setStatus] = useState<BindingStatus>(isStatus(filters.status) ? filters.status : 'bound');
-    const [search, setSearch] = useState(filters.search ?? '');
     const [category, setCategory] = useState(filters.category ? String(filters.category) : '');
     const [subcategory, setSubcategory] = useState(filters.subcategory ? String(filters.subcategory) : '');
     const [family, setFamily] = useState(filters.family ? String(filters.family) : '');
     const [perPage, setPerPage] = useState<number>(bindings.per_page ?? 15);
     const [deleteRow, setDeleteRow] = useState<BindingRow | null>(null);
     const [deleting, setDeleting] = useState(false);
-    const firstRender = useRef(true);
-
-    type Query = { status: BindingStatus; search: string; category: string; subcategory: string; family: string; per_page: number; page?: number };
-    const current = (): Query => ({ status, search, category, subcategory, family, per_page: perPage });
-    const load = (next: Partial<Query>) => router.get(URL, { ...current(), ...next }, { preserveState: true, replace: true });
-
-    useEffect(() => {
-        if (firstRender.current) {
-            firstRender.current = false;
-            return;
-        }
-        const timeout = setTimeout(() => load({}), 300);
-        return () => clearTimeout(timeout);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [search]);
+    const table = useServerTable(URL, filters, { status, category, subcategory, family, per_page: perPage });
+    const search = table.search;
 
     const subcategoryOptions = useMemo(
         () => (category === '' ? subcategories : subcategories.filter((s) => String(s.parent_id) === category)),
@@ -121,13 +107,13 @@ export default function FamilyBindingIndex({ bindings, statusCounts, categories,
         setCategory(nextCategory);
         setSubcategory(nextSubcategory);
         setFamily(nextFamily);
-        load({ category: nextCategory, subcategory: nextSubcategory, family: nextFamily, page: 1 });
+        table.reload({ category: nextCategory, subcategory: nextSubcategory, family: nextFamily });
     };
 
     const chooseStatus = (next: BindingStatus) => {
         if (next === status) return;
         setStatus(next);
-        load({ status: next, page: 1 });
+        table.reload({ status: next });
     };
     // groups with nothing bound can't match a family
     const familyFilterApplies = status !== 'unbound';
@@ -137,8 +123,8 @@ export default function FamilyBindingIndex({ bindings, statusCounts, categories,
         setSubcategory('');
         setFamily('');
         // a search change reloads by itself (debounced) — avoid a second request
-        if (search) setSearch('');
-        else load({ category: '', subcategory: '', family: '', page: 1 });
+        if (search) table.setSearch('');
+        else table.reload({ category: '', subcategory: '', family: '' });
     };
 
     const confirmDelete = () => {
@@ -155,16 +141,23 @@ export default function FamilyBindingIndex({ bindings, statusCounts, categories,
 
     const familyLabel = (f: FamilyRef) => (f.name && f.name !== f.code ? `${f.name} (${f.code})` : f.code);
 
-    const columns: FioriResponsiveColumn<BindingRow>[] = [
+    // the header menu: sort and filter, on the server over every row (TableQuery)
+    const sortHeader = (field: string, label: string, filter: SmartTableColumnFilter['type'] | null = 'text', sortable = true) => ({
+        header: label,
+        sort: sortable ? table.sortFor(field) : undefined,
+        filter: filter ? table.filterFor(field, filter) : undefined,
+    });
+
+    const columns: SmartTableColumn<BindingRow>[] = [
         {
             key: 'code',
-            header: t('code'),
+            ...sortHeader('code', t('code')),
             priority: 'medium',
             render: (row) => <span className={masterStyles.secondary}>{row.code}</span>,
         },
         {
             key: 'group',
-            header: t('familyBindings.productGroup'),
+            ...sortHeader('group', t('familyBindings.productGroup')),
             priority: 'always',
             render: (row) => (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.125rem', padding: '0.25rem 0' }}>
@@ -179,7 +172,7 @@ export default function FamilyBindingIndex({ bindings, statusCounts, categories,
         },
         {
             key: 'families',
-            header: t('familyBindings.families'),
+            ...sortHeader('families', t('familyBindings.families'), 'text', false),
             priority: 'always',
             render: (row) => (
                 <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap', padding: '0.25rem 0' }}>
@@ -198,7 +191,7 @@ export default function FamilyBindingIndex({ bindings, statusCounts, categories,
         },
         {
             key: 'family_codes',
-            header: t('familyBindings.familyCodes'),
+            ...sortHeader('family_codes', t('familyBindings.familyCodes'), 'text', false),
             priority: 'medium',
             render: (row) =>
                 row.families.length === 0 ? (
@@ -213,7 +206,7 @@ export default function FamilyBindingIndex({ bindings, statusCounts, categories,
         },
         {
             key: 'products_count',
-            header: t('productsCount'),
+            ...sortHeader('products_count', t('productsCount'), null),
             priority: 'low',
             align: 'right',
             render: (row) =>
@@ -276,7 +269,7 @@ export default function FamilyBindingIndex({ bindings, statusCounts, categories,
                 filterBar={
                     <MasterListToolbar
                         search={search}
-                        onSearchChange={setSearch}
+                        onSearchChange={table.setSearch}
                         searchPlaceholder={t('familyBindings.search')}
                         activeCount={(category ? 1 : 0) + (subcategory ? 1 : 0) + (family && familyFilterApplies ? 1 : 0)}
                         onClear={clearAll}
@@ -378,7 +371,7 @@ export default function FamilyBindingIndex({ bindings, statusCounts, categories,
                             currentPage={bindings.current_page ?? 1}
                             lastPage={bindings.last_page ?? 1}
                             label={tGrid('pageOf', { lastPage: bindings.last_page ?? 1 })}
-                            onPageChange={(page) => load({ page })}
+                            onPageChange={table.goToPage}
                         >
                             <Select
                                 style={{ width: '5rem' }}
@@ -387,7 +380,7 @@ export default function FamilyBindingIndex({ bindings, statusCounts, categories,
                                 onChange={(e) => {
                                     const value = Number(e.detail.selectedOption.value);
                                     setPerPage(value);
-                                    load({ page: 1, per_page: value });
+                                    table.reload({ per_page: value });
                                 }}
                             >
                                 {[10, 15, 25, 50].map((n) => (

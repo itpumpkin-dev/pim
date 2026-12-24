@@ -23,7 +23,7 @@ class TranslationProviderController extends Controller
         return Inertia::render('system/translationProvider/index', [
             'gridConfig' => $grid->getConfig(),
             'gridData' => $grid->getData($request),
-            'filters' => $request->only(['search', 'sort', 'dir']),
+            'filters' => [...$request->only(['search', 'sort', 'dir']), 'f' => $grid->headerFilters($request)],
         ]);
     }
 

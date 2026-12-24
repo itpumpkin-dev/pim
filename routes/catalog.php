@@ -67,6 +67,8 @@ Route::middleware(['auth'])->prefix('catalog')->name('catalog.')->group(function
     // products.list_products — ดู migration split_marketplace_and_management_permissions
     Route::get('management', fn () => Inertia::render('catalog/management/index'))->name('management')->middleware('permission:management,view_management');
     Route::get('products', [ProductController::class, 'index'])->name('products.index')->middleware('permission:products,list_products,work_grids,view_products');
+    // a select attribute column's header filter options (products list)
+    Route::get('products/filter-options/{attribute}', [ProductController::class, 'filterOptions'])->name('products.filterOptions')->middleware('permission:products,list_products,work_grids,view_products');
     Route::get('products/summary', [ProductController::class, 'summary'])->name('products.summary')->middleware('permission:products,list_products,work_grids,view_products');
     Route::get('products/search', [ProductController::class, 'search'])->name('products.search')->middleware('permission:products,list_products,work_grids,view_products');
     Route::get('products/check-sku', [ProductController::class, 'checkSku'])->name('products.checkSku')->middleware('permission:products,create_products,work_grids,create_products');

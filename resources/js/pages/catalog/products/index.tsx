@@ -10,7 +10,7 @@ import { ClickableThumbnail, ImagePreviewProvider } from '@/components/image-pre
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
-import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn, type SmartTableColumnFilter } from '@/components/list-report/smart-table';
 import { ManageColumnsDialog, type ManageColumnOption } from '@/components/manage-columns-dialog';
 import { ProductFilterDrawer, type AttributeFilterRow, type ProductFamilyOption, type ProductFilters } from '@/components/product-filter-drawer';
 import { allLeafIds, ProductGroupMultiPicker } from '@/components/product-group-multi-picker';
@@ -114,6 +114,8 @@ interface Props {
         attribute_filters?: AttributeFilterRow[];
         category_id?: string | number;
         category_name?: string;
+        /** the column header filters that apply (f[key]=value; PHP sends [] when none) */
+        f?: Record<string, string> | unknown[];
     };
     attributes: AttributeMeta[];
     families: ProductFamilyOption[];
@@ -545,8 +547,13 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
     // และโชว์ busy state ของตารางระหว่างรอ — visit ที่ถูก visit ใหม่ขัดจังหวะ (พิมพ์ค้นหาต่อเนื่อง) ไม่ปิด
     // loading เพราะตัวใหม่ยังวิ่งอยู่
     const [gridLoading, setGridLoading] = useState(false);
+    // the column header filters (f[key]): kept on every reload unless the call sets them
+    const columnFilters: Record<string, string> = filters.f && !Array.isArray(filters.f) ? filters.f : {};
     const reloadGrid = (params: Record<string, unknown>, options: { replace?: boolean } = {}) => {
-        router.get('/catalog/products', params as Parameters<typeof router.get>[1], {
+        // the rows per page the pager shows, unless the call sets them
+        const withPerPage = 'per_page' in params ? params : { ...params, per_page: perPage };
+        const withFilters = 'f' in withPerPage ? withPerPage : { ...withPerPage, f: Object.keys(columnFilters).length ? columnFilters : undefined };
+        router.get('/catalog/products', withFilters as Parameters<typeof router.get>[1], {
             preserveState: true,
             replace: options.replace,
             only: ['gridData', 'filters'],
@@ -624,10 +631,14 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
     // เข้าคิว (BuildImportSampleDataJob) — dialog "กำลังสร้างไฟล์" (file-export-dialog) poll
     // สถานะแล้วดาวน์โหลดให้เองเมื่อเสร็จ; ถ้าปิด dialog ไปก่อน กระดิ่งยังแจ้งลิงก์ดาวน์โหลดเหมือนเดิม
     const allExportGroupsSelected = exportTree.length > 0 && exportGroupIds.length === allLeafIds(exportTree).length;
-    // a search / filter / category narrows the list: with nothing ticked, Export takes what the list
+    // a search / filter / category / column header filter narrows the list: with nothing ticked, Export takes what the list
     // shows (every page), not every product group
     const listFiltered =
-        search.trim() !== '' || Object.keys(cleanProductFilters(activeFilters)).length > 0 || activeAttributeFilters.length > 0 || !!categoryId;
+        search.trim() !== '' ||
+        Object.keys(cleanProductFilters(activeFilters)).length > 0 ||
+        activeAttributeFilters.length > 0 ||
+        !!categoryId ||
+        Object.keys(columnFilters).length > 0;
     const filterExport = allMatching || (selectedIds.length === 0 && listFiltered);
     // what the ticked rows ask to export: every product the list shows ("select all matching", or a
     // filtered list with nothing ticked), the ticked ones, or nothing chosen (= by product group, as before)
@@ -638,6 +649,7 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
               filters: activeFilters,
               attribute_filters: activeAttributeFilters,
               category_id: categoryId || null,
+              f: columnFilters,
           }
         : selectedIds.length > 0
           ? { scope: 'products', products: selectedIds }
@@ -730,7 +742,102 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
         setCategoryId('');
         // a search change reloads by itself (debounced) with the cleared filters
         if (search) setSearch('');
-        else reloadGrid({ sort: sortField, dir: sortDir, filters: {}, attribute_filters: [], category_id: '' });
+        else reloadGrid({ sort: sortField, dir: sortDir, filters: {}, attribute_filters: [], category_id: '', f: undefined });
+    };
+
+    // a select attribute column's header filter options: fetched as its filter opens, once per column
+    const attributeOptions = useRef(new Map<number, Promise<{ value: string; label: string }[]>>());
+    const loadAttributeOptions = (attributeId: number) => {
+        let options = attributeOptions.current.get(attributeId);
+        if (!options) {
+            options = fetch(`/catalog/products/filter-options/${attributeId}`, { headers: { Accept: 'application/json' } }).then((res) =>
+                res.ok ? res.json() : Promise.reject(new Error(String(res.status))),
+            );
+            // a failed fetch is tried again next time
+            options.catch(() => attributeOptions.current.delete(attributeId));
+            attributeOptions.current.set(attributeId, options);
+        }
+        return options;
+    };
+    const attributeById = new Map(attributes.map((a) => [a.id, a]));
+    // the header filter of a column: the server field (f[field]) and its widget — ProductController::index()
+    const headerFilterSpec = (
+        key: string,
+    ): {
+        field: string;
+        type: SmartTableColumnFilter['type'];
+        options?: SmartTableColumnFilter['options'];
+        loadOptions?: SmartTableColumnFilter['loadOptions'];
+    } | null => {
+        switch (key) {
+            case 'sku':
+            case 'name':
+            case 'parent':
+                return { field: key, type: 'text' };
+            case 'status':
+                return { field: 'enabled', type: 'boolean' };
+            case 'product_status':
+                return {
+                    field: 'status',
+                    type: 'option',
+                    options: PRODUCT_STATUSES.map((s) => ({ value: s, label: t(PRODUCT_STATUS_LABEL_KEYS[s]) })),
+                };
+            case 'type':
+                return {
+                    field: 'type',
+                    type: 'option',
+                    options: [
+                        { value: 'simple', label: t('simple') },
+                        { value: 'configurable', label: t('configurable') },
+                    ],
+                };
+            case 'family':
+                return { field: 'family', type: 'option', options: families.map((f) => ({ value: String(f.id), label: f.name || f.code })) };
+            case 'created_at':
+            case 'updated_at':
+                return { field: key, type: 'date' };
+        }
+        const attribute = key.startsWith('attr_') ? attributeById.get(Number(key.slice(5))) : undefined;
+        if (!attribute) return null;
+        switch (attribute.type) {
+            case 'select':
+            case 'multiselect':
+                return { field: key, type: 'option', loadOptions: () => loadAttributeOptions(attribute.id) };
+            case 'boolean':
+                return { field: key, type: 'boolean' };
+            case 'image':
+            case 'file':
+            case 'gallery':
+            case 'video':
+                return { field: key, type: 'presence' };
+            default:
+                return { field: key, type: 'text' };
+        }
+    };
+    const headerFilterFor = (key: string): SmartTableColumnFilter | undefined => {
+        const spec = headerFilterSpec(key);
+        if (!spec) return undefined;
+        return {
+            type: spec.type,
+            value: columnFilters[spec.field] ?? null,
+            options: spec.options,
+            loadOptions: spec.loadOptions,
+            onChange: (value) => {
+                if ((value ?? null) === (columnFilters[spec.field] ?? null)) return;
+                const next = { ...columnFilters };
+                if (value) next[spec.field] = value;
+                else delete next[spec.field];
+                reloadGrid({
+                    search,
+                    sort: sortField,
+                    dir: sortDir,
+                    filters: activeFilters,
+                    attribute_filters: activeAttributeFilters,
+                    category_id: categoryId,
+                    f: Object.keys(next).length ? next : undefined,
+                });
+            },
+        };
     };
 
     // the column chooser is ManageColumnsDialog (searchable — there are many attribute columns),
@@ -745,6 +852,7 @@ export default function ProductIndex({ gridConfig, gridData, filters, attributes
                     !col.headerRender && sortKey
                         ? { active: sortField === sortKey, direction: sortDir, onSort: () => handleSort(sortKey) }
                         : undefined,
+                filter: col.headerRender ? undefined : headerFilterFor(col.key),
                 popinText: col.label,
                 settingsLabel: col.label,
                 required: true,

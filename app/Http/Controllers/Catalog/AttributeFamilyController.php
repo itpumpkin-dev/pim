@@ -19,6 +19,8 @@ use App\Services\CodeGenerator;
 use App\Services\CodeRenameGuard;
 use App\Services\GridManager;
 use App\Services\ImportExport\BasicImportFamily;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -112,6 +114,7 @@ class AttributeFamilyController extends Controller
                 'sort' => $request->input('sort', ''),
                 'dir' => $request->input('dir', ''),
                 'filters' => $originalFilters,
+                'f' => $grid->headerFilters($request),
             ],
             // ตัวเลือก "เริ่มจากเทมเพลต" ของไดอะล็อก "สร้างตามกลุ่มสินค้า" —
             // เหมือน otherFamilies ของ create()/edit() ทุกประการ
@@ -603,6 +606,29 @@ class AttributeFamilyController extends Controller
             $perPage = 15;
         }
 
+        // the column header filters and sort (f / sort / dir)
+        $table = TableQuery::make($request, [
+            'id' => TableColumn::text('af.id'),
+            'code' => TableColumn::text('af.code'),
+            'name' => TableColumn::text('af.name')->filterUsing(function ($query, string $value) {
+                if (in_array($value, [TableColumn::EMPTY, TableColumn::FILLED], true)) {
+                    $blank = "(af.name is null or btrim(af.name) = '')";
+                    $query->whereRaw($value === TableColumn::EMPTY ? $blank : "not {$blank}");
+
+                    return;
+                }
+                $like = '%'.TableQuery::escapeLike($value).'%';
+                $query->where(fn ($q) => $q->where('af.name', 'ilike', $like)
+                    ->orWhereExists(fn ($eq) => $eq->from('attribute_family_translations as aft')
+                        ->whereColumn('aft.attribute_family_id', 'af.id')
+                        ->where('aft.label', 'ilike', $like)));
+            }),
+            // the product group, found also by its category / subcategory name
+            'group' => TableColumn::text(DB::raw("concat_ws(' ', categories.name, categories.code, sub.name, root.name)"))
+                ->orTranslation()
+                ->sortBy('categories.name'),
+        ]);
+
         $rows = Category::query()
             ->without('translations')
             ->select([
@@ -628,10 +654,12 @@ class AttributeFamilyController extends Controller
                         ->orWhereHas('translations', fn ($tq) => $tq->where('label', 'ilike', "%{$search}%"));
                 });
             })
-            ->orderBy('af.name')
-            ->orderBy('root.name')
-            ->orderBy('sub.name')
-            ->orderBy('categories.name')
+            ->tap(fn ($q) => $table->apply($q, fn ($q) => $q
+                ->orderBy('af.name')
+                ->orderBy('root.name')
+                ->orderBy('sub.name')
+                ->orderBy('categories.name')))
+            ->orderBy('categories.id')
             ->paginate($perPage)
             ->withQueryString();
 

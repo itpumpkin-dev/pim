@@ -1,7 +1,7 @@
 import { FioriField, FioriFormGroup, FioriMessageStrip } from '@/components/fiori-form';
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useClientTable } from '@/components/list-report/use-client-table';
 import { TwoLineListItem } from '@/components/two-line-list-item';
 import { masterSourceUrl } from '@/lib/master-source';
 import { router } from '@inertiajs/react';
@@ -126,10 +126,31 @@ export function MasterBindingsTab({ canEdit }: { canEdit: boolean }) {
         send('put', `/catalog/attributes/${attributeId}/master-binding`, { master_source: editor.source }, () => setEditor(null));
     };
 
-    const columns: FioriResponsiveColumn<BindingRow>[] = [
+    // the column header sort and filters, over the rows the search keeps
+    const table = useClientTable(rows, {
+        master: { type: 'option', value: (row) => row.master_source },
+        attribute: { type: 'text', value: (row) => [row.name, row.code] },
+        type: {
+            type: 'option',
+            options: [
+                { value: 'select', label: m('typeSelect') },
+                { value: 'multiselect', label: m('typeMultiselect') },
+            ],
+        },
+        options: { type: 'text', value: (row) => row.options_count },
+        families: { type: 'text', value: (row) => (row.families ?? []).flatMap((f) => [f.code, f.name]) },
+    });
+    const masterOptions = [...new Set(rows.map((row) => row.master_source).filter((source): source is string => !!source))].map((source) => ({
+        value: source,
+        label: sourceLabel(source),
+    }));
+
+    const columns: SmartTableColumn<BindingRow>[] = [
         {
             key: 'master',
             header: m('master'),
+            sort: table.sortFor('master'),
+            filter: table.filterFor('master', masterOptions),
             priority: 'always',
             render: (row) => (
                 <Tag design="Information" hideStateIcon>
@@ -140,18 +161,23 @@ export function MasterBindingsTab({ canEdit }: { canEdit: boolean }) {
         {
             key: 'attribute',
             header: m('attribute'),
+            sort: table.sortFor('attribute'),
+            filter: table.filterFor('attribute'),
             priority: 'always',
             render: (row) => <TwoLineListItem title={row.name} description={row.code} />,
         },
         {
             key: 'type',
             header: m('type'),
+            sort: table.sortFor('type'),
+            filter: table.filterFor('type'),
             priority: 'medium',
             render: (row) => <Text>{row.type === 'multiselect' ? m('typeMultiselect') : m('typeSelect')}</Text>,
         },
         {
             key: 'options',
             header: m('optionsCount'),
+            sort: table.sortFor('options'),
             priority: 'medium',
             align: 'right',
             render: (row) => <Text>{row.options_count.toLocaleString()}</Text>,
@@ -159,6 +185,7 @@ export function MasterBindingsTab({ canEdit }: { canEdit: boolean }) {
         {
             key: 'families',
             header: m('families'),
+            filter: table.filterFor('families'),
             priority: 'medium',
             align: 'right',
             render: (row) => {
@@ -248,7 +275,7 @@ export function MasterBindingsTab({ canEdit }: { canEdit: boolean }) {
                     title={m('title')}
                     count={rows.length}
                     columns={columns}
-                    rows={rows}
+                    rows={table.rows}
                     getRowKey={(row) => row.id}
                     loading={loading}
                     onRowClick={(row) => router.visit(`/catalog/attributes/${row.id}/edit`)}

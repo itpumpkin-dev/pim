@@ -10,9 +10,13 @@ use App\Models\Product;
 use App\Models\ProductBom;
 use App\Models\ProductBomComponent;
 use App\Models\ProductValue;
+use App\Services\Catalog\ProductNameColumn;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -57,6 +61,13 @@ class BomController extends Controller
     {
         $search = trim((string) $request->input('search', ''));
 
+        // the column header filters and sort (TableQuery)
+        $table = TableQuery::make($request, [
+            'sku' => TableColumn::text(DB::raw('(select p.sku from products as p where p.id = product_boms.product_id)')),
+            'name' => ProductNameColumn::make('product_boms.product_id'),
+            'components_count' => TableColumn::sortOnly(),
+        ]);
+
         $perPage = (int) $request->input('per_page', 15);
         if (! in_array($perPage, [10, 15, 25, 50], true)) {
             $perPage = 15;
@@ -77,7 +88,7 @@ class BomController extends Controller
                     }
                 });
             })
-            ->orderByDesc('id')
+            ->tap(fn ($q) => $table->apply($q, fn ($q) => $q->orderByDesc('id')))
             ->paginate($perPage)
             ->withQueryString();
 
@@ -93,7 +104,7 @@ class BomController extends Controller
 
         return Inertia::render('catalog/bom/index', [
             'boms' => $boms,
-            'filters' => ['search' => $search],
+            'filters' => ['search' => $search, ...$table->props()],
         ]);
     }
 

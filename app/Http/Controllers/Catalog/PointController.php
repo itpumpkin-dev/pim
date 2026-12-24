@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Attribute;
 use App\Models\AuditLog;
 use App\Models\Point;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -29,9 +31,14 @@ class PointController extends Controller
     {
         $search = trim((string) $request->input('search', ''));
 
-        $sortable = ['point_type', 'point_ratio'];
-        $sort = in_array($request->input('sort'), $sortable, true) ? $request->input('sort') : 'point_type';
-        $dir = strtolower((string) $request->input('dir')) === 'desc' ? 'desc' : 'asc';
+        // the column header filters and sort (TableQuery)
+        $table = TableQuery::make($request, [
+            'point_type' => TableColumn::text(),
+            'point_ratio' => TableColumn::text(),
+            'period' => TableColumn::period('start_date', 'end_date'),
+            'is_active' => TableColumn::boolean(),
+            'remark' => TableColumn::text(),
+        ]);
 
         $perPage = (int) $request->input('per_page', 15);
         if (! in_array($perPage, [10, 15, 25, 50], true)) {
@@ -40,7 +47,7 @@ class PointController extends Controller
 
         $points = Point::query()
             ->when($search !== '', fn ($q) => $q->where('point_type', 'ilike', "%{$search}%"))
-            ->orderBy($sort, $dir)
+            ->tap(fn ($q) => $table->apply($q, fn ($q) => $q->orderBy('point_type')))
             ->paginate($perPage)
             ->withQueryString();
 
@@ -48,8 +55,7 @@ class PointController extends Controller
             'points' => $points,
             'filters' => [
                 'search' => $search,
-                'sort' => $sort,
-                'dir' => $dir,
+                ...$table->props(),
             ],
         ]);
     }

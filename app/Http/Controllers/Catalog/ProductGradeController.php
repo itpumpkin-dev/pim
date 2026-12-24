@@ -9,6 +9,8 @@ use App\Models\AuditLog;
 use App\Models\Locale;
 use App\Models\ProductGrade;
 use App\Models\ProductGradeTranslation;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use App\Support\TranslationTracking;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -49,9 +51,14 @@ class ProductGradeController extends Controller
     {
         $search = trim((string) $request->input('search', ''));
 
-        $sortable = ['code', 'name', 'is_active'];
-        $sort = in_array($request->input('sort'), $sortable, true) ? $request->input('sort') : 'code';
-        $dir = strtolower((string) $request->input('dir')) === 'desc' ? 'desc' : 'asc';
+        // the column header filters and sort (TableQuery)
+        $table = TableQuery::make($request, [
+            'code' => TableColumn::text(),
+            'name' => TableColumn::text()->orTranslation(),
+            'description' => TableColumn::text(),
+            'period' => TableColumn::period('start_date', 'end_date'),
+            'is_active' => TableColumn::boolean(),
+        ]);
 
         $perPage = (int) $request->input('per_page', 15);
         if (! in_array($perPage, [10, 15, 25, 50], true)) {
@@ -60,11 +67,11 @@ class ProductGradeController extends Controller
 
         $productGrades = ProductGrade::query()
             ->when($search !== '', function ($q) use ($search) {
-                $q->where('code', 'ilike', "%{$search}%")
+                $q->where(fn ($w) => $w->where('code', 'ilike', "%{$search}%")
                     ->orWhere('name', 'ilike', "%{$search}%")
-                    ->orWhere('description', 'ilike', "%{$search}%");
+                    ->orWhere('description', 'ilike', "%{$search}%"));
             })
-            ->orderBy($sort, $dir)
+            ->tap(fn ($q) => $table->apply($q, fn ($q) => $q->orderBy('code')))
             ->paginate($perPage)
             ->withQueryString();
 
@@ -85,8 +92,7 @@ class ProductGradeController extends Controller
             'productGrades' => $productGrades,
             'filters' => [
                 'search' => $search,
-                'sort' => $sort,
-                'dir' => $dir,
+                ...$table->props(),
             ],
         ]);
     }

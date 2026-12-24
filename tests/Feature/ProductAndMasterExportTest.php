@@ -181,6 +181,19 @@ test('products export of "all matching the filter" resolves the list\'s rows now
     expect($deleted->id)->not->toBe($match->id);
 });
 
+test('products export of "all matching the filter" also takes the column header filters', function () {
+    Queue::fake();
+    $user = User::factory()->create();
+    $kept = Product::create(['sku' => 'HDRX-KEEP-'.uniqid(), 'type' => 'simple', 'enabled' => true, 'status' => 'active']);
+    Product::create(['sku' => 'HDRX-DROP-'.uniqid(), 'type' => 'simple', 'enabled' => true, 'status' => 'active']);
+
+    $request = Request::create('/catalog/products/export-data', 'POST', ['format' => 'csv', 'scope' => 'filter', 'search' => 'HDRX-', 'f' => ['sku' => 'keep']]);
+    $request->setUserResolver(fn () => $user);
+    app(ProductController::class)->exportData($request);
+
+    Queue::assertPushed(BuildImportSampleDataJob::class, fn ($job) => $job->params['products'] === [$kept->id]);
+});
+
 test('the products export job takes a product list without needing a product group', function () {
     Storage::fake('local');
     $user = User::factory()->create();

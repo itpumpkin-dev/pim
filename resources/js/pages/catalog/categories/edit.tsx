@@ -16,6 +16,7 @@ import LocaleLabelFields from '@/components/catalog/locale-label-fields';
 import { FioriFileUploader } from '@/components/fiori-file-uploader';
 import { FioriField, FioriFormErrorSummary, FioriFormGroup, FioriSmartForm, ui5ValueState, valueStateOf } from '@/components/fiori-form';
 import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useClientTable } from '@/components/list-report/use-client-table';
 import { useLocale } from '@/hooks/use-locale';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import { type CodeEditState, codeHintKey, normalizeCodeInput } from '@/lib/code-field';
@@ -132,22 +133,33 @@ export default function CategoryEdit({
         />
     );
 
+    // the column header sort and filters of the subcategories table
+    const subTable = useClientTable(subcategories, {
+        status: { type: 'boolean', value: (row) => row.is_active },
+        name: { type: 'text' },
+        code: { type: 'text' },
+    });
+    const subHeader = (key: string) => ({ sort: subTable.sortFor(key), filter: subTable.filterFor(key) });
+
     const subcategoryColumns: SmartTableColumn<SubcategoryItem>[] = [
         {
             key: 'status',
             header: t('status'),
+            ...subHeader('status'),
             priority: 'always',
             render: (row) => <FioriStatus label={row.is_active ? t('active') : t('nonActive')} tone={row.is_active ? 'success' : 'neutral'} />,
         },
         {
             key: 'name',
             header: t('subcategoryNameColumn'),
+            ...subHeader('name'),
             priority: 'always',
             render: (row) => <span className={styles.strong}>{row.name}</span>,
         },
         {
             key: 'code',
             header: t('code'),
+            ...subHeader('code'),
             priority: 'medium',
             render: (row) => <span className={styles.muted}>{row.code || '-'}</span>,
         },
@@ -343,9 +355,9 @@ export default function CategoryEdit({
                                     <SmartTable
                                         tableId="category-subcategories"
                                         title={t('subcategoriesColumn')}
-                                        count={subcategories.length}
+                                        count={subTable.rows.length}
                                         columns={subcategoryColumns}
-                                        rows={subcategories}
+                                        rows={subTable.rows}
                                         getRowKey={(row) => row.id}
                                         emptyMessage={t('noSubcategories')}
                                         fill={false}

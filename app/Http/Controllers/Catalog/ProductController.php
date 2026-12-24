@@ -45,7 +45,9 @@ use App\Services\Catalog\ListingFieldComparison;
 use App\Services\Catalog\LocaleFallback;
 use App\Services\Catalog\MasterAttributeOptionSync;
 use App\Services\Catalog\ProductCategoryLinker;
+use App\Services\Catalog\ProductNameColumn;
 use App\Services\Catalog\ProductNameLookup;
+use App\Services\Catalog\WorkGridColumnQuery;
 use App\Services\CodeGenerator;
 use App\Services\GridManager;
 use App\Services\ImportExport\Importers\ProductRowImporter;
@@ -60,6 +62,8 @@ use App\Services\WooCommerce\WooCommerceSiteContext;
 use App\Services\WordPress\TranslatePressTranslationSyncService;
 use App\Services\WordPress\WordPressDatabase;
 use App\Services\WordPress\WordPressTunnel;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -211,7 +215,19 @@ class ProductController extends Controller
         $attributeFilters = array_values(array_filter((array) $request->input('attribute_filters', []), fn ($filter) => is_array($filter) && isset($viewableIds[(int) ($filter['attribute_id'] ?? 0)])));
         $categoryId = $request->input('category_id');
 
-        $gridData = $grid->getData($request, fn ($query) => $this->applyListFilters($query, (array) $filtersInput, $attributeFilters, $categoryId));
+        // the column header filters (f[key]): the grid's own columns (GridManager), the name, family,
+        // parent, and each attribute column the user may view (as the work grids filter them)
+        $grid->withHeaderColumns($this->productHeaderColumns($nameAttributeId));
+        $attributeColumns = $allAttributes->keyBy('id');
+        $attributeHeaderFilters = WorkGridColumnQuery::requested(
+            $request->input('f'),
+            $allAttributes->map(fn (Attribute $attribute) => 'attr_'.$attribute->id)->all(),
+        );
+
+        $gridData = $grid->getData($request, function ($query) use ($filtersInput, $attributeFilters, $categoryId, $attributeHeaderFilters, $attributeColumns) {
+            $this->applyListFilters($query, (array) $filtersInput, $attributeFilters, $categoryId);
+            app(WorkGridColumnQuery::class)->filter($query->getQuery(), $attributeHeaderFilters, $attributeColumns, 'products.id', []);
+        });
 
         $imageAttributeIdByFamily = FamilyAttribute::query()
             ->join('attributes', 'attributes.id', '=', 'family_attributes.attribute_id')
@@ -414,6 +430,7 @@ class ProductController extends Controller
                 'attribute_filters' => $request->input('attribute_filters', []),
                 'category_id' => $request->input('category_id', ''),
                 'category_name' => $request->input('category_name', ''),
+                'f' => ($grid->headerFilters($request) + $attributeHeaderFilters) ?: new \stdClass,
             ],
             // id/code/name only: the cached models also carry their translation rows (~350 KB for ~900 families)
             'families' => fn () => AttributeFamily::cachedList()
@@ -428,6 +445,64 @@ class ProductController extends Controller
             ]),
             'salesChannels' => fn () => SalesPlatformShop::cachedGroupedByPlatform(),
         ]);
+    }
+
+    /**
+     * The list's header filters GridManager's YAML can't express: the name (product_values), the
+     * family (an id) and the parent (its SKU).
+     *
+     * @return array<string, TableColumn|false>
+     */
+    /**
+     * Every product the list shows for the export's search / filters / category and the column
+     * header filters (f[key]), narrowed the way index() narrows the list.
+     *
+     * @return list<int>
+     */
+    private function exportListedIds(Request $request, array $validated): array
+    {
+        $grid = new GridManager('product_grid');
+        $nameAttributeId = Attribute::idForCode('pname');
+        $viewable = Attribute::cachedList()->filter(fn (Attribute $attribute) => $this->attributeAccess->canViewAttribute($request->user(), $attribute))->keyBy('id');
+        if ($nameAttributeId && ! $viewable->has($nameAttributeId)) {
+            $nameAttributeId = null;
+        }
+        $grid->withHeaderColumns($this->productHeaderColumns($nameAttributeId));
+        $attributeHeaderFilters = WorkGridColumnQuery::requested(
+            $request->input('f'),
+            $viewable->map(fn (Attribute $attribute) => 'attr_'.$attribute->id)->values()->all(),
+        );
+
+        return $grid->filteredQuery($request, function ($query) use ($validated, $attributeHeaderFilters, $viewable) {
+            $this->applyListFilters(
+                $query,
+                (array) ($validated['filters'] ?? []),
+                $validated['attribute_filters'] ?? [],
+                $validated['category_id'] ?? null,
+            );
+            app(WorkGridColumnQuery::class)->filter($query->getQuery(), $attributeHeaderFilters, $viewable, 'products.id', []);
+        })
+            ->pluck('products.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    private function productHeaderColumns(?int $nameAttributeId): array
+    {
+        return [
+            'name' => $nameAttributeId ? ProductNameColumn::make('products.id')->sortBy(false) : false,
+            'family' => TableColumn::option('products.family_id')->sortBy(false),
+            'parent' => TableColumn::text(DB::raw('(select pp.sku from products as pp where pp.id = products.parent_id)'))->sortBy(false),
+        ];
+    }
+
+    /** a select / multiselect attribute column's header filter options (the list's attribute columns) */
+    public function filterOptions(Request $request, Attribute $attribute): JsonResponse
+    {
+        abort_unless($this->attributeAccess->canViewAttribute($request->user(), $attribute), 403);
+        abort_unless(WorkGridColumnQuery::filterType($attribute) === 'option', 404);
+
+        return response()->json(app(WorkGridColumnQuery::class)->options(collect([$attribute]))[$attribute->id] ?? []);
     }
 
     public function summary(): JsonResponse
@@ -767,6 +842,17 @@ class ProductController extends Controller
             ? $rows
             : array_values(array_filter($rows, fn (array $row) => mb_stripos($row['sku'], $search) !== false
                 || ($row['family'] !== null && mb_stripos((string) $row['family'], $search) !== false)));
+        // the column header filters and sort, over the report's rows (TableQuery in collection mode)
+        $table = TableQuery::make($request, [
+            'sku' => TableColumn::text(),
+            'family' => TableColumn::text(),
+            'status' => TableColumn::boolean()->valueOf(fn (array $row) => $row['enabled']),
+            'missing_locales' => TableColumn::option()
+                ->valueOf(fn (array $row) => array_column($row['missing_locales'], 'locale_id'))
+                ->sortBy(false),
+        ]);
+        $tableRows = $table->filterRows(collect($filteredRows));
+        $filteredRows = ($table->sortRows($tableRows) ?? $tableRows)->all();
         $perPage = in_array((int) $request->input('per_page'), self::MISSING_TRANSLATIONS_PER_PAGE, true)
             ? (int) $request->input('per_page')
             : self::MISSING_TRANSLATIONS_PER_PAGE[1];
@@ -788,7 +874,7 @@ class ProductController extends Controller
             'rows' => $pageRows,
             'missingCount' => count($rows),
             'filteredCount' => count($filteredRows),
-            'filters' => ['search' => $search, 'page' => $page, 'per_page' => $perPage],
+            'filters' => ['search' => $search, 'page' => $page, 'per_page' => $perPage, ...$table->props()],
             'totalProducts' => $totalProducts,
             'locales' => $localeList,
             'attributes' => $localeBasedAttributes
@@ -1360,21 +1446,14 @@ class ProductController extends Controller
             'filters' => ['nullable', 'array'],
             'attribute_filters' => ['nullable', 'array'],
             'category_id' => ['nullable', 'integer'],
+            // the list's column header filters (f[key]), as the list applies them
+            'f' => ['nullable', 'array'],
         ]);
 
         // the list's rows are resolved now (what the user is looking at), not when the job runs
         $productIds = match ($validated['scope']) {
             'products' => array_values(array_unique(array_map('intval', $validated['products']))),
-            'filter' => (new GridManager('product_grid'))
-                ->filteredQuery($request, fn ($query) => $this->applyListFilters(
-                    $query,
-                    (array) ($validated['filters'] ?? []),
-                    $validated['attribute_filters'] ?? [],
-                    $validated['category_id'] ?? null,
-                ))
-                ->pluck('products.id')
-                ->map(fn ($id) => (int) $id)
-                ->all(),
+            'filter' => $this->exportListedIds($request, $validated),
             default => [],
         };
 

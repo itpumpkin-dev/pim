@@ -29,7 +29,7 @@ class LocaleController extends Controller
         return Inertia::render('system/locale/index', [
             'gridConfig' => $grid->getConfig(),
             'gridData' => $gridData,
-            'filters' => $request->only(['search', 'sort', 'dir']),
+            'filters' => [...$request->only(['search', 'sort', 'dir']), 'f' => $grid->headerFilters($request)],
             // Standalone auto-translation runs (job_type = 'translation'),
             // newest first — powers the "Translation Jobs" tab. Only the last
             // 50 so the payload stays small; the tab is a live status view,

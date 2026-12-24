@@ -1,5 +1,6 @@
 import { FioriField, FioriFormErrorSummary, FioriFormGroup, FioriMessageStrip, ui5ValueState, valueStateOf } from '@/components/fiori-form';
 import { SmartTable } from '@/components/list-report/smart-table';
+import { useClientTable } from '@/components/list-report/use-client-table';
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
@@ -9,7 +10,7 @@ import '@ui5/webcomponents-icons/dist/save.js';
 import '@ui5/webcomponents-icons/dist/synchronize.js';
 import { Button, CheckBox, FlexBox, Input, Option, Select, Title } from '@ui5/webcomponents-react';
 import type { FormEvent } from 'react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 type AuthType = 'none' | 'api_key_header' | 'bearer' | 'basic';
@@ -78,6 +79,10 @@ export default function AttributeApiSourceEdit({ attributeApiSource }: Props) {
     const [testing, setTesting] = useState(false);
     const [testRows, setTestRows] = useState<TestResultRow[] | null>(null);
     const [testError, setTestError] = useState<string | null>(null);
+    // the preview's column header sort and filters
+    const indexedTestRows = useMemo(() => (testRows ?? []).map((row, index) => ({ ...row, __index: index })), [testRows]);
+    const testTable = useClientTable(indexedTestRows, { code: { type: 'text' }, label: { type: 'text' } });
+    const testHeader = (key: string) => ({ sort: testTable.sortFor(key), filter: testTable.filterFor(key) });
 
     const setCredential = (key: string, value: string) => setData('credentials', { ...data.credentials, [key]: value });
 
@@ -388,21 +393,23 @@ export default function AttributeApiSourceEdit({ attributeApiSource }: Props) {
                                         <SmartTable
                                             tableId="api-source-test-preview"
                                             title={t('testConnectionPreviewTitle')}
-                                            count={testRows.length}
+                                            count={testTable.rows.length}
                                             fill={false}
                                             columns={[
                                                 {
                                                     key: 'code',
                                                     header: t('testConnectionPreviewCode'),
+                                                    ...testHeader('code'),
                                                     render: (row: TestResultRow & { __index: number }) => row.code,
                                                 },
                                                 {
                                                     key: 'label',
                                                     header: t('testConnectionPreviewLabel'),
+                                                    ...testHeader('label'),
                                                     render: (row: TestResultRow & { __index: number }) => row.label,
                                                 },
                                             ]}
-                                            rows={testRows.map((row, index) => ({ ...row, __index: index }))}
+                                            rows={testTable.rows}
                                             getRowKey={(row) => row.__index}
                                         />
                                     </>

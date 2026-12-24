@@ -3,8 +3,8 @@ import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table'
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
-import { useGridQuery } from '@/components/list-report/use-grid-query';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { gridHeaderFilterType, useGridQuery } from '@/components/list-report/use-grid-query';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
 import { formatDateTime } from '@/lib/format';
@@ -72,7 +72,7 @@ export default function RoleIndex({ gridConfig, gridData, filters }: RoleIndexPr
     const canEdit = permissions.includes('roles.edit_roles');
     const canDelete = permissions.includes('roles.delete_roles');
 
-    const { search, setSearch, goToPage, setPerPage, sortFor } = useGridQuery({
+    const { search, setSearch, goToPage, setPerPage, sortFor, filterFor } = useGridQuery({
         url: '/system/roles',
         filters,
         perPage: gridData.per_page,
@@ -111,7 +111,7 @@ export default function RoleIndex({ gridConfig, gridData, filters }: RoleIndexPr
         is_active: 'medium',
     };
     const rowOffset = (gridData.current_page - 1) * gridData.per_page;
-    const columns: FioriResponsiveColumn<RoleRow>[] = [
+    const columns: SmartTableColumn<RoleRow>[] = [
         {
             key: 'rowNumber',
             header: t('fields.rowNumber'),
@@ -120,9 +120,10 @@ export default function RoleIndex({ gridConfig, gridData, filters }: RoleIndexPr
             render: (row) => rowOffset + gridData.data.indexOf(row) + 1,
         },
         ...Object.entries(gridConfig.columns).map(
-            ([key, column]): FioriResponsiveColumn<RoleRow> => ({
+            ([key, column]): SmartTableColumn<RoleRow> => ({
                 key,
                 sort: sortFor(key),
+                filter: filterFor(key, gridHeaderFilterType(column)),
                 header: t(column.label),
                 priority: columnPriority[key] ?? 'low',
                 render: (row) =>

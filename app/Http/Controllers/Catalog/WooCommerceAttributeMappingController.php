@@ -17,6 +17,7 @@ use App\Services\Catalog\WooCommerceAttributeFamilyGenerator;
 use App\Services\Catalog\WooCommerceMappedAttributeCreator;
 use App\Services\Catalog\WooCommerceMappingTimelineBuilder;
 use App\Services\Marketplace\Listings\ProductMatchStatus;
+use App\Services\Marketplace\PlatformProductsTable;
 use App\Services\WooCommerce\WooCommerceSiteContext;
 use App\Services\WooCommerce\WooCommerceTaxonomySync;
 use Illuminate\Http\JsonResponse;
@@ -220,6 +221,9 @@ class WooCommerceAttributeMappingController extends Controller
             ProductMatchStatus::applyMatchingFilter($query, 'woocommerce', $request->user(), $matching === 'matched');
         }
 
+        // the column header filters and sort (PlatformProductsTable), newest first by default
+        $table = PlatformProductsTable::make($request, 'woocommerce');
+        $table->apply($query);
         $paginated = $query->orderBy('id', 'desc')->paginate($perPage)->withQueryString();
 
         $pageProductIds = $paginated->getCollection()->pluck('id');
@@ -294,6 +298,7 @@ class WooCommerceAttributeMappingController extends Controller
                 'per_page' => $perPage,
                 'matching' => $matching,
                 'ids' => $ids,
+                ...$table->props(),
             ],
         ]);
     }

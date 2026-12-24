@@ -6,8 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\LazadaProduct;
 use App\Models\SalesPlatformShop;
 use App\Services\Lazada\LazadaProductSyncService;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -64,7 +67,19 @@ class LazadaMasterProductsController extends Controller
             });
         }
 
-        $products = $query->orderByDesc('last_synced_at')
+        // the column header filters and sort (TableQuery); the product cell shows the name, else the SKU, over the SKU
+        $table = TableQuery::make($request, [
+            'product' => TableColumn::text(DB::raw("concat_ws(' ', lazada_products.name, lazada_products.seller_sku)"))
+                ->sortBy(DB::raw('coalesce(lazada_products.name, lazada_products.seller_sku)')),
+            'shop' => TableColumn::option('lazada_products.sales_platform_shop_id')
+                ->sortBy(DB::raw('(select s.name from sales_platform_shops s where s.id = lazada_products.sales_platform_shop_id)')),
+            'status' => TableColumn::text('lazada_products.status'),
+            'quantity' => TableColumn::text('lazada_products.quantity'),
+            'price' => TableColumn::text('lazada_products.price'),
+            'item_id' => TableColumn::text('lazada_products.item_id'),
+        ]);
+
+        $products = $query->tap(fn ($q) => $table->apply($q, fn ($q) => $q->orderByDesc('last_synced_at')))
             ->orderByDesc('id')
             ->paginate($perPage)
             ->withQueryString()
@@ -90,6 +105,7 @@ class LazadaMasterProductsController extends Controller
                 'search' => $search,
                 'shop_id' => $shopId ? (int) $shopId : null,
                 'per_page' => $perPage,
+                ...$table->props(),
             ],
             'totalCached' => LazadaProduct::whereIn('sales_platform_shop_id', $allowedShopIds)->count(),
         ]);

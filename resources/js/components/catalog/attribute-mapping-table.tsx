@@ -8,6 +8,7 @@ import { MappingSyncButton, mappingStyles } from '@/components/catalog/marketpla
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
 import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
+import { useClientTable } from '@/components/list-report/use-client-table';
 import { MappingAttributeRow } from '@/hooks/use-attribute-mapping';
 import { useLocale } from '@/hooks/use-locale';
 import { encodeQueryParams } from '@/lib/query-string';
@@ -95,10 +96,19 @@ export function AttributeMappingTable({
     // ที่ใช้ระบุตัวตน กับ select "Map to" — ฟิลด์ที่กำลังแก้ไขจริงๆ ตรงนี้ — จะ
     // ยังคงแสดงอยู่แม้จอเล็กระดับมือถือ ส่วน Status กับ Sort order จะไหลไป
     // อยู่ในพื้นที่ label/value ใต้แต่ละแถวเมื่อพื้นที่ไม่พอ
+    // the column header sort and filters, over the rows the search / status filters keep
+    const table = useClientTable(filtered, {
+        attribute: { type: 'text', value: (row) => [row.label, row.code, row.type] },
+        status: { type: 'boolean', value: (row) => isMapped(row) },
+        sortOrder: { type: 'text', value: (row) => (isMapped(row) ? sortOrderFor(row) : null) },
+    });
+
     const columns: SmartTableColumn<MappingAttributeRow>[] = [
         {
             key: 'attribute',
             header: t('attributeColumn'),
+            sort: table.sortFor('attribute'),
+            filter: table.filterFor('attribute'),
             priority: 'always',
             minWidth: 220,
             render: (row) => (
@@ -113,6 +123,8 @@ export function AttributeMappingTable({
         {
             key: 'status',
             header: t('status'),
+            sort: table.sortFor('status'),
+            filter: table.filterFor('status'),
             priority: 'medium',
             render: (row) => {
                 const mapped = isMapped(row);
@@ -137,6 +149,7 @@ export function AttributeMappingTable({
         {
             key: 'sortOrder',
             header: t('sortOrder'),
+            sort: table.sortFor('sortOrder'),
             priority: 'low',
             align: 'right',
             width: 110,
@@ -224,7 +237,7 @@ export function AttributeMappingTable({
                     </div>
                 }
                 columns={columns}
-                rows={filtered}
+                rows={table.rows}
                 getRowKey={(row) => row.id}
                 rowHighlight={(row) => (hasPendingChange(row) ? 'Critical' : 'None')}
                 emptyMessage={t('noAttributesFound')}

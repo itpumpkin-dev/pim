@@ -6,10 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\JobTracker;
 use App\Services\Catalog\AttributeAccessPolicy;
+use App\Services\ImportExport\ImportExportRegistry;
 use App\Services\Queue\QueueWorkerHeartbeat;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Inertia\Inertia;
@@ -24,16 +28,29 @@ class JobTrackerController extends Controller
         $status = $request->input('status');
         $jobType = $request->input('job_type');
 
+        // the column header filters and sort (TableQuery); the user as the rows show it (name, else username)
+        $table = TableQuery::make($request, [
+            'id' => TableColumn::text('job_trackers.id'),
+            'job' => TableColumn::text('job_trackers.config_code'),
+            'entityType' => TableColumn::option('job_trackers.entity_type'),
+            'jobType' => TableColumn::option('job_trackers.job_type'),
+            'status' => TableColumn::option('job_trackers.status'),
+            'user' => TableColumn::text(DB::raw("(select coalesce(nullif(trim(concat_ws(' ', u.first_name, u.last_name)), ''), u.username) from users u where u.id = job_trackers.user_id)")),
+            'startedAt' => TableColumn::date('job_trackers.started_at'),
+            'completedAt' => TableColumn::date('job_trackers.completed_at'),
+        ]);
+
         $jobs = JobTracker::with('user:id,username,first_name,last_name')
             ->when($status, fn ($q, $status) => $q->where('status', $status))
             ->when($jobType, fn ($q, $jobType) => $q->where('job_type', $jobType))
-            ->orderBy('id', 'desc')
+            ->tap(fn ($q) => $table->apply($q, fn ($q) => $q->orderBy('id', 'desc')))
             ->paginate(15)
             ->withQueryString();
 
         return Inertia::render('import-export/jobs/index', [
             'jobs' => $jobs,
-            'filters' => $request->only(['status', 'job_type']),
+            'types' => ImportExportRegistry::TYPES,
+            'filters' => [...$request->only(['status', 'job_type']), ...$table->props()],
         ]);
     }
 

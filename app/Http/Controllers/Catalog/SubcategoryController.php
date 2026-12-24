@@ -14,6 +14,8 @@ use App\Models\CategoryTranslation;
 use App\Models\Locale;
 use App\Services\Catalog\AttributeValueFormatter;
 use App\Services\CodeGenerator;
+use App\Support\Tables\TableColumn;
+use App\Support\Tables\TableQuery;
 use App\Support\TranslationTracking;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -44,6 +46,16 @@ class SubcategoryController extends Controller
             $perPage = 15;
         }
 
+        // the column header filters and sort (TableQuery)
+        $table = TableQuery::make($request, [
+            'code' => TableColumn::text('categories.code'),
+            'name' => TableColumn::text('categories.name')->orTranslation(),
+            'category' => TableColumn::text('root.name'),
+            'groups_count' => TableColumn::sortOnly('children_count'),
+            'products_count' => TableColumn::sortOnly(),
+            'status' => TableColumn::boolean('categories.is_active'),
+        ]);
+
         // The join to `root` (a real root — parent_id null) constrains rows to
         // exactly depth 2 and gives us the column to sort by root → name.
         $query = Category::query()
@@ -60,8 +72,7 @@ class SubcategoryController extends Controller
                 });
             })
             ->when($request->integer('category') ?: null, fn ($q, $id) => $q->where('root.id', $id))
-            ->orderBy('root.name')
-            ->orderBy('categories.name');
+            ->tap(fn ($q) => $table->apply($q, fn ($q) => $q->orderBy('root.name')->orderBy('categories.name')));
 
         $subcategories = $query->paginate($perPage)->withQueryString();
 
@@ -78,6 +89,7 @@ class SubcategoryController extends Controller
             'filters' => [
                 'search' => $request->input('search', ''),
                 'category' => $request->integer('category') ?: '',
+                ...$table->props(),
             ],
         ]);
     }

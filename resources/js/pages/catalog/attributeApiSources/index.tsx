@@ -1,10 +1,9 @@
 import { FioriMessageStrip } from '@/components/fiori-form';
 import { FioriMessageBox } from '@/components/fiori-message-box';
-import { type FioriResponsiveColumn } from '@/components/fiori-responsive-table';
 import { ListPager } from '@/components/list-report/list-pager';
 import { ListReportPage } from '@/components/list-report/list-report-page';
 import { SearchFilterBar } from '@/components/list-report/search-filter-bar';
-import { SmartTable } from '@/components/list-report/smart-table';
+import { SmartTable, type SmartTableColumn } from '@/components/list-report/smart-table';
 import { useGridQuery } from '@/components/list-report/use-grid-query';
 import AppLayout from '@/layouts/app-layout';
 import { FioriStatus } from '@/lib/fiori-style';
@@ -55,17 +54,15 @@ export default function AttributeApiSourceIndex({ gridData, filters }: Props) {
     const canEdit = permissions.includes('attribute_api_sources.edit_attribute_api_sources');
     const canDelete = permissions.includes('attribute_api_sources.delete_attribute_api_sources');
 
-    const { search, setSearch, goToPage, setPerPage } = useGridQuery({
+    const { search, setSearch, goToPage, setPerPage, sortFor, filterFor } = useGridQuery({
         url: '/catalog/attributes/api-sources',
         filters,
         perPage: gridData.per_page,
-        sortable: () => false,
     });
     const [deleteId, setDeleteId] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
     const [testingId, setTestingId] = useState<number | null>(null);
     const [testMessage, setTestMessage] = useState<{ id: number; ok: boolean; text: string } | null>(null);
-
 
     const runTest = (row: ApiSourceRow) => {
         setTestingId(row.id);
@@ -88,28 +85,36 @@ export default function AttributeApiSourceIndex({ gridData, filters }: Props) {
             .finally(() => setTestingId(null));
     };
 
-    const columns: FioriResponsiveColumn<ApiSourceRow>[] = [
+    const columns: SmartTableColumn<ApiSourceRow>[] = [
         {
             key: 'name',
             header: t('fields.name'),
+            sort: sortFor('name'),
+            filter: filterFor('name', 'text'),
             priority: 'always',
             render: (row) => <span style={{ fontWeight: 600 }}>{row.name}</span>,
         },
         {
             key: 'endpoint',
             header: t('fields.endpoint'),
+            sort: sortFor('endpoint'),
+            filter: filterFor('endpoint', 'text'),
             priority: 'high',
             render: (row) => <span style={{ wordBreak: 'break-all', fontSize: 'var(--sapFontSize)' }}>{row.endpoint}</span>,
         },
         {
             key: 'auth_type',
             header: t('fields.authType'),
+            sort: sortFor('auth_type'),
+            filter: filterFor('auth_type', 'text'),
             priority: 'medium',
             render: (row) => row.auth_type,
         },
         {
             key: 'status',
             header: t('fields.status'),
+            sort: sortFor('is_active'),
+            filter: filterFor('is_active', 'boolean'),
             priority: 'medium',
             render: (row) => <FioriStatus label={row.is_active ? t('enabled') : t('disabled')} tone={row.is_active ? 'success' : 'neutral'} />,
         },
