@@ -3,7 +3,7 @@ import { DEFAULT_MASTER_THUMBNAIL } from '@/lib/default-thumbnail';
 import { type BreadcrumbItem, type SharedData } from '@/types';
 import { Head, router, usePage } from '@inertiajs/react';
 import '@ui5/webcomponents-icons/dist/picture.js';
-import { FilterGroupItem, Link, Option, Select, Tag } from '@ui5/webcomponents-react';
+import { FilterGroupItem, Link, Option, Select } from '@ui5/webcomponents-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -23,7 +23,6 @@ interface GroupItem {
     subcategory_name: string | null;
     thumbnail_url: string | null;
     products_count?: number;
-    mapped_platforms?: string[];
     is_active: boolean;
 }
 
@@ -157,23 +156,6 @@ export default function ProductGroupIndex({ groups, categories, filters }: Props
                     </Link>
                 ) : (
                     <span className={masterStyles.dash}>0</span>
-                ),
-        },
-        {
-            key: 'mappedPlatforms',
-            header: t('mappedPlatforms'),
-            priority: 'medium',
-            render: (row) =>
-                row.mapped_platforms && row.mapped_platforms.length > 0 ? (
-                    <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
-                        {row.mapped_platforms.map((p) => (
-                            <Tag key={p} design="Neutral">
-                                {PLATFORM_LABELS[p] ?? p}
-                            </Tag>
-                        ))}
-                    </div>
-                ) : (
-                    <span style={{ color: 'var(--sapContent_LabelColor)', fontStyle: 'italic' }}>{t('notMapped')}</span>
                 ),
         },
         {

@@ -112,14 +112,6 @@ class ProductGroupController extends Controller
             $group->thumbnail_url = AttributeValueFormatter::resolveStorageUrl($group->thumbnail);
             $group->subcategory_name = $group->parent?->name;
             $group->category_name = $group->parent?->parent?->name;
-            // Marketplace category mapping now lives at this (product group)
-            // level — surface which platforms each row is mapped to.
-            $group->mapped_platforms = collect([
-                'lazada' => $group->lazada_category_id,
-                'shopee' => $group->shopee_category_id,
-                'tiktok' => $group->tiktok_category_id,
-                'woocommerce' => $group->woocommerce_category_id,
-            ])->filter()->keys()->values()->all();
 
             return $group;
         });

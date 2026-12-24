@@ -1,10 +1,12 @@
 <?php
 
 use App\Http\Controllers\Catalog\LazadaAttributeMappingController;
+use App\Models\Attribute;
 use App\Models\Category;
 use App\Models\LazadaAttribute;
 use App\Models\LazadaCategory;
 use App\Models\Product;
+use App\Models\ProductValue;
 use App\Models\Role;
 use App\Models\ShopeeCategory;
 use App\Models\User;
@@ -206,22 +208,29 @@ test('a failing platform fetch comes back as a message, not an error', function 
 });
 
 test('แนะนำหมวดหมู่: asks the platform about a few of the group\'s products and puts the most agreed first', function () {
-    $group = mcbGroup('MCB Suggest');
+    $group = mcbGroup('MCB Suggest', ['thumbnail' => 'category-thumbnails/mcb.jpg']);
     $other = LazadaCategory::updateOrCreate(['id' => 990003], ['name' => 'MCB Saws', 'is_leaf' => true]);
+    $products = [];
     foreach (['A', 'B', 'C', 'D'] as $sku) {
-        $product = Product::create(['sku' => 'MCB-SUG-'.$sku.uniqid(), 'type' => 'simple']);
-        $group->products()->attach($product->id);
+        $products[$sku] = Product::create(['sku' => 'MCB-SUG-'.$sku.uniqid(), 'type' => 'simple']);
+        $group->products()->attach($products[$sku]->id);
     }
+    // the oldest has a picture: it goes first
+    $image = Attribute::firstOrCreate(['code' => 'pimage'], ['name' => 'Image', 'type' => 'image']);
+    ProductValue::create(['product_id' => $products['A']->id, 'attribute_id' => $image->id, 'value' => 'products/mcb-a.jpg']);
     // the platform's per-product suggestion (a read from Lazada) stands in: the newest product's is Saws, the rest Drills
     app()->instance(LazadaAttributeMappingController::class, new class($other->id) extends LazadaAttributeMappingController
     {
         public array $asked = [];
 
+        public array $fallbacks = [];
+
         public function __construct(private int $saws) {}
 
-        public function categorySuggestions(Product $product): JsonResponse
+        public function categorySuggestions(Product $product, ?string $fallbackImageUrl = null): JsonResponse
         {
             $this->asked[] = $product->id;
+            $this->fallbacks[] = $fallbackImageUrl;
             $first = count($this->asked) === 1;
 
             return response()->json(['data' => [
@@ -237,7 +246,11 @@ test('แนะนำหมวดหมู่: asks the platform about a few of 
         ->assertJsonPath('data.0.category_id', 990001)
         ->assertJsonPath('data.0.hits', 2)
         ->assertJsonPath('data.1.category_id', $other->id);
-    expect(app(LazadaAttributeMappingController::class)->asked)->toHaveCount(3);
+    $fake = app(LazadaAttributeMappingController::class);
+    expect($fake->asked)->toHaveCount(3)
+        ->and($fake->asked[0])->toBe($products['A']->id)
+        // a product with no picture goes up with the group's
+        ->and($fake->fallbacks[0])->toEndWith('/category-thumbnails/mcb.jpg');
 
     // view-only users, WooCommerce and a group with no products
     $this->actingAs($this->viewer)->getJson("/catalog/marketplace/category-binding/{$group->id}/suggestions/lazada")->assertForbidden();

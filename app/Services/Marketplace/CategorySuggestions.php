@@ -5,8 +5,11 @@ namespace App\Services\Marketplace;
 use App\Http\Controllers\Catalog\LazadaAttributeMappingController;
 use App\Http\Controllers\Catalog\ShopeeAttributeMappingController;
 use App\Http\Controllers\Catalog\TikTokAttributeMappingController;
+use App\Models\Attribute;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductValue;
+use App\Services\Catalog\AttributeValueFormatter;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -45,10 +48,20 @@ class CategorySuggestions
             return ['data' => [], 'asked' => 0, 'answered' => 0, 'message' => 'แพลตฟอร์มนี้ไม่มีการแนะนำหมวดหมู่'];
         }
 
-        // the group's main products (not variants), newest first
+        // the group's main products (not variants), those with a picture first (Lazada suggests from
+        // the name and a picture), newest first
+        $imageAttributes = array_values(array_filter([Attribute::idForCode('pimage'), Attribute::idForCode('pgallery')]));
         $products = Product::query()
             ->whereNull('parent_id')
             ->whereHas('categories', fn ($q) => $q->whereKey($group->id))
+            ->when($imageAttributes !== [], fn ($q) => $q->orderByDesc(
+                ProductValue::query()
+                    ->selectRaw('count(*) > 0')
+                    ->whereColumn('product_values.product_id', 'products.id')
+                    ->whereIn('product_values.attribute_id', $imageAttributes)
+                    ->whereNotNull('product_values.value')
+                    ->whereNotIn('product_values.value', ['', '[]'])
+            ))
             ->orderByDesc('id')
             ->limit(self::MAX_TRIES)
             ->get();
@@ -57,6 +70,8 @@ class CategorySuggestions
         }
 
         $controller = app(self::PLATFORMS[$platform]);
+        // a product with no picture goes with the group's (Lazada only needs one)
+        $groupImage = AttributeValueFormatter::resolveStorageUrl($group->thumbnail);
         $found = [];
         $asked = 0;
         $answered = 0;
@@ -67,7 +82,9 @@ class CategorySuggestions
             }
             $asked++;
             try {
-                $response = $controller->categorySuggestions($product);
+                $response = $platform === 'lazada'
+                    ? $controller->categorySuggestions($product, $groupImage)
+                    : $controller->categorySuggestions($product);
             } catch (Throwable $e) {
                 Log::warning('category suggestion failed', ['platform' => $platform, 'product_id' => $product->id, 'error' => $e->getMessage()]);
                 $message = $e->getMessage();

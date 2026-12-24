@@ -18,6 +18,7 @@ use App\Models\Product;
 use App\Models\ProductMarketplaceSyncJob;
 use App\Models\ProductValue;
 use App\Models\SalesPlatformShop;
+use App\Services\Catalog\AttributeValueFormatter;
 use App\Services\Catalog\LazadaAttributeFamilyGenerator;
 use App\Services\Catalog\LazadaMappedAttributeCreator;
 use App\Services\Catalog\LazadaMappingTimelineBuilder;
@@ -529,8 +530,12 @@ class LazadaAttributeMappingController extends Controller
      * bulkMapLazada()'s validation เองก็บังคับแบบนี้อยู่แล้ว (เห็น suggestion
      * ที่กดแล้ว save ไม่ผ่านจะสับสนกว่าไม่เห็นเลย) ตัวที่ยังไม่รู้จัก (ยังไม่เคย
      * sync แผนผังมาถึงจุดนั้น) จะถูกข้ามไปเงียบๆ
+     *
+     * สินค้าที่ไม่มีรูปเลยใช้รูปของกลุ่มสินค้าแทน: $fallbackImageUrl (ผูกหมวดหมู่สินค้าส่งรูปของกลุ่มที่
+     * กำลังผูกมา) หรือรูปของหมวดหมู่ / กลุ่มสินค้าของสินค้าเอง (categories.thumbnail) — ไม่ใช้รูป
+     * ตั้งต้น (โลโก้) เพราะ Lazada จะแนะนำจากรูปที่ไม่ใช่สินค้า
      */
-    public function categorySuggestions(Product $product): JsonResponse
+    public function categorySuggestions(Product $product, ?string $fallbackImageUrl = null): JsonResponse
     {
         $account = LazadaAccountResolver::any();
         if (! $account) {
@@ -556,9 +561,13 @@ class LazadaAttributeMappingController extends Controller
         // Confirmed live (ดู LazadaClient::getCategorySuggestion()'s docblock)
         // ว่า image_url เป็น mandatory จริง ไม่ใช่ optional ตามที่เอกสารฝั่งที่สาม
         // เขียนไว้ — ไม่มีรูปเลยก็เรียก endpoint นี้ไม่ได้ตั้งแต่ต้น
-        $imageUrl = $this->resolveProductImageUrls($product, null)[0] ?? null;
+        $imageUrl = $this->resolveProductImageUrls($product, null)[0]
+            ?? $fallbackImageUrl
+            ?? AttributeValueFormatter::resolveStorageUrl(
+                $product->categories()->whereNotNull('categories.thumbnail')->where('categories.thumbnail', '!=', '')->orderByDesc('categories.id')->value('categories.thumbnail')
+            );
         if (! $imageUrl) {
-            return response()->json(['message' => 'สินค้านี้ยังไม่มีรูปเลย — Lazada ต้องการรูปสินค้าอย่างน้อย 1 รูปถึงจะแนะนำหมวดหมู่ได้'], 422);
+            return response()->json(['message' => 'สินค้านี้และกลุ่มสินค้าของมันยังไม่มีรูปเลย — Lazada ต้องการรูปอย่างน้อย 1 รูปถึงจะแนะนำหมวดหมู่ได้ (เพิ่มรูปสินค้า หรืออัปโหลดรูปของกลุ่มสินค้าที่หน้า กลุ่มสินค้า)'], 422);
         }
 
         try {
